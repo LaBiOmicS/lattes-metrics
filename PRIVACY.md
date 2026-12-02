@@ -1,6 +1,6 @@
 # Política de Privacidade — Lattes Metrics
 
-*Última atualização: dezembro de 2026 (versão 1.14.1)*
+*Última atualização: dezembro de 2026 (versão 1.15.0)*
 
 ## Resumo
 

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Lattes Metrics",
   "short_name": "Lattes Metrics",
-  "version": "1.14.1",
+  "version": "1.15.0",
   "description": "Fator de impacto (JCR), Qualis CAPES, SJR e OpenAlex no Currículo Lattes, com relatórios e autoavaliação CAPES.",
   "homepage_url": "https://github.com/LaBiOmicS/lattes-metrics",
   "minimum_chrome_version": "110",

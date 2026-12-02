@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Se você usar o Lattes Metrics no seu trabalho, cite a versão que usou como indicado abaixo."
 title: "Lattes Metrics: métricas de periódicos e indicadores da avaliação CAPES no Currículo Lattes"
 abstract: "Extensão para Google Chrome que mostra no Currículo Lattes o fator de impacto (JCR), o Qualis CAPES 2021–2024, os quartis do SJR e do OpenAlex, a produção com discentes e egressos e os critérios das fichas de avaliação da CAPES 2025–2028, com banco local de currículos e relatórios de grupo. Versão alfa."
-version: 1.14.1
+version: 1.15.0
 date-released: 2026-12-02
 url: "https://labiomics.github.io/lattes-metrics/"
 repository-code: "https://github.com/LaBiOmicS/lattes-metrics"

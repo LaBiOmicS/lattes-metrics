@@ -2,15 +2,15 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
-## [Não lançado]
+## [1.15.0] — 2026-12-02
 
-### Mudado
-- **Sem o nome antigo**: arquivos baixados, títulos, mensagens e registros do console usam só "Lattes Metrics" (o backup do banco passa a se chamar `lattes_metrics_backup.json`, o de um grupo `<ID>_lattes_metrics_backup.json`, o CSV `lattes_metrics_banco.csv` e o das propostas `lattes_metrics_propostas_backup_<data>.json`). As configurações mudam para a chave `lattes_metrics_settings`; as da versão anterior são migradas sozinhas, sem perder nada.
+Versão alfa.
 
 ### Novo
 - **Lattes completo em XML e JSON**: o botão 🧾 no painel do currículo (Lattes antigo e novo) baixa o currículo inteiro em XML, no esquema do CNPq (`CURRICULO-VITAE`), e o mesmo conteúdo em JSON, para Downloads/lattesData/; no banco, o 🧾 do Resumo do Grupo faz o mesmo para todos os CVs do grupo ou da seleção, num .zip. O XML é montado com as seções da API pública do Lattes (`secao.xml`), sem repetir itens; só vai o ID Lattes. Novo `scripts/lattes_xml.js`.
 
 ### Mudado
+- **Sem o nome antigo**: arquivos baixados, títulos, mensagens e registros do console usam só "Lattes Metrics" (o backup do banco passa a se chamar `lattes_metrics_backup.json`, o de um grupo `<ID>_lattes_metrics_backup.json`, o CSV `lattes_metrics_banco.csv` e o das propostas `lattes_metrics_propostas_backup_<data>.json`). As configurações mudam para a chave `lattes_metrics_settings`; as da versão anterior são migradas sozinhas, sem perder nada.
 - **Autoavaliação com metas personalizadas**: a referência padrão agora é **"Meu histórico"** (no grupo, "Histórico do grupo"), calculada do próprio Lattes: o quadriênio anterior com +10% nas taxas por ano e +5 pontos nos percentuais (se ele caiu em relação ao penúltimo, a média dos dois); o JCR médio é mantido; onde não há histórico, a mediana dos pares. Cada valor mostra a origem ao passar o mouse. As metas fixas iguais para todos deixaram de ser o padrão; no editor, "Preencher com o meu histórico" parte desses valores para metas próprias.
 
 ## [1.14.1] — 2026-12-02
