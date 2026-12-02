@@ -1556,3 +1556,41 @@ describe('producao com discentes e egressos', () => {
         assert.ok(vazio.includes('requer autores e orientações do CV Lattes'));
     });
 });
+
+describe('indicadores por quadrienio CAPES', () => {
+    test('quadrienioDe segue a grade da CAPES', () => {
+        assert.deepStrictEqual(R.quadrienioDe(2026), { ini: 2025, fim: 2028 });
+        assert.deepStrictEqual(R.quadrienioDe(2024), { ini: 2021, fim: 2024 });
+        assert.deepStrictEqual(R.quadrienioDe(2021), { ini: 2021, fim: 2024 });
+        assert.deepStrictEqual(R.quadrienioDe(2020), { ini: 2017, fim: 2020 });
+    });
+
+    test('conta por quadrienio fechado', () => {
+        const pubs = [
+            { year: 2025, qualis: 'A1', quartil: 'Q1', oaQuartil: 'Q1', impactFactor: '4', discentes: [{ nome: 'x' }] },
+            { year: 2024, qualis: 'B1', quartil: 'Q3', impactFactor: '', discentes: [] },
+            { year: 2021, qualis: 'A2', quartil: 'Q1', doaj: true },
+            { year: 2010, qualis: 'A1' }
+        ];
+        const sup = { concluded: { 'Dissertação de mestrado': [2022, 2026], 'Tese de doutorado': [2023],
+                                   'Tese de doutorado (Coorientador)': [2023] } };
+        const pats = [{ year: 2022 }, { year: 2019 }];
+        const L = R.indicadoresPorQuadrienio(pubs, sup, pats, 2026);
+        assert.deepStrictEqual(L.map(r => `${r.ini}-${r.fim}`), ['2025-2028', '2021-2024', '2017-2020']);
+        const [q25, q21, q17] = L;
+        assert.strictEqual(q25.emCurso, true);
+        assert.deepStrictEqual([q25.artigos, q25.qualisA, q25.q1Sjr, q25.q1Oa, q25.comDisc, q25.mestrados], [1, 1, 1, 1, 1, 1]);
+        assert.deepStrictEqual([q21.artigos, q21.qualisA, q21.q1Sjr, q21.doaj, q21.avaliadosDisc, q21.comDisc], [2, 1, 1, 1, 1, 0]);
+        assert.deepStrictEqual([q21.doutorados, q21.mestrados, q21.patentes], [1, 1, 1], 'coorientacao nao conta');
+        assert.strictEqual(q21.pontos, 40 + 85);
+        assert.deepStrictEqual([q17.artigos, q17.patentes], [0, 1]);
+    });
+
+    test('quadrienio antigo vazio some; o corrente fica', () => {
+        const L = R.indicadoresPorQuadrienio([], {}, [], 2026);
+        assert.deepStrictEqual(L.map(r => r.ini), [2025]);
+        const html = R.generateQuadrienioTableHTML([], {}, [], 2026);
+        assert.ok(html.includes('Indicadores por quadriênio CAPES'));
+        assert.ok(html.includes('2025–2028'));
+    });
+});

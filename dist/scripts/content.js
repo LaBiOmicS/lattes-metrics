@@ -809,9 +809,12 @@ function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr) {
   const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(lattesInfo, highJcr, lowJcr, true, true);
   const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(stats.supervisions);
 
+  const quadrienioHTML = window.JCRReportUtils.generateQuadrienioTableHTML(lattesInfo, stats.supervisions, stats.patents);
+
   return `
     <div style="width: 100%;">
         ${executiveSummaryHTML}
+        ${quadrienioHTML}
         ${togglesHTML}
     </div>
     <div style="width: 100%; display: flex; flex-direction: column; gap: 10px;" id="graphs-wrapper">

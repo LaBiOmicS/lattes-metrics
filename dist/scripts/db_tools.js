@@ -5377,6 +5377,7 @@ window.JCRDBTools = {
                         <div class="collapsible-content">
                             <div style="display: flex; flex-direction: column; gap: 20px;">
                                 ${executiveSummaryHTML}
+                                ${window.JCRReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
                                 <div style="display: flex; gap: 20px; flex-wrap: wrap;">
                                     <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
                                         ${qualisHistogramHTML}

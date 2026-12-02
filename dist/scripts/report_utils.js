@@ -1014,6 +1014,99 @@ window.JCRReportUtils = {
     `;
   },
 
+  // ---------------------------------------------------------------------------
+  // Indicadores por quadriênio da avaliação CAPES (2017–2020, 2021–2024, 2025–2028...).
+  //
+  // Os demais períodos do relatório são "últimos N anos", abertos até hoje; a CAPES
+  // conta por quadriênio fechado. Esta tabela é independente dos filtros: usa todas
+  // as publicações recebidas. Orientações: só as concluídas como orientador
+  // principal (sem "(Coorientador)").
+  // ---------------------------------------------------------------------------
+  quadrienioDe: function(ano) {
+    const ini = 2017 + 4 * Math.floor((ano - 2017) / 4);
+    return { ini, fim: ini + 3 };
+  },
+
+  indicadoresPorQuadrienio: function(publications, supervisions, patents, anoAtual, quantos = 3) {
+    const atual = anoAtual || new Date().getFullYear();
+    const corrente = this.quadrienioDe(atual);
+    const pubs = Array.isArray(publications) ? publications : [];
+    const concluidas = (supervisions && supervisions.concluded) || {};
+    const pats = Array.isArray(patents) ? patents : [];
+    const linhas = [];
+    for (let k = 0; k < quantos; k++) {
+      const ini = corrente.ini - 4 * k, fim = ini + 3;
+      const dentro = (ano) => { const y = parseInt(ano, 10); return !isNaN(y) && y >= ini && y <= fim; };
+      const r = { ini, fim, emCurso: k === 0, artigos: 0, qualisA: 0, pontos: 0, q1Sjr: 0, q1Oa: 0, doaj: 0,
+                  avaliadosDisc: 0, comDisc: 0, comJcr: 0, somaJcr: 0, doutorados: 0, mestrados: 0, patentes: 0 };
+      pubs.forEach(p => {
+        if (!p || !dentro(p.year)) return;
+        r.artigos++;
+        const q = String(p.qualis || '').toUpperCase();
+        if (['A1', 'A2', 'A3', 'A4'].includes(q)) r.qualisA++;
+        r.pontos += (typeof window !== 'undefined' && window.JCRBibliometrics) ? window.JCRBibliometrics.qualisPontos(q) : 0;
+        if (String(p.quartil || '').toUpperCase() === 'Q1') r.q1Sjr++;
+        if (String(p.oaQuartil || '').toUpperCase() === 'Q1') r.q1Oa++;
+        if (p.doaj) r.doaj++;
+        if (Array.isArray(p.discentes)) { r.avaliadosDisc++; if (p.discentes.length) r.comDisc++; }
+        const v = parseFloat(this.valorJcr(p));
+        if (!isNaN(v) && v > 0) { r.comJcr++; r.somaJcr += v; }
+      });
+      Object.keys(concluidas).forEach(cat => {
+        if (/coorientador/i.test(cat) || !Array.isArray(concluidas[cat])) return;
+        const n = concluidas[cat].filter(dentro).length;
+        const nivel = this.nivelDaOrientacao(cat);
+        if (nivel === 'doutorado') r.doutorados += n;
+        else if (nivel === 'mestrado') r.mestrados += n;
+      });
+      r.patentes = pats.filter(pt => pt && dentro(pt.year)).length;
+      linhas.push(r);
+    }
+    // Quadriênios antigos sem nada não entram (o corrente fica sempre).
+    return linhas.filter(r => r.emCurso || r.artigos || r.doutorados || r.mestrados || r.patentes);
+  },
+
+  generateQuadrienioTableHTML: function(publications, supervisions, patents, anoAtual) {
+    const linhas = this.indicadoresPorQuadrienio(publications, supervisions, patents, anoAtual);
+    const pct = (n, d) => d > 0 ? `${((n / d) * 100).toFixed(1)}%` : '—';
+    const th = (txt, dica = '', classe = '') => `<th class="${classe}" title="${this._esc(dica)}" style="padding: 6px 8px; text-align: center; border-bottom: 2px solid #ddd; font-size: 0.85em; color: #444;">${txt}</th>`;
+    const td = (txt, classe = '', dica = '') => `<td class="${classe}" title="${this._esc(dica)}" style="padding: 6px 8px; text-align: center; border-bottom: 1px solid #eee;">${txt}</td>`;
+    const corpo = linhas.map(r => `
+        <tr>
+          ${td(`<b>${r.ini}–${r.fim}</b>${r.emCurso ? ' <span style="color: #888; font-size: 0.85em;">(em curso)</span>' : ''}`)}
+          ${td(r.artigos)}
+          ${td(`${r.qualisA} <span style="color: #888;">(${pct(r.qualisA, r.artigos)})</span>`, 'jcr-metrica-qualis')}
+          ${td(r.artigos ? (r.pontos / r.artigos).toFixed(1) : '—', 'jcr-metrica-qualis', `Σ ${r.pontos}`)}
+          ${td(`${r.q1Sjr} <span style="color: #888;">(${pct(r.q1Sjr, r.artigos)})</span>`, 'jcr-metrica-sjr')}
+          ${td(`${r.q1Oa} <span style="color: #888;">(${pct(r.q1Oa, r.artigos)})</span>`, 'jcr-metrica-openalex')}
+          ${td(r.avaliadosDisc ? `${r.comDisc} <span style="color: #888;">(${pct(r.comDisc, r.avaliadosDisc)})</span>` : '—', '', r.avaliadosDisc ? `${r.avaliadosDisc} artigos avaliados` : 'requer autores e orientações do CV Lattes')}
+          ${td(r.comJcr ? (r.somaJcr / r.comJcr).toFixed(2) : '—', '', `${r.comJcr} artigos com JCR`)}
+          ${td(r.doutorados)}
+          ${td(r.mestrados)}
+          ${td(r.patentes)}
+        </tr>`).join('');
+    return `
+      <div class="jcr-quadrienios" style="border: 1px solid #ddd; border-radius: 8px; background: #fff; overflow-x: auto; margin-bottom: 12px;">
+        <div style="padding: 8px 12px; font-weight: bold; color: #333; border-bottom: 1px solid #eee;" title="A CAPES avalia por quadriênio fechado. Esta tabela usa todas as publicações, independente dos filtros de período.">Indicadores por quadriênio CAPES</div>
+        <table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">
+          <thead><tr>
+            ${th('Quadriênio')}
+            ${th('Artigos')}
+            ${th('Qualis A', 'Artigos Qualis A1–A4 (Qualis 2021-2024)', 'jcr-metrica-qualis')}
+            ${th('Pontos/artigo', 'Pontuação Qualis média: A1=100 ... B4=5 (referência)', 'jcr-metrica-qualis')}
+            ${th('Q1 SJR', 'Artigos no 1º quartil do SJR', 'jcr-metrica-sjr')}
+            ${th('Q1 OpenAlex', 'Artigos no 1º quartil de impacto OpenAlex', 'jcr-metrica-openalex')}
+            ${th('c/ Discente', 'Artigos com discente ou egresso entre os coautores, sobre os artigos avaliados')}
+            ${th('Média JCR', 'Média do JCR dos artigos que têm JCR')}
+            ${th('Doutorados', 'Orientações de doutorado concluídas (orientador principal)')}
+            ${th('Mestrados', 'Orientações de mestrado concluídas (orientador principal)')}
+            ${th('Patentes')}
+          </tr></thead>
+          <tbody>${corpo}</tbody>
+        </table>
+      </div>`;
+  },
+
   generateHistogramHTML: function(publications, highVal = 7.0, lowVal = 1.5) {
     highVal = parseFloat(highVal);
     lowVal = parseFloat(lowVal);
