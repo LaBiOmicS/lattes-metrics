@@ -555,13 +555,26 @@ def main():
             #   sjr, sjrPct SJR e seu percentil na grande área
             #   oaImpacto, oaPct, oaQuartil, oaCampo  impacto OpenAlex (média de citações em 2 anos)
             #   doaj        periódico de acesso aberto no DOAJ
+            #   authors     autores como o Lattes cita ("LIMA, P. R.")
+            #   discentes   [{nome, nivel, vinculo: 'discente'|'egresso'}] orientandos do
+            #               pesquisador entre os coautores; [] = avaliado e sem nenhum;
+            #               ausente = não dá para avaliar (sem nomes de autores ou sem
+            #               orientações). Regra em JCRReportUtils.discentesDoArtigo.
             # Backups da v1.9.0 trazem Qualis/quartis/JCR ESTIMADOS (qualisEstimado,
             # jcrEstimado): não são dados oficiais. Exporte de novo pela v1.10+.
             qualis_counts = {}
             quartil_counts = {}
             quartil_oa_counts = {}
             estimados = 0
+            disc_avaliados = disc_com = disc_discente = disc_egresso = 0
             for p in cv.publications:
+                ds = p.get('discentes')
+                if isinstance(ds, list):
+                    disc_avaliados += 1
+                    if ds:
+                        disc_com += 1
+                        disc_discente += any(d.get('vinculo') == 'discente' for d in ds)
+                        disc_egresso += any(d.get('vinculo') == 'egresso' for d in ds)
                 if p.get('qualisEstimado') or p.get('jcrEstimado'):
                     estimados += 1
                 q = (p.get('qualis') or 'NC').upper()
@@ -581,6 +594,9 @@ def main():
             qo_list = [f"{k}: {quartil_oa_counts[k]}" for k in ['Q1', 'Q2', 'Q3', 'Q4'] if k in quartil_oa_counts]
             if qo_list:
                 print(f"  Quartis OpenAlex: {', '.join(qo_list)}")
+            if disc_avaliados:
+                print(f"  Com discentes/egressos: {disc_com} de {disc_avaliados} artigos "
+                      f"({100 * disc_com / disc_avaliados:.1f}%; {disc_discente} c/ discente, {disc_egresso} c/ egresso)")
                 
             print("-" * 50)
             

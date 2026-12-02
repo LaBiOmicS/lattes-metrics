@@ -650,13 +650,19 @@ window.JCRDBTools = {
         const RU = window.JCRReportUtils;
 
         const r = { artigos: 0, high: 0, mid: 0, low: 0, noJcr: 0, somaJcr: 0, mediaJcr: 0,
-                    qualisA: 0, q1Sjr: 0, q1OpenAlex: 0,
+                    qualisA: 0, q1Sjr: 0, q1OpenAlex: 0, comDiscente: 0,
                     doutorados: 0, mestrados: 0, patentes: 0, hWos: 0, citacoesWos: 0 };
 
         const pubs = Array.isArray(c.publications) ? c.publications : [];
+        // Discentes/egressos entre os coautores, contra as orientações do próprio membro
+        const orientandos = RU.orientandosDe(c.supervisions && c.supervisions.raw, anoAtual);
         let comJcr = 0;
         pubs.forEach(p => {
             if (!p || !noPeriodo(p.year)) return;
+            if (orientandos.length) {
+                const d = RU.discentesDoArtigo(Object.assign({}, p), orientandos).discentes;
+                if (Array.isArray(d) && d.length) r.comDiscente++;
+            }
             r.artigos++;
             const valor = RU.valorJcr(p);
             const faixa = RU.faixaDeJcr(valor, alto, baixo);
@@ -719,6 +725,7 @@ window.JCRDBTools = {
             { chave: 'qualisA', rotulo: 'Qualis A', titulo: 'Artigos em periódicos Qualis A1–A4 (Qualis Periódicos 2021-2024)', grupo: 'periodo', tipo: 'num' },
             { chave: 'q1Sjr', rotulo: 'Q1 SJR', titulo: 'Artigos em periódicos no 1º quartil do SJR (por grande área ASJC, ou o oficial importado)', grupo: 'periodo', tipo: 'num' },
             { chave: 'q1OpenAlex', rotulo: 'Q1 OpenAlex', titulo: 'Artigos em periódicos no 1º quartil de impacto OpenAlex (média de citações em 2 anos, no campo)', grupo: 'periodo', tipo: 'num' },
+            { chave: 'comDiscente', rotulo: 'c/ Discente', titulo: 'Artigos com orientando do membro entre os coautores: discente (até a conclusão) ou egresso (até 5 anos depois). Identificado pelo sobrenome e iniciais da citação.', grupo: 'periodo', tipo: 'num' },
             { chave: 'doutorados', rotulo: 'Doutorado', titulo: 'Orientações de doutorado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'mestrados', rotulo: 'Mestrado', titulo: 'Orientações de mestrado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'patentes', rotulo: 'Patentes', titulo: 'Patentes e registros no período', grupo: 'periodo', tipo: 'num' },
@@ -3711,6 +3718,7 @@ window.JCRDBTools = {
 
             const currentYear = new Date().getFullYear();
             await window.JCRReportUtils.garantirMetricas(groupCvData.publications);
+            window.JCRReportUtils.marcarDiscentes(groupCvData.publications, groupCvData.supervisions && groupCvData.supervisions.raw);
             const stats = window.JCRReportUtils.calculateReportStats(
                 groupCvData.publications,
                 groupCvData.rawPatents,
@@ -4292,6 +4300,10 @@ window.JCRDBTools = {
         // gravados antes (inclusive com os valores estimados da v1.9.0) se corrigem.
         window.JCRReportUtils.atualizarMetricas(publications);
         (cvData.groupMembers || []).forEach(m => window.JCRReportUtils.atualizarMetricas(m && m.publications));
+        // Discentes/egressos entre os coautores, contra as orientações deste relatório
+        // (num grupo, as de todos os membros). Cada membro, contra as suas.
+        window.JCRReportUtils.marcarDiscentes(publications, (cvData.supervisions || {}).raw);
+        (cvData.groupMembers || []).forEach(m => m && window.JCRReportUtils.marcarDiscentes(m.publications, (m.supervisions || {}).raw));
         const rawPatents = cvData.rawPatents || [];
         const rawEvents = cvData.rawEvents || [];
         const supervisions = cvData.supervisions || {};
@@ -7374,7 +7386,11 @@ window.JCRDBTools = {
         }
         // O backup sai com as métricas de periódico da base atual (Qualis, SJR,
         // OpenAlex), não com as gravadas quando o CV foi salvo.
-        for (const cv of db) await window.JCRReportUtils.garantirMetricas(cv && cv.publications);
+        for (const cv of db) {
+            await window.JCRReportUtils.garantirMetricas(cv && cv.publications);
+            // e os discentes/egressos entre os coautores, contra as orientações do CV
+            if (cv) window.JCRReportUtils.marcarDiscentes(cv.publications, (cv.supervisions || {}).raw);
+        }
 
         const jsonContent = JSON.stringify(db, null, 2);
         const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });

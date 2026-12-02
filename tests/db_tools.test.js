@@ -983,9 +983,9 @@ describe('_planilhaMembros', () => {
         assert.strictEqual(L.length, 4);
         assert.strictEqual(L[0][3], 'Últimos 5 anos (2020–2025)');
         assert.ok(L[0].includes('Carreira toda'));
-        assert.strictEqual(L[1].length, 20);
-        assert.strictEqual(L[1][19], 'CV Lattes');
-        assert.strictEqual(L[1][18], 'Atualizado');
+        assert.strictEqual(L[1].length, 21);
+        assert.strictEqual(L[1][20], 'CV Lattes');
+        assert.strictEqual(L[1][19], 'Atualizado');
         assert.deepStrictEqual(L[1].slice(10, 13), ['Qualis A', 'Q1 SJR', 'Q1 OpenAlex']);
         assert.deepStrictEqual(L[1].slice(0, 4), ['Nome', 'Bolsa', 'Doutorado', 'Artigos']);
         assert.deepStrictEqual(L[2].slice(0, 3), ['Ana', '', '']);
@@ -1024,8 +1024,8 @@ describe('_linhasMembros: ordenacao', () => {
     test('planilha segue a mesma ordem e leva a data como Date', () => {
         const L = B._planilhaMembros(membros, null, 2026, 7, 1.5, { chave: 'hWos', dir: -1 });
         assert.deepStrictEqual(L.slice(2).map(r => r[0]), ['Carla', 'ana', 'Bruno']);
-        assert.ok(L[2][18] instanceof Date);
-        assert.strictEqual(L[4][18], '');
+        assert.ok(L[2][19] instanceof Date);
+        assert.strictEqual(L[4][19], '');
     });
     test('direcao padrao: texto sobe, numero e data descem', () => {
         assert.strictEqual(B._direcaoPadraoMembros('texto'), 1);
@@ -1054,14 +1054,14 @@ describe('_planilhaMembros: link do CV Lattes', () => {
         const L = B._planilhaMembros([{ name: 'Ana', lattesId: '1234567890123456' }], null, 2026, 7, 1.5);
         const url = 'http://lattes.cnpq.br/1234567890123456';
         assert.deepStrictEqual(L[2][0], { texto: 'Ana', link: url });
-        assert.deepStrictEqual(L[2][19], { texto: url, link: url });
+        assert.deepStrictEqual(L[2][20], { texto: url, link: url });
     });
     test('sem lattesId (ou com lixo no campo) fica sem link', () => {
         const L = B._planilhaMembros([{ name: 'Ana' }, { name: 'Bia', lattesId: 'javascript:x' }], null, 2026, 7, 1.5);
         assert.strictEqual(L[2][0], 'Ana');
-        assert.strictEqual(L[2][18], '');
+        assert.strictEqual(L[2][19], '');
         assert.strictEqual(L[3][0], 'Bia');
-        assert.strictEqual(L[3][18], '');
+        assert.strictEqual(L[3][19], '');
     });
 });
 

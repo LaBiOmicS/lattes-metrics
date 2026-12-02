@@ -214,6 +214,9 @@
         const ordem = _ordemDoAutor(autores, _autorDestacado(elemento), op.apelidos);
 
         dados.authorRank = ordem;
+        // Nomes como o Lattes cita ("LIMA, P. R."): usados para achar discentes e
+        // egressos entre os coautores (JCRReportUtils.discentesDoArtigo).
+        dados.authors = autores;
         // Primeiro autor conta mesmo em grande colaboração; último, não — o "et al"
         // esconde quem fecha a lista.
         if (ordem === 1) dados.isFirstAuthor = true;

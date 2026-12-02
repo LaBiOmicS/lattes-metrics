@@ -1467,3 +1467,92 @@ describe('opcoesEfetivas / mesclarOpcoes', () => {
         assert.ok(com.includes('name="p" value="all" checked'));
     });
 });
+
+describe('producao com discentes e egressos', () => {
+    test('citacao x nome completo: sobrenome, inicial e iniciais do meio', () => {
+        assert.strictEqual(R.citacaoCasaComNome('LIMA, P. R.', 'Paulo Roberto de Lima'), true);
+        assert.strictEqual(R.citacaoCasaComNome('LIMA, P.', 'Paulo Roberto Lima'), true);
+        assert.strictEqual(R.citacaoCasaComNome('DE LIMA, PAULO', 'Paulo de Lima'), true);
+        assert.strictEqual(R.citacaoCasaComNome('SANTOS FILHO, J.', 'José Santos Filho'), true);
+        assert.strictEqual(R.citacaoCasaComNome('Lima, Paulo R.', 'Paulo Roberto Lima'), true);
+        assert.strictEqual(R.citacaoCasaComNome('LIMA, M.', 'Paulo Lima'), false, 'inicial diferente');
+        assert.strictEqual(R.citacaoCasaComNome('LIMA, PEDRO', 'Paulo Lima'), false, 'prenome diferente');
+        assert.strictEqual(R.citacaoCasaComNome('SILVA, J. A.', 'João Batista Silva'), false, 'inicial do meio ausente');
+        assert.strictEqual(R.citacaoCasaComNome('LIMA, P. R.', 'Paulo Lima'), false, 'na duvida, nao casa');
+        assert.strictEqual(R.citacaoCasaComNome('SOUZA, P.', 'Paulo Lima'), false);
+        assert.strictEqual(R.citacaoCasaComNome('LIMA P', 'Paulo Lima'), false, 'sem virgula nao e citacao');
+    });
+
+    test('autores: campo authors ou o trecho da referencia antes do titulo', () => {
+        assert.deepStrictEqual(R.autoresDaPublicacao({ authors: ['A, B.'] }), ['A, B.']);
+        const pub = { paperTitle: 'Mastite bovina', reference: '1. COSTA, R.; SILVA, J. A. . Mastite bovina. Revista, v. 1, 2023.' };
+        assert.deepStrictEqual(R.autoresDaPublicacao(pub), ['COSTA, R.', 'SILVA, J. A. .']);
+        assert.strictEqual(R.autoresDaPublicacao({ reference: 'sem titulo' }), null);
+    });
+
+    test('nome do orientando e nivel da orientacao', () => {
+        assert.strictEqual(R._nomeDoOrientando({ reference: 'Ana Paula Costa. Mastite em vacas. 2020. Dissertação (Mestrado em Ciência Animal) - UFX.' }), 'Ana Paula Costa');
+        assert.strictEqual(R._nomeDoOrientando({ reference: 'Maria J. Silva. Título. 2020.' }), 'Maria J. Silva');
+        assert.strictEqual(R._nomeDoOrientando({ student: 'Rafael Costa', reference: 'x' }), 'Rafael Costa');
+        assert.strictEqual(R._nomeDoOrientando({ reference: '2020. Algo' }), '');
+        assert.strictEqual(R.nivelDaOrientacao('Dissertação de mestrado'), 'mestrado');
+        assert.strictEqual(R.nivelDaOrientacao('Tese de doutorado (Coorientador)'), 'doutorado');
+        assert.strictEqual(R.nivelDaOrientacao('Supervisão de pós-doutorado'), 'posdoc');
+        assert.strictEqual(R.nivelDaOrientacao('Iniciação científica'), 'graduacao');
+        assert.strictEqual(R.nivelDaOrientacao('Trabalho de conclusão de curso de graduação'), 'graduacao');
+        assert.strictEqual(R.nivelDaOrientacao('Orientações de outra natureza'), 'outra');
+    });
+
+    const sups = [
+        { category: 'Dissertação de mestrado', status: 'Concluída', year: 2020, reference: 'Rafael Moura Costa. Mastite. 2020. Dissertação (Mestrado) - UFX.' },
+        { category: 'Tese de doutorado', status: 'Em andamento', year: NaN, reference: 'Paulo Roberto Lima. Parasitas. Início: 2023. Tese (Doutorado) - UFX. (Orientador).' }
+    ];
+    const art = (ano, autores, rank = 1) => ({ year: ano, authors: autores, authorRank: rank });
+
+    test('janela: discente ate a conclusao, egresso ate 5 anos depois', () => {
+        const o = R.orientandosDe(sups, 2026);
+        const v = (ano) => (R.discentesDoArtigo(art(ano, ['SILVA, J. A.', 'COSTA, R. M.']), o).discentes[0] || {}).vinculo;
+        assert.strictEqual(v(2019), 'discente');
+        assert.strictEqual(v(2020), 'discente');
+        assert.strictEqual(v(2023), 'egresso');
+        assert.strictEqual(v(2025), 'egresso');
+        assert.strictEqual(v(2026), undefined, 'mais de 5 anos depois');
+        assert.strictEqual(v(2015), undefined, 'antes do curso');
+    });
+
+    test('em andamento conta a partir do Inicio', () => {
+        const o = R.orientandosDe(sups, 2026);
+        const d = R.discentesDoArtigo(art(2024, ['SILVA, J. A.', 'LIMA, P. R.']), o).discentes;
+        assert.deepStrictEqual(d, [{ nome: 'Paulo Roberto Lima', nivel: 'doutorado', vinculo: 'discente' }]);
+        assert.deepStrictEqual(R.discentesDoArtigo(art(2021, ['SILVA, J. A.', 'LIMA, P. R.']), o).discentes, []);
+    });
+
+    test('o proprio pesquisador nao conta como discente', () => {
+        const o = R.orientandosDe([{ category: 'Dissertação de mestrado', status: 'Concluída', year: 2020, reference: 'Joana Alves Silva. T. 2020.' }], 2026);
+        assert.deepStrictEqual(R.discentesDoArtigo(art(2020, ['SILVA, J. A.', 'COSTA, R.'], 1), o).discentes, []);
+        assert.strictEqual(R.discentesDoArtigo(art(2020, ['COSTA, R.', 'SILVA, J. A.'], 1), o).discentes.length, 1);
+    });
+
+    test('sem nomes de autores ou sem orientacoes: nao avalia', () => {
+        const o = R.orientandosDe(sups, 2026);
+        const p = R.discentesDoArtigo({ year: 2020, authorCount: 3, discentes: [{ nome: 'velho' }] }, o);
+        assert.strictEqual(p.discentes, undefined);
+        assert.strictEqual(R.discentesDoArtigo(art(2020, ['COSTA, R. M.']), []).discentes, undefined);
+    });
+
+    test('estatisticas e card do resumo', () => {
+        const pubs = R.marcarDiscentes([
+            art(2020, ['SILVA, J. A.', 'COSTA, R. M.']),
+            art(2023, ['SILVA, J. A.', 'COSTA, R. M.']),
+            art(2024, ['SILVA, J. A.', 'SOUZA, M.']),
+            { year: 2024, authorCount: 2 }
+        ], sups, 2026);
+        const st = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2);
+        assert.deepStrictEqual(st.all.discentes, { avaliados: 3, com: 2, discente: 1, egresso: 1, niveis: { mestrado: 2 } });
+        const html = R.generateExecutiveSummaryHTML(st, 4);
+        assert.ok(html.includes('Com discentes'));
+        assert.ok(html.includes('66.7%'));
+        const vazio = R.generateExecutiveSummaryHTML(R.calculateReportStats([], [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2), 0);
+        assert.ok(vazio.includes('requer autores e orientações do CV Lattes'));
+    });
+});

@@ -385,6 +385,8 @@ window.JCRReportUtils = {
     const createCitationObj = () => ({ wos: [], scopus: [] });
     const createPatentObj = () => ({ total: 0, statusCounts: {} });
     const createEventObj = () => ({ total: 0, typeCounts: {} });
+    // avaliados: artigos em que deu para procurar discentes (ver discentesDoArtigo)
+    const createDiscenteObj = () => ({ avaliados: 0, com: 0, discente: 0, egresso: 0, niveis: {} });
 
     const createTotalStatObj = () => ({
       count: 0,
@@ -410,10 +412,10 @@ window.JCRReportUtils = {
     const createMetricObj = () => ({ sum: 0, count: 0 });
 
     const stats = {
-      all: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
-      recent: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
-      last10: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
-      custom: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 }
+      all: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0, discentes: createDiscenteObj() },
+      recent: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0, discentes: createDiscenteObj() },
+      last10: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0, discentes: createDiscenteObj() },
+      custom: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0, discentes: createDiscenteObj() }
     };
 
     let minYear = currentYear;
@@ -521,6 +523,16 @@ window.JCRReportUtils = {
             periodStats.oaImpacto.count++;
           }
           if (pub.doaj) periodStats.doaj++;
+          if (Array.isArray(pub.discentes)) {
+            const ds = periodStats.discentes;
+            ds.avaliados++;
+            if (pub.discentes.length) {
+              ds.com++;
+              if (pub.discentes.some(d => d.vinculo === 'discente')) ds.discente++;
+              if (pub.discentes.some(d => d.vinculo === 'egresso')) ds.egresso++;
+              new Set(pub.discentes.map(d => d.nivel)).forEach(n => { ds.niveis[n] = (ds.niveis[n] || 0) + 1; });
+            }
+          }
 
           if (pub.sjr) {
             const vs = parseFloat(pub.sjr);
@@ -782,6 +794,158 @@ window.JCRReportUtils = {
     return publications;
   },
 
+  // ---------------------------------------------------------------------------
+  // Produção com discentes e egressos (indicador das fichas de avaliação da CAPES).
+  //
+  // Cruza os autores de cada artigo, no formato de citação do Lattes ("LIMA, P. R."),
+  // com os nomes completos dos orientandos ("Paulo Roberto de Lima"). A regra é
+  // conservadora — na dúvida, não casa: mesmo sobrenome final, mesma inicial (ou
+  // mesmo prenome) e as demais iniciais da citação presentes entre os nomes do meio.
+  // O próprio pesquisador (authorRank) fica fora, porque pode ter as mesmas iniciais
+  // de um aluno.
+  //
+  // Janela: orientação concluída no ano C conta como DISCENTE para artigos de
+  // C - duração do curso até C, e como EGRESSO até C + 5. Em andamento: discente a
+  // partir do "Início" (ou dos últimos 6 anos, se o Lattes não informar).
+  //
+  // pub.discentes = [{ nome, nivel, vinculo: 'discente'|'egresso' }]; lista vazia
+  // quando o artigo foi avaliado e não tem nenhum; ausente quando não dá para
+  // avaliar (sem nomes de autores — a página de produções do efomento só traz a
+  // quantidade — ou sem orientações).
+  // ---------------------------------------------------------------------------
+  EGRESSO_ANOS: 5,
+  DURACAO_CURSO: { doutorado: 5, mestrado: 3, graduacao: 4, posdoc: 3, outra: 3 },
+  NIVEIS_DISCENTE: { doutorado: 'Doutorado', mestrado: 'Mestrado', graduacao: 'Graduação (IC/TCC)', posdoc: 'Pós-doutorado', outra: 'Outra natureza' },
+
+  _tokensPessoa: function(nome) {
+    const PARTICULAS = ['da', 'de', 'do', 'das', 'dos', 'e', 'd', 'del', 'della', 'di', 'du', 'van', 'von', 'y'];
+    const SUFIXOS = ['junior', 'jr', 'filho', 'filha', 'neto', 'neta', 'sobrinho', 'sobrinha'];
+    const t = String(nome || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+      .replace(/[^a-z]/g, ' ').split(/\s+/).filter(p => p && PARTICULAS.indexOf(p) === -1);
+    while (t.length > 1 && SUFIXOS.indexOf(t[t.length - 1]) !== -1) t.pop();
+    return t;
+  },
+
+  // "LIMA, P. R." / "de Lima, Paulo R." -> { sobrenome: 'lima', prenomes: ['p', 'r'] }
+  _nomeDeCitacao: function(citacao) {
+    const c = String(citacao || '');
+    const i = c.indexOf(',');
+    if (i === -1) return null;
+    const sob = this._tokensPessoa(c.slice(0, i));
+    const pre = this._tokensPessoa(c.slice(i + 1));
+    if (!sob.length || !pre.length) return null;
+    return { sobrenome: sob[sob.length - 1], prenomes: pre };
+  },
+
+  // A citação pode ser desta pessoa (nome completo)?
+  citacaoCasaComNome: function(citacao, nomeCompleto) {
+    const cit = this._nomeDeCitacao(citacao);
+    const t = this._tokensPessoa(nomeCompleto);
+    if (!cit || t.length < 2) return false;
+    if (t[t.length - 1] !== cit.sobrenome) return false;
+    const bate = (pedaco, nome) => pedaco.length === 1 ? nome[0] === pedaco : nome === pedaco;
+    if (!bate(cit.prenomes[0], t[0])) return false;
+    const meio = t.slice(1, -1);
+    return cit.prenomes.slice(1).every(p => meio.some(m => bate(p, m)));
+  },
+
+  // Autores de uma publicação no formato de citação. Registros antigos não têm
+  // `authors`: o trecho da referência antes do título é a lista (mesma regra de
+  // JCRLattesParser._contarAutores). null quando não há nomes.
+  autoresDaPublicacao: function(pub) {
+    if (!pub) return null;
+    if (Array.isArray(pub.authors) && pub.authors.length) return pub.authors;
+    const ref = String(pub.reference || '');
+    const titulo = String(pub.paperTitle || '');
+    const i = titulo ? ref.indexOf(titulo) : -1;
+    if (i <= 0) return null;
+    const lista = ref.slice(0, i).split(';')
+      .map(p => p.replace(/^\d+\s*\.\s*/, '').trim())
+      .filter(p => p && p.includes(',') && !p.startsWith('et.al') && !p.toUpperCase().includes('COLLABORATION'));
+    return lista.length ? lista : null;
+  },
+
+  nivelDaOrientacao: function(categoria) {
+    const c = String(categoria || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    if (c.includes('pos-doutorado') || c.includes('pos doutorado') || c.includes('supervisao de pos')) return 'posdoc';
+    if (c.includes('doutorado') || c.includes('tese')) return 'doutorado';
+    if (c.includes('mestrado') || c.includes('dissertacao')) return 'mestrado';
+    if (c.includes('iniciacao') || c.includes('conclusao de curso') || c.includes('graduacao')) return 'graduacao';
+    return 'outra';
+  },
+
+  // Nome do orientando: o campo `student` (página de produções) ou o primeiro
+  // trecho da referência do Lattes ("Fulano de Tal. Título. 2020. Dissertação...").
+  // Iniciais abreviadas no nome ("Maria J. Silva.") não encerram o trecho.
+  _nomeDoOrientando: function(sup) {
+    if (sup.student) return String(sup.student).trim();
+    const partes = String(sup.reference || '').split('. ');
+    let nome = '';
+    for (const p of partes) {
+      nome = nome ? nome + '. ' + p : p;
+      const ultima = nome.trim().split(/\s+/).pop() || '';
+      if (ultima.replace(/\./g, '').length > 1) break;
+    }
+    nome = nome.trim();
+    if (!nome || /\d/.test(nome) || nome.split(/\s+/).length < 2 || nome.length > 80) return '';
+    return nome;
+  },
+
+  // Orientações -> [{ nome, nivel, ini, fim, concluida }] com a janela de anos.
+  orientandosDe: function(supervisionsRaw, anoAtual) {
+    const atual = anoAtual || new Date().getFullYear();
+    const fora = [];
+    (Array.isArray(supervisionsRaw) ? supervisionsRaw : []).forEach(sup => {
+      if (!sup) return;
+      const nome = this._nomeDoOrientando(sup);
+      if (!nome) return;
+      const nivel = this.nivelDaOrientacao(sup.category);
+      const concluida = sup.status === 'Concluída' || (!!sup.year && !isNaN(sup.year) && sup.status !== 'Em andamento');
+      if (concluida) {
+        const c = parseInt(sup.year, 10);
+        if (isNaN(c)) return;
+        fora.push({ nome, nivel, concluida: true, ini: c - this.DURACAO_CURSO[nivel], fim: c });
+      } else {
+        const m = String(sup.reference || '').match(/In[íi]cio:\s*((?:19|20)\d{2})/i);
+        fora.push({ nome, nivel, concluida: false, ini: m ? parseInt(m[1], 10) : atual - 6, fim: Infinity });
+      }
+    });
+    return fora;
+  },
+
+  // Grava pub.discentes (ver o bloco acima). orientandos vem de orientandosDe().
+  discentesDoArtigo: function(pub, orientandos) {
+    if (!pub) return pub;
+    const autores = this.autoresDaPublicacao(pub);
+    if (!autores || !Array.isArray(orientandos) || !orientandos.length) { delete pub.discentes; return pub; }
+    const ano = parseInt(pub.year, 10);
+    const proprio = pub.authorRank > 0 ? pub.authorRank - 1 : -1;
+    const achados = [];
+    autores.forEach((autor, i) => {
+      if (i === proprio) return;
+      for (const o of orientandos) {
+        if (!isNaN(ano) && ano < o.ini) continue;
+        let vinculo = 'discente';
+        if (!isNaN(ano) && ano > o.fim) {
+          if (ano > o.fim + this.EGRESSO_ANOS) continue;
+          vinculo = 'egresso';
+        }
+        if (!this.citacaoCasaComNome(autor, o.nome)) continue;
+        if (!achados.some(a => a.nome === o.nome)) achados.push({ nome: o.nome, nivel: o.nivel, vinculo });
+        break;
+      }
+    });
+    pub.discentes = achados;
+    return pub;
+  },
+
+  marcarDiscentes: function(publications, supervisionsRaw, anoAtual) {
+    if (!Array.isArray(publications)) return publications;
+    const orientandos = this.orientandosDe(supervisionsRaw, anoAtual);
+    publications.forEach(p => this.discentesDoArtigo(p, orientandos));
+    return publications;
+  },
+
   // Igual a atualizarMetricas, mas antes pede ao service worker os periódicos que a
   // página ainda não tem (nas páginas do CNPq a base não é injetada inteira).
   // Sem isso, as publicações de periódicos não consultados ficam como estavam.
@@ -811,6 +975,14 @@ window.JCRReportUtils = {
     const avgOa = oaM.count > 0 ? (oaM.sum / oaM.count).toFixed(2) : '—';
     const quartilOa = all.quartilOa || { Q1: 0 };
     const pctQ1Oa = totalCount > 0 ? ((quartilOa.Q1 / totalCount) * 100).toFixed(1) : '0.0';
+    const disc = all.discentes || { avaliados: 0, com: 0, discente: 0, egresso: 0, niveis: {} };
+    const pctDisc = disc.avaliados > 0 ? ((disc.com / disc.avaliados) * 100).toFixed(1) + '%' : '—';
+    const subDisc = disc.avaliados > 0
+      ? `${disc.com} artigos · ${disc.discente} c/ discente, ${disc.egresso} c/ egresso`
+      : 'requer autores e orientações do CV Lattes';
+    const dicaDisc = 'Artigos com orientando do pesquisador entre os coautores: discente (até a conclusão) ou egresso (até '
+      + this.EGRESSO_ANOS + ' anos depois). O nome da citação é comparado ao nome do orientando (sobrenome e iniciais) — confira os casos marcados com 🎓.'
+      + (disc.avaliados > 0 ? ' Por nível: ' + Object.keys(disc.niveis).map(n => `${this.NIVEIS_DISCENTE[n] || n} ${disc.niveis[n]}`).join(', ') : '');
     const doaj = all.doaj || 0;
     const pctDoaj = totalCount > 0 ? ((doaj / totalCount) * 100).toFixed(1) : '0.0';
 
@@ -821,7 +993,7 @@ window.JCRReportUtils = {
 
     const card = (label, val, sub, bg, borderCol, classe = '', dica = '') => `
       <div class="${classe}" title="${dica}" style="min-width: 0; background: ${bg}; border: 1px solid #ddd; border-left: 4px solid ${borderCol}; border-radius: 4px; padding: 8px 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
-        <div style="font-size: 0.72em; text-transform: uppercase; color: #666; font-weight: bold; letter-spacing: 0.5px;">${label}</div>
+        <div style="font-size: 0.72em; text-transform: uppercase; color: #666; font-weight: bold; letter-spacing: 0.5px; overflow-wrap: anywhere;">${label}</div>
         <div style="font-size: 1.35em; font-weight: 900; color: #222; margin: 2px 0;">${val}</div>
         <div style="font-size: 0.75em; color: #888;">${sub}</div>
       </div>
@@ -834,6 +1006,7 @@ window.JCRReportUtils = {
         ${card('Q1 SJR', `${pctQ1}%`, `${quartil.Q1} artigos · SJR médio ${avgSjr}`, '#ffffff', '#009988', 'jcr-metrica-sjr', 'Quartil do SJR (SCImago) por grande área ASJC; o oficial quando importado por planilha.')}
         ${card('Q1 OpenAlex', `${pctQ1Oa}%`, `${quartilOa.Q1} artigos · impacto médio ${avgOa}`, '#ffffff', '#33BBEE', 'jcr-metrica-openalex', 'Média de citações em 2 anos (OpenAlex) e seu percentil entre periódicos do mesmo campo.')}
         ${card('Acesso aberto (DOAJ)', `${pctDoaj}%`, `${doaj} artigos em periódicos do DOAJ`, '#ffffff', '#AA3377', 'jcr-metrica-openalex', 'Periódicos indexados no Directory of Open Access Journals, segundo o OpenAlex.')}
+        ${card('Com discentes', pctDisc, subDisc, '#ffffff', '#EE3377', '', this._esc(dicaDisc))}
         ${card('Fator de Impacto', avgJcr, `Média JCR (Σ ${sumJcr})`, '#ffffff', '#EE7733')}
         ${card('Web of Science', `${wosCit} cit.`, `Índice H: ${wosH}`, '#ffffff', '#33BBEE')}
         ${card('Scopus', `${scopusCit} cit.`, `Índice H: ${scopusH}`, '#ffffff', '#CC3311')}

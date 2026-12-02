@@ -271,9 +271,12 @@ async function processLattesPage(nameLink) {
     try {
       // Annotate Lattes page and return annotated Lattes info
       const authorNames = window.JCRLattesParser.lerApelidos(document);
-      const lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames);
       // A leitura destas secoes mora em lattes_parser.js, junto com a das publicacoes.
+      // As orientacoes vem antes dos artigos: cada artigo e marcado com os
+      // discentes/egressos que tem entre os coautores.
       const supervisions = window.JCRLattesParser.lerOrientacoes(document);
+      const orientandos = window.JCRReportUtils.orientandosDe(supervisions.raw);
+      const lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames, orientandos);
       const patents = window.JCRLattesParser.lerPatentes(document);
       const events = window.JCRLattesParser.lerEventos(document);
 
@@ -479,7 +482,7 @@ function articlesRoot() {
 }
 
 // Annotate and extract journal info form Lattes page
-function annotateLattesPage(highJcr, lowJcr, authorNames) {
+function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
   console.log('Searching for journal publications...');
 
   const pubElems = articlesRoot().querySelectorAll("div[class='artigo-completo']");
@@ -513,6 +516,7 @@ function annotateLattesPage(highJcr, lowJcr, authorNames) {
       console.warn('[JCRLattes] Leitor de publicações indisponível (lattes_parser.js).');
       continue;
     }
+    if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
 
     // Insert year separator if year changed and extra info is not hidden
     if (!isExtraInfoHidden && !isNaN(pubInfo.year)) {
@@ -643,6 +647,16 @@ function injectJournalAnnotation(
   }
   if (journalInfo.doaj) {
     badges.push(badge('jcr-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
+  }
+
+  // 5. Discentes e egressos entre os coautores (ver JCRReportUtils.discentesDoArtigo)
+  if (Array.isArray(journalInfo.discentes) && journalInfo.discentes.length) {
+    const RU = window.JCRReportUtils;
+    const temDiscente = journalInfo.discentes.some(d => d.vinculo === 'discente');
+    const dica = 'Coautor(es) orientado(s) pelo pesquisador: ' + journalInfo.discentes.map(d =>
+      `${d.nome} (${(RU.NIVEIS_DISCENTE[d.nivel] || d.nivel)}, ${d.vinculo})`).join('; ')
+      + '. Identificado pelo sobrenome e iniciais da citação.';
+    badges.push(badge('', '#EE3377', temDiscente ? '🎓 Discente' : '🎓 Egresso', dica, '500'));
   }
 
   // 5. Autoria
