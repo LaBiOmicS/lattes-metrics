@@ -28,3 +28,4 @@ test_pages/
 .DS_Store
 
 # settings.local.json e pessoal de cada maquina
+tools/fontes/

@@ -83,7 +83,7 @@ describe('deduplicarArtigos', () => {
     test('preenche na linha vencedora os campos que so a descartada tinha', () => {
         const r = P._deduplicarArtigos([
             art({ paperTitle: 'Phase transitions', doi: '10.1103/x', journalName: 'Physical Review Letters', qualis: '' }),
-            art({ paperTitle: 'Phase transitions', doi: '10.1103/x', journalName: 'PRL', qualis: 'A1', jif: 8.1 })
+            art({ paperTitle: 'Phase transitions', doi: '10.1103/x', journalName: 'PRL', qualis: 'A1', qualisFonte: 'cnpq', jif: 8.1 })
         ]);
         assert.strictEqual(r.lista.length, 1);
         assert.strictEqual(r.lista[0].journalName, 'Physical Review Letters');

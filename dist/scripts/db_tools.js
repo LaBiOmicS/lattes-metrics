@@ -650,6 +650,7 @@ window.JCRDBTools = {
         const RU = window.JCRReportUtils;
 
         const r = { artigos: 0, high: 0, mid: 0, low: 0, noJcr: 0, somaJcr: 0, mediaJcr: 0,
+                    qualisA: 0, q1Sjr: 0, q1OpenAlex: 0,
                     doutorados: 0, mestrados: 0, patentes: 0, hWos: 0, citacoesWos: 0 };
 
         const pubs = Array.isArray(c.publications) ? c.publications : [];
@@ -661,6 +662,9 @@ window.JCRDBTools = {
             const faixa = RU.faixaDeJcr(valor, alto, baixo);
             r[faixa]++;
             if (faixa !== 'noJcr') { r.somaJcr += parseFloat(valor); comJcr++; }
+            if (['A1', 'A2', 'A3', 'A4'].includes(String(p.qualis || '').toUpperCase())) r.qualisA++;
+            if (String(p.quartil || '').toUpperCase() === 'Q1') r.q1Sjr++;
+            if (String(p.oaQuartil || '').toUpperCase() === 'Q1') r.q1OpenAlex++;
         });
         r.mediaJcr = comJcr > 0 ? r.somaJcr / comJcr : 0;
 
@@ -712,6 +716,9 @@ window.JCRDBTools = {
             { chave: 'noJcr', rotulo: 'Sem JCR', titulo: 'Artigos sem fator de impacto conhecido', grupo: 'periodo', tipo: 'num', faixa: 'noJcr' },
             { chave: 'somaJcr', rotulo: 'Soma JCR', titulo: 'Soma dos fatores de impacto dos artigos do período', grupo: 'periodo', tipo: 'num', decimais: true },
             { chave: 'mediaJcr', rotulo: 'Média JCR', titulo: 'Média dos fatores de impacto (só artigos com JCR)', grupo: 'periodo', tipo: 'num', decimais: true },
+            { chave: 'qualisA', rotulo: 'Qualis A', titulo: 'Artigos em periódicos Qualis A1–A4 (Qualis Periódicos 2021-2024)', grupo: 'periodo', tipo: 'num' },
+            { chave: 'q1Sjr', rotulo: 'Q1 SJR', titulo: 'Artigos em periódicos no 1º quartil do SJR (por grande área ASJC, ou o oficial importado)', grupo: 'periodo', tipo: 'num' },
+            { chave: 'q1OpenAlex', rotulo: 'Q1 OpenAlex', titulo: 'Artigos em periódicos no 1º quartil de impacto OpenAlex (média de citações em 2 anos, no campo)', grupo: 'periodo', tipo: 'num' },
             { chave: 'doutorados', rotulo: 'Doutorado', titulo: 'Orientações de doutorado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'mestrados', rotulo: 'Mestrado', titulo: 'Orientações de mestrado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'patentes', rotulo: 'Patentes', titulo: 'Patentes e registros no período', grupo: 'periodo', tipo: 'num' },
@@ -3703,6 +3710,7 @@ window.JCRDBTools = {
             };
 
             const currentYear = new Date().getFullYear();
+            window.JCRReportUtils.atualizarMetricas(groupCvData.publications);
             const stats = window.JCRReportUtils.calculateReportStats(
                 groupCvData.publications,
                 groupCvData.rawPatents,
@@ -4279,6 +4287,10 @@ window.JCRDBTools = {
 
     renderCVReport: function(cvData, newTab, sortedDb = null, parentGroupData = null) {
         const publications = cvData.publications || [];
+        // Qualis, SJR e OpenAlex saem sempre da base atual, pelo ISSN: registros
+        // gravados antes (inclusive com os valores estimados da v1.9.0) se corrigem.
+        window.JCRReportUtils.atualizarMetricas(publications);
+        (cvData.groupMembers || []).forEach(m => window.JCRReportUtils.atualizarMetricas(m && m.publications));
         const rawPatents = cvData.rawPatents || [];
         const rawEvents = cvData.rawEvents || [];
         const supervisions = cvData.supervisions || {};
@@ -5049,7 +5061,7 @@ window.JCRDBTools = {
 
             ${window.JCRReportUtils.dialogoOpcoesHTML({ ids: this.IDS_OPCOES_RELATORIO, comPeriodo: false, o: {
                 highJcr: state.highJcr, lowJcr: state.lowJcr, customYears: state.customYears, targetAuthorRank: targetRank,
-                cores: opcoesG.cores, lembrarFiltros: opcoesG.lembrarFiltros,
+                cores: opcoesG.cores, lembrarFiltros: opcoesG.lembrarFiltros, metricas: opcoesG.metricas,
                 filtros: {
                     jcr: { high: state.showHighJcr, mid: state.showMidJcr, low: state.showLowJcr, none: state.showNoJcr },
                     author: { first: state.showAuthorFirst, last: state.showAuthorLast, others: state.showAuthorOthers, gc: state.showAuthorGc },
@@ -5119,6 +5131,10 @@ window.JCRDBTools = {
         const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(filteredPublications, state.highJcr, state.lowJcr);
         const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(filteredPublications, state.highJcr, state.lowJcr, state.showAuthorLast, state.showAuthorGc);
         const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(supervisions);
+        const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, filteredPublications.length);
+        const qualisHistogramHTML = window.JCRReportUtils.generateQualisHistogramHTML(filteredPublications);
+        const quartileHistogramHTML = window.JCRReportUtils.generateQuartileHistogramHTML(filteredPublications);
+        const openAlexHistogramHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(filteredPublications);
 
         // ---- Membros do Grupo ----
         // Aqui vai so o esqueleto: o corpo e montado pelo listener (_tabelaMembrosHTML),
@@ -5347,6 +5363,19 @@ window.JCRDBTools = {
                         </div>
                         <div class="collapsible-content">
                             <div style="display: flex; flex-direction: column; gap: 20px;">
+                                ${executiveSummaryHTML}
+                                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
+                                    <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
+                                        ${qualisHistogramHTML}
+                                    </div>
+                                    <div class="jcr-metrica-sjr" style="flex: 1; min-width: 260px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
+                                        ${quartileHistogramHTML}
+                                    </div>
+                                    <div class="jcr-metrica-openalex" style="flex: 1; min-width: 260px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
+                                        ${openAlexHistogramHTML}
+                                    </div>
+                                </div>
+                                <div style="color: #888; font-size: 0.8em; margin-top: -10px;">${window.JCRReportUtils.textoFontes()}</div>
                                 <div style="display: flex; gap: 20px; flex-wrap: wrap;">
                                     <div style="flex: 1; min-width: 400px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
                                         ${histogramHTML}
@@ -7342,6 +7371,9 @@ window.JCRDBTools = {
             this.showAlert("O banco de dados de CVs está vazio.", targetTab);
             return;
         }
+        // O backup sai com as métricas de periódico da base atual (Qualis, SJR,
+        // OpenAlex), não com as gravadas quando o CV foi salvo.
+        db.forEach(cv => window.JCRReportUtils.atualizarMetricas(cv && cv.publications));
 
         const jsonContent = JSON.stringify(db, null, 2);
         const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });

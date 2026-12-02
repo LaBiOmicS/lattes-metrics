@@ -155,7 +155,7 @@ describe('histogramas de Qualis e Quartil e Resumo Executivo', () => {
 
     test('generateQuartileHistogramHTML gera barras para Q1 e Q2', () => {
         const html = R.generateQuartileHistogramHTML(pubs);
-        assert.ok(html.includes('Distribuição de Quartis'));
+        assert.ok(html.includes('Quartis SJR'));
         assert.ok(html.includes('Q1'));
         assert.ok(html.includes('Q2'));
     });
@@ -163,9 +163,45 @@ describe('histogramas de Qualis e Quartil e Resumo Executivo', () => {
     test('generateExecutiveSummaryHTML gera cards de resumo com Score e % Q1', () => {
         const s = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2);
         const html = R.generateExecutiveSummaryHTML(s, 2);
-        assert.ok(html.includes('Score CAPES'));
-        assert.ok(html.includes('Quartil Q1'));
+        assert.ok(html.includes('Pontuação Qualis'));
+        assert.ok(html.includes('Q1 SJR'));
         assert.ok(html.includes('Qualis A'));
+        assert.ok(html.includes('Q1 OpenAlex'));
+        assert.ok(html.includes('jcr-metrica-openalex'), 'cards levam a classe da metrica');
+    });
+
+    test('generateOpenAlexQuartileHistogramHTML conta pelo oaQuartil', () => {
+        const html = R.generateOpenAlexQuartileHistogramHTML([{ oaQuartil: 'Q1' }, { oaQuartil: 'Q1' }, {}]);
+        assert.ok(html.includes('Quartis de impacto OpenAlex'));
+        assert.ok(html.includes('Q1 (Top 25%): 2 artigos'));
+        assert.ok(html.includes('Sem Quartil: 1 artigos'));
+    });
+
+    test('calculateReportStats soma impacto OpenAlex, quartis OpenAlex e DOAJ', () => {
+        const s = R.calculateReportStats([
+            { year: 2024, jif: 1, oaImpacto: 2.0, oaQuartil: 'Q1', doaj: true },
+            { year: 2024, jif: 1, oaImpacto: 1.0, oaQuartil: 'Q3' },
+            { year: 2024, jif: 1 }
+        ], [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2);
+        assert.strictEqual(s.all.oaImpacto.sum, 3);
+        assert.strictEqual(s.all.oaImpacto.count, 2);
+        assert.strictEqual(s.all.quartilOa.Q1, 1);
+        assert.strictEqual(s.all.quartilOa.none, 1);
+        assert.strictEqual(s.all.doaj, 1);
+    });
+
+    test('atualizarMetricas corrige registros antigos pelo ISSN', () => {
+        const pubs = [{ issn: '0100-736X', qualis: 'A1', quartil: 'Q1', qualisEstimado: true }];
+        R.atualizarMetricas(pubs);
+        assert.strictEqual(pubs[0].qualis, 'B1');
+        assert.strictEqual(pubs[0].quartil, 'Q3');
+        assert.strictEqual(pubs[0].qualisEstimado, undefined);
+    });
+
+    test('metricasEfetivas liga tudo por padrao', () => {
+        assert.deepStrictEqual(R.metricasEfetivas(undefined), { qualis: true, sjr: true, openalex: true });
+        assert.deepStrictEqual(R.metricasEfetivas({ sjr: false }), { qualis: true, sjr: false, openalex: true });
+        assert.deepStrictEqual(R.opcoesEfetivas({ metricas: { openalex: false } }).metricas, { qualis: true, sjr: true, openalex: false });
     });
 });
 

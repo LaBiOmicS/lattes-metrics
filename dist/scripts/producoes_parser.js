@@ -240,15 +240,9 @@
                 wosCitations: 0,
                 scopusCitations: 0,
                 doi: doi,
+                // Qualis que a própria página do CNPq informa: prevalece sobre a base.
                 qualis: pega(linha, iQualis) || 'NC',
-                quartil: 'none',
-                quartilJcr: null,
-                quartilSjr: null,
-                sjr: null,
-                citeScore: null,
-                subarea: '',
-                openAccess: false,
-                qualisPontos: 0,
+                qualisFonte: pega(linha, iQualis) ? 'cnpq' : null,
                 classificacaoRevista: pega(linha, iClasse),
                 volume: volume,
                 pages: paginaIni + (paginaFim ? '-' + paginaFim : ''),
@@ -260,25 +254,7 @@
                 ? window.JCRBibliometrics
                 : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
 
-            if (bio) {
-                const meta = bio.lookup(item.issn, item.journalName);
-                if (meta) {
-                    if (!item.qualis || item.qualis === 'NC') item.qualis = meta.qualis || 'NC';
-                    item.quartil = meta.quartil || 'none';
-                    item.quartilJcr = meta.quartilJcr || null;
-                    item.quartilSjr = meta.quartilSjr || null;
-                    item.sjr = meta.sjr !== undefined ? meta.sjr : null;
-                    item.citeScore = meta.citeScore !== undefined ? meta.citeScore : null;
-                    item.subarea = meta.subarea || '';
-                    item.openAccess = !!meta.openAccess;
-                    if (!item.jif && meta.jcr) item.jif = meta.jcr;
-                } else if (item.jif) {
-                    const est = bio.estimarPorJcr(item.jif);
-                    if (!item.qualis || item.qualis === 'NC') item.qualis = est.qualis;
-                    item.quartil = est.quartil;
-                }
-                item.qualisPontos = bio.qualisPontos(item.qualis);
-            }
+            if (bio) bio.aplicarMetricas(item);
 
             return item;
         }).filter(p => p.paperTitle || p.journalName);
@@ -391,8 +367,7 @@
     }
 
     const CAMPOS_MESCLAVEIS = ['doi', 'issn', 'jif', 'jcrYear', 'authorCount', 'authorRank',
-                               'qualis', 'quartil', 'quartilJcr', 'quartilSjr', 'sjr', 'citeScore',
-                               'subarea', 'qualisPontos', 'classificacaoRevista', 'volume', 'pages', 'fasciculo'];
+                               'qualis', 'qualisFonte', 'classificacaoRevista', 'volume', 'pages', 'fasciculo'];
 
     // Devolve { lista, removidos }: a lista sem repetições (na ordem original) e
     // quantas linhas foram unificadas.
@@ -407,9 +382,12 @@
             let fica = unicos[i], sai = p;
             if (completude(p) > completude(fica)) { fica = p; sai = unicos[i]; unicos[i] = p; }
             CAMPOS_MESCLAVEIS.forEach(function (c) {
-                const vazio = fica[c] === '' || fica[c] === 0 || fica[c] === -1 || fica[c] === undefined || fica[c] === null;
-                if (vazio && sai[c] !== undefined && sai[c] !== null && sai[c] !== '' && sai[c] !== 0 && sai[c] !== -1) fica[c] = sai[c];
+                const semValor = (v) => v === '' || v === 0 || v === -1 || v === undefined || v === null || v === 'NC';
+                if (semValor(fica[c]) && !semValor(sai[c])) fica[c] = sai[c];
             });
+            // As métricas do periódico saem do ISSN, que pode ter vindo da outra linha.
+            const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+            if (bio) bio.aplicarMetricas(fica);
             if (fica.authorCount > 0 && fica.authorRank > 0) {
                 fica.isFirstAuthor = fica.authorRank === 1;
                 fica.isLastAuthor = fica.authorRank === fica.authorCount;

@@ -549,20 +549,38 @@ def main():
             if wos_h is not None or rid_h:
                 print(f"  H-Index -> Lattes (WoS): {wos_h} | RID: {rid_h}")
 
-            # Resumo de Qualis e Quartis das publicações
+            # Resumo das métricas de periódico das publicações (v1.10+):
+            #   qualis      Qualis 2021-2024 (ou 'NC'); qualisFonte 'capes' | 'cnpq' | 'importado'
+            #   quartil     quartil SJR (= quartilSjr), por grande área ASJC ou o oficial importado
+            #   sjr, sjrPct SJR e seu percentil na grande área
+            #   oaImpacto, oaPct, oaQuartil, oaCampo  impacto OpenAlex (média de citações em 2 anos)
+            #   doaj        periódico de acesso aberto no DOAJ
+            # Backups da v1.9.0 trazem Qualis/quartis/JCR ESTIMADOS (qualisEstimado,
+            # jcrEstimado): não são dados oficiais. Exporte de novo pela v1.10+.
             qualis_counts = {}
             quartil_counts = {}
+            quartil_oa_counts = {}
+            estimados = 0
             for p in cv.publications:
+                if p.get('qualisEstimado') or p.get('jcrEstimado'):
+                    estimados += 1
                 q = (p.get('qualis') or 'NC').upper()
                 qualis_counts[q] = qualis_counts.get(q, 0) + 1
                 qt = (p.get('quartil') or 'none').upper()
                 quartil_counts[qt] = quartil_counts.get(qt, 0) + 1
+                qo = (p.get('oaQuartil') or 'none').upper()
+                quartil_oa_counts[qo] = quartil_oa_counts.get(qo, 0) + 1
+            if estimados:
+                print(f"  AVISO: {estimados} publicações com Qualis/JCR estimados (backup da v1.9.0); exporte de novo.")
             q_list = [f"{k}: {qualis_counts[k]}" for k in ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C'] if k in qualis_counts]
             if q_list:
-                print(f"  Qualis: {', '.join(q_list)}")
+                print(f"  Qualis 2021-2024: {', '.join(q_list)}")
             qt_list = [f"{k}: {quartil_counts[k]}" for k in ['Q1', 'Q2', 'Q3', 'Q4'] if k in quartil_counts]
             if qt_list:
-                print(f"  Quartis: {', '.join(qt_list)}")
+                print(f"  Quartis SJR: {', '.join(qt_list)}")
+            qo_list = [f"{k}: {quartil_oa_counts[k]}" for k in ['Q1', 'Q2', 'Q3', 'Q4'] if k in quartil_oa_counts]
+            if qo_list:
+                print(f"  Quartis OpenAlex: {', '.join(qo_list)}")
                 
             print("-" * 50)
             

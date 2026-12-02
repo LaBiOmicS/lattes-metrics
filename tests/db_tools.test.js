@@ -937,6 +937,18 @@ describe('_indicadoresMembro', () => {
         assert.strictEqual(B._indicadoresMembro(c, null, 2025, 7, 1.5).mediaJcr, 0);
     });
 
+    test('conta Qualis A, Q1 SJR e Q1 OpenAlex no periodo', () => {
+        const c = { publications: [
+            { year: 2024, qualis: 'A2', quartil: 'Q1', oaQuartil: 'Q2' },
+            { year: 2023, qualis: 'B1', quartil: 'Q3', oaQuartil: 'Q1' },
+            { year: 2010, qualis: 'A1', quartil: 'Q1', oaQuartil: 'Q1' }
+        ] };
+        const r5 = B._indicadoresMembro(c, 5, 2025, 7, 1.5);
+        assert.deepStrictEqual([r5.qualisA, r5.q1Sjr, r5.q1OpenAlex], [1, 1, 1]);
+        const toda = B._indicadoresMembro(c, null, 2025, 7, 1.5);
+        assert.deepStrictEqual([toda.qualisA, toda.q1Sjr, toda.q1OpenAlex], [2, 2, 2]);
+    });
+
     test('CV vazio nao quebra', () => {
         const r = B._indicadoresMembro(null, 5, 2025, 7, 1.5);
         assert.strictEqual(r.artigos, 0);
@@ -971,9 +983,10 @@ describe('_planilhaMembros', () => {
         assert.strictEqual(L.length, 4);
         assert.strictEqual(L[0][3], 'Últimos 5 anos (2020–2025)');
         assert.ok(L[0].includes('Carreira toda'));
-        assert.strictEqual(L[1].length, 17);
-        assert.strictEqual(L[1][16], 'CV Lattes');
-        assert.strictEqual(L[1][15], 'Atualizado');
+        assert.strictEqual(L[1].length, 20);
+        assert.strictEqual(L[1][19], 'CV Lattes');
+        assert.strictEqual(L[1][18], 'Atualizado');
+        assert.deepStrictEqual(L[1].slice(10, 13), ['Qualis A', 'Q1 SJR', 'Q1 OpenAlex']);
         assert.deepStrictEqual(L[1].slice(0, 4), ['Nome', 'Bolsa', 'Doutorado', 'Artigos']);
         assert.deepStrictEqual(L[2].slice(0, 3), ['Ana', '', '']);
         assert.deepStrictEqual(L[3].slice(0, 4), ['Bruno', 'PQ 2', '', 1]);
@@ -1011,8 +1024,8 @@ describe('_linhasMembros: ordenacao', () => {
     test('planilha segue a mesma ordem e leva a data como Date', () => {
         const L = B._planilhaMembros(membros, null, 2026, 7, 1.5, { chave: 'hWos', dir: -1 });
         assert.deepStrictEqual(L.slice(2).map(r => r[0]), ['Carla', 'ana', 'Bruno']);
-        assert.ok(L[2][15] instanceof Date);
-        assert.strictEqual(L[4][15], '');
+        assert.ok(L[2][18] instanceof Date);
+        assert.strictEqual(L[4][18], '');
     });
     test('direcao padrao: texto sobe, numero e data descem', () => {
         assert.strictEqual(B._direcaoPadraoMembros('texto'), 1);
@@ -1041,14 +1054,14 @@ describe('_planilhaMembros: link do CV Lattes', () => {
         const L = B._planilhaMembros([{ name: 'Ana', lattesId: '1234567890123456' }], null, 2026, 7, 1.5);
         const url = 'http://lattes.cnpq.br/1234567890123456';
         assert.deepStrictEqual(L[2][0], { texto: 'Ana', link: url });
-        assert.deepStrictEqual(L[2][16], { texto: url, link: url });
+        assert.deepStrictEqual(L[2][19], { texto: url, link: url });
     });
     test('sem lattesId (ou com lixo no campo) fica sem link', () => {
         const L = B._planilhaMembros([{ name: 'Ana' }, { name: 'Bia', lattesId: 'javascript:x' }], null, 2026, 7, 1.5);
         assert.strictEqual(L[2][0], 'Ana');
-        assert.strictEqual(L[2][15], '');
+        assert.strictEqual(L[2][18], '');
         assert.strictEqual(L[3][0], 'Bia');
-        assert.strictEqual(L[3][15], '');
+        assert.strictEqual(L[3][18], '');
     });
 });
 

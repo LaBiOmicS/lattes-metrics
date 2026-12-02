@@ -1,24 +1,25 @@
 # Lattes Metrics (antigo JCRLattes)
 
-**Versão 1.9.0**
+**Versão 1.10.0**
 
 O **Lattes Metrics** é a central definitiva de inteligência bibliométrica para pesquisadores, acadêmicos, coordenadores de pós-graduação e avaliadores que buscam eficiência na análise da Plataforma Lattes e Plataforma Carlos Chagas. 
 
-Esta extensão automatiza a extração, anotação e visualização de métricas de impacto (JCR, Qualis CAPES, Quartis Q1–Q4, SJR, CiteScore) e indicadores de autoria diretamente no currículo Lattes (CNPq), transformando dados brutos em inteligência acadêmica instantânea, 100% privada e com design premium.
+Esta extensão automatiza a extração, anotação e visualização de métricas de impacto (JCR, Qualis CAPES 2021–2024, SJR com quartil, impacto OpenAlex, DOAJ) e indicadores de autoria diretamente no currículo Lattes (CNPq), transformando dados brutos em inteligência acadêmica instantânea, 100% privada e com design premium.
 
 O repositório inclui:
 1. **Extensão para Google Chrome (`/dist`)**: Adiciona funcionalidades bibliométricas completas ao currículo Lattes e ao efomento/Carlos Chagas.
-2. **Leitor do backup JSON (`tools/parse_jcr_backup.py`)**: Módulo Python que lê o backup JSON exportado pela extensão e entrega os currículos prontos para qualquer análise offline (com sumário de Qualis e Quartis e gerador de grafo de colaboração em rede).
+2. **Gerador da base de periódicos (`tools/build_journal_db.py`)**: baixa as fontes abertas e gera `dist/data/periodicos.js` (ver [Fontes das métricas](#-fontes-das-métricas-de-periódicos)).
+3. **Leitor do backup JSON (`tools/parse_jcr_backup.py`)**: Módulo Python que lê o backup JSON exportado pela extensão e entrega os currículos prontos para qualquer análise offline (com sumário de Qualis e Quartis e gerador de grafo de colaboração em rede).
 
 ---
 
 ## 🚀 Principais Funcionalidades (Extensão)
 
 ### 1. Métricas de Impacto, Qualis e Anotação Unificada em Tempo Real
-* **Cockpit Analítico / Cards de Resumo Executivo**: No topo do currículo, visualize instantaneamente o Score Ponderado Qualis CAPES, % de artigos no 1º Quartil (Q1), % de artigos Qualis A (A1–A4), Média de Fator de Impacto (JCR), Citações Web of Science e Scopus com seus respectivos Índices H.
-* **Anotação Multifacetada por Artigo**: Badges coloridos acessíveis (paleta amigável para daltônicos) exibindo JCR, Qualis CAPES (A1 a C), Quartil (Q1, Q2, Q3, Q4), SJR (SCImago), CiteScore e contagem/papel de autores.
-* **Histograma Qualis CAPES**: Gráfico dedicado ilustrando a distribuição exata dos artigos pelos estratos A1, A2, A3, A4, B1–B4 e C.
-* **Histograma de Quartis (Q1–Q4)**: Análise visual de excelência por quartil de impacto em periódicos indexados.
+* **Cards de Resumo**: No currículo e nos relatórios, % de artigos Qualis A (A1–A4), pontuação Qualis de referência, % no Q1 do SJR e do OpenAlex, % em periódicos de acesso aberto (DOAJ), média do JCR e citações/índice H WoS e Scopus.
+* **Anotação por Artigo**: Badges acessíveis (paleta para daltônicos) com JCR (do Lattes), Qualis 2021–2024, SJR com quartil, impacto OpenAlex com quartil, DOAJ, CiteScore (se importado) e contagem/papel de autores. Passe o mouse para ver fonte, ano, percentil e área.
+* **Histogramas de Qualis, Quartis SJR e Quartis OpenAlex**: distribuição dos artigos por estrato e por quartil.
+* **Exibição por Métrica e Importação de Planilhas**: Na engrenagem (⚙️), escolha quais métricas aparecem e importe planilhas CSV (SCImago, Scopus, JCR, Qualis) cujos valores prevalecem sobre a base embutida.
 * **Histograma de Distribuição JCR e Produção por Ano**: Gráficos dinâmicos revelando a evolução temporal do impacto.
 * **Distribuição por Rank de Autoria**: Histograma por posição de autoria (`1º`, `2º`, ...), com colunas especiais para Último Autor (`Ult`) e Grandes Colaborações (`GC`).
 * **Orientações por Ano**: Histograma de orientações concluídas de pós-graduação por ano (Pós-doutorado, Doutorado, Mestrado, IC e outras).
@@ -102,5 +103,26 @@ Você pode customizar a geração através do arquivo `tools/config.json` ou pas
 
 ---
 
+## 📊 Fontes das métricas de periódicos
+
+As métricas além do JCR vêm de `dist/data/periodicos.js`, gerado por `tools/build_journal_db.py` a partir de fontes oficiais e abertas. **Nada é estimado**: um periódico ausente da fonte fica sem a métrica.
+
+| Métrica | Fonte | Observação |
+|---|---|---|
+| Qualis CAPES | Qualis Periódicos 2021–2024 (CAPES / Plataforma Sucupira), via cópia pública [ericktokuda/avaliacao_qualis](https://github.com/ericktokuda/avaliacao_qualis) | Estrato único por periódico (é o mesmo nas 50 áreas). A CAPES anunciou a descontinuidade do Qualis Periódicos para os próximos ciclos. |
+| SJR, quartil SJR | SCImago Journal & Country Rank, ano mais recente, via [Michael-E-Rose/SCImagoJournalRankIndicators](https://github.com/Michael-E-Rose/SCImagoJournalRankIndicators) | O quartil é calculado pelo método SCImago (lista ordenada em 4 partes), mas dentro das **27 grandes áreas ASJC**, não das ~300 categorias do quartil oficial. Importe o CSV do scimagojr.com para usar o oficial. |
+| Impacto OpenAlex | [OpenAlex](https://openalex.org) Sources (CC0), snapshot público | Média de citações em 2 anos (`2yr_mean_citedness`), percentil entre periódicos do mesmo campo (com ≥ 50 trabalhos e ativos nos últimos 3 anos); multidisciplinares usam o percentil global. |
+| DOAJ, APC | OpenAlex | |
+| JCR | O próprio currículo Lattes | Não é redistribuído (dado proprietário da Clarivate). Pode vir de planilha importada pelo usuário. |
+
+Para atualizar a base (requer ~400 MB de download):
+
+```bash
+python tools/build_journal_db.py --baixar   # baixa para tools/fontes/ (fora do git) e gera
+python tools/build_journal_db.py            # só regera a partir de tools/fontes/
+```
+
+---
+
 ## 🔒 Privacidade e Segurança Absoluta
-**Processamento 100% Local**: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando `chrome.storage`. Nenhum dado é enviado para servidores externos.
+**Processamento 100% Local**: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando `chrome.storage`. Nenhum dado é enviado para servidores externos. As bases de métricas de periódicos são embutidas na extensão e consultadas localmente.

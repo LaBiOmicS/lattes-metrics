@@ -1,13 +1,13 @@
-Lattes Metrics - Versão 1.9.0
+Lattes Metrics - Versão 1.10.0
 
 Resumo:
-Injete automaticamente o Fator de Impacto (JCR), Qualis CAPES mais recente, Quartis (Q1–Q4), SCImago (SJR) e CiteScore em currículos Lattes. Centralize métricas acadêmicas, gerencie banco de dados local de pesquisadores, gere relatórios avançados de grupos de pesquisa e analise produção científica, patentes, autoria e orientações em segundos.
+Injete automaticamente o Fator de Impacto (JCR), o Qualis CAPES 2021–2024, o SJR (SCImago) com quartil e o impacto OpenAlex em currículos Lattes. Centralize métricas acadêmicas, gerencie banco de dados local de pesquisadores, gere relatórios avançados de grupos de pesquisa e analise produção científica, patentes, autoria e orientações em segundos.
 
 --------------------------------------------------
 
 Descrição Detalhada:
 
-O Lattes Metrics (antigo JCRLattes) é a ferramenta definitiva para pesquisadores, acadêmicos, coordenadores de pós-graduação e avaliadores que buscam eficiência na análise da Plataforma Lattes. Esta extensão automatiza a extração, anotação e visualização de métricas de impacto (JCR, Qualis CAPES, Quartis Q1–Q4, SJR, CiteScore) e indicadores de autoria diretamente no currículo Lattes (CNPq), transformando dados brutos em inteligência acadêmica instantânea, 100% privada e com design premium.
+O Lattes Metrics (antigo JCRLattes) é a ferramenta definitiva para pesquisadores, acadêmicos, coordenadores de pós-graduação e avaliadores que buscam eficiência na análise da Plataforma Lattes. Esta extensão automatiza a extração, anotação e visualização de métricas de impacto (JCR, Qualis CAPES 2021–2024, SJR com quartil, impacto OpenAlex, acesso aberto DOAJ) e indicadores de autoria diretamente no currículo Lattes (CNPq), transformando dados brutos em inteligência acadêmica instantânea, 100% privada e com design premium.
 
 Com o Lattes Metrics, você pode criar e gerenciar um banco de dados local com os currículos de seu laboratório, departamento ou programa de pós-graduação, consolidando métricas coletivas e removendo duplicatas automaticamente.
 
@@ -15,6 +15,9 @@ Principais Funcionalidades:
 
 1. Métricas de Impacto e Anotação em Tempo Real:
 * Anotação de Fator de Impacto (JCR): Exibe o Fator de Impacto (JCR) mais recente e a contagem de autores logo abaixo de cada artigo no próprio currículo Lattes. Cores dinâmicas facilitam a triagem visual (Alto, Médio, Baixo, Sem JCR), numa paleta padrão legível por daltônicos e personalizável.
+* Métricas Além do JCR: Cada artigo recebe também o Qualis CAPES do quadriênio 2021–2024, o SJR (SCImago) com seu quartil, o impacto OpenAlex (média de citações em 2 anos, com quartil no campo) e a marca DOAJ para periódicos de acesso aberto. Os dados vêm de fontes oficiais e abertas embutidas na extensão; nada é estimado — periódico sem classificação aparece como "Sem Qualis".
+* Resumo e Gráficos das Métricas: Cards com % de artigos Qualis A, pontuação Qualis, % no Q1 do SJR e do OpenAlex e % em acesso aberto, além de histogramas de Qualis, quartis SJR e quartis OpenAlex, no currículo e nos relatórios individuais e de grupo.
+* Importação de Planilhas: Quem tem acesso ao JCR, à Scopus ou baixou a planilha do SCImago pode importá-la pela engrenagem (⚙️) para ver o fator de impacto, o CiteScore ou o quartil oficial; os valores importados prevalecem.
 * Histograma de Distribuição JCR: Gráfico interativo que revela o perfil de qualidade da sua produção ao longo do tempo.
 * Métricas de Produção por Ano: Visualize a evolução da sua carreira com barras empilhadas que mostram o impacto acumulado anualmente.
 * Segunda Linha de Gráficos Visualmente Rica:
@@ -29,7 +32,7 @@ Principais Funcionalidades:
 * Relatório de Seleção: Gere o resumo e o relatório consolidado apenas dos currículos marcados na tabela, sem precisar criar um ID de grupo — ideal para análises pontuais.
 * Salvamento Simultâneo Confiável: Cada currículo é armazenado individualmente no banco local. Atualize vários CVs em abas paralelas sem risco de um sobrescrever o outro.
 * Deduplicação Inteligente: O relatório de grupo remove de forma automática artigos, patentes e orientações em coautoria/colaboração repetidos entre os membros, gerando métricas reais e não infladas da produção coletiva.
-* Tabela de Membros do Grupo: Indicadores de cada membro num período escolhido (artigos por faixa de JCR, soma e média do JCR, orientações, patentes), com índice H e citações WoS da carreira toda e o ano do doutorado (ou da maior titulação, com o nível indicado). Ordenável por qualquer coluna, com link para o currículo Lattes e exportável para Excel (.xlsx).
+* Tabela de Membros do Grupo: Indicadores de cada membro num período escolhido (artigos por faixa de JCR, soma e média do JCR, artigos Qualis A, no Q1 do SJR e no Q1 do OpenAlex, orientações, patentes), com índice H e citações WoS da carreira toda e o ano do doutorado (ou da maior titulação, com o nível indicado). Ordenável por qualquer coluna, com link para o currículo Lattes e exportável para Excel (.xlsx).
 * Matriz de Coautoria: Quantos artigos cada par de membros do grupo publicou junto, com os pesquisadores agrupados automaticamente por colaboração e setas para reorganizar as linhas à mão.
 * Acesso Direto Integrado: Atalho flutuante injetado na tela de validação Captcha, permitindo a abertura imediata do seu Banco de Dados local sem interrupções.
 * Indicador de Atualização por Currículo: Cada pesquisador na tabela exibe um ícone de status na coluna de ações, com botão direto para abrir o Lattes.
@@ -53,11 +56,11 @@ Principais Funcionalidades:
 * Períodos Padronizados: Todos os campos de período seguem a regra dos editais — N anos completos mais o ano corrente —, com a opção "Toda a carreira" e o intervalo exato indicado ao passar o mouse. As seções se atualizam sozinhas ao mudar o período.
 * Versão de Impressão: Botão de impressão nos relatórios individuais e de grupo. As seções abertas são impressas por completo (listas e tabelas sem cortes de rolagem), com gráficos coloridos, linha-resumo dos limiares/filtros aplicados e cabeçalhos de tabela repetidos a cada página. A tabela do banco de CVs também tem impressão otimizada, com seletor de orientação (paisagem/retrato).
 * Cabeçalho Compacto: Controles do currículo convertidos em ícones com estado ligado/desligado. As caixas de listas e tabelas do relatório podem ser redimensionadas na vertical.
-* Opções Unificadas (⚙️): Um só diálogo, aberto pela engrenagem no cabeçalho do currículo e dos relatórios, reúne limiares de JCR, período customizado, rank do autor, cores das faixas (com botão para voltar à paleta para daltônicos) e filtros. As opções valem em toda a extensão, e os filtros podem ser lembrados entre telas e sessões.
+* Opções Unificadas (⚙️): Um só diálogo, aberto pela engrenagem no cabeçalho do currículo e dos relatórios, reúne limiares de JCR, período customizado, rank do autor, cores das faixas (com botão para voltar à paleta para daltônicos), filtros, a escolha de quais métricas de periódico aparecem e a importação de planilhas. As opções valem em toda a extensão, e os filtros podem ser lembrados entre telas e sessões.
 * Design Premium: Interface moderna, limpa e responsiva que se integra de maneira nativa e elegante ao layout da Plataforma Lattes.
 
 Privacidade e Segurança Absoluta:
-* Processamento 100% Local: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando chrome.storage. Nenhum dado é enviado para servidores externos, garantindo total privacidade e conformidade com políticas de proteção de dados.
+* Processamento 100% Local: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando chrome.storage. Nenhum dado é enviado para servidores externos, garantindo total privacidade e conformidade com políticas de proteção de dados. As bases de Qualis, SJR e OpenAlex vêm dentro da própria extensão: a consulta é feita no seu computador.
 
 Como Usar:
 1. Instale a extensão JCRLattes no seu navegador Google Chrome.

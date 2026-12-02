@@ -516,7 +516,10 @@ function annotateLattesPage(highJcr, lowJcr, authorNames) {
     pubElem.setAttribute('data-author-rank', pubInfo.authorRank);
     pubElem.setAttribute('data-qualis', pubInfo.qualis || 'NC');
     pubElem.setAttribute('data-quartile', pubInfo.quartil || 'none');
+    pubElem.setAttribute('data-quartile-oa', pubInfo.oaQuartil || 'none');
     if (pubInfo.sjr) pubElem.setAttribute('data-sjr', pubInfo.sjr);
+    if (pubInfo.oaImpacto) pubElem.setAttribute('data-oa-impacto', pubInfo.oaImpacto);
+    if (pubInfo.doaj) pubElem.setAttribute('data-doaj', 'true');
     if (pubInfo.citeScore) pubElem.setAttribute('data-citescore', pubInfo.citeScore);
 
     const pubElemLastItem = pubElem.querySelector('[cvuri]');
@@ -524,14 +527,7 @@ function annotateLattesPage(highJcr, lowJcr, authorNames) {
       injectJournalAnnotation(
         pubElemLastItem,
         pubInfo.issn,
-        {
-          impactFactor: pubInfo.impactFactor,
-          jcrYear: pubInfo.jcrYear,
-          qualis: pubInfo.qualis,
-          quartil: pubInfo.quartil,
-          sjr: pubInfo.sjr,
-          citeScore: pubInfo.citeScore
-        },
+        pubInfo,
         highJcr,
         lowJcr,
         pubInfo.authorCountStr
@@ -572,26 +568,49 @@ function injectJournalAnnotation(
     badges.push(`<span style="background-color: ${color}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: bold; font-size: 11px;" title="Fator de Impacto JCR: ${journalInfo.impactFactor}${journalInfo.jcrYear ? ' (' + journalInfo.jcrYear + ')' : ''}">JCR: ${journalInfo.impactFactor}</span>`);
   }
 
-  // 2. Qualis CAPES
+  const badge = (classe, cor, texto, dica, peso = 'bold') =>
+    `<span class="${classe}" style="background-color: ${cor}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: ${peso}; font-size: 11px;" title="${escHtml(dica)}">${escHtml(texto)}</span>`;
+  const fmt = (v, casas) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas }));
+  if (journalInfo.jcrFonte === 'importado' && badges.length) {
+    badges[0] = badges[0].replace('title="Fator de Impacto JCR:', 'title="Fator de Impacto JCR (da planilha importada, o Lattes não informa):');
+  }
+
+  // 2. Qualis CAPES 2021-2024 (ou o informado pelo próprio CNPq)
   const q = String(journalInfo.qualis || 'NC').toUpperCase();
   if (q && q !== 'NC') {
     const qCor = bio ? bio.qualisCor(q) : '#006655';
-    badges.push(`<span style="background-color: ${qCor}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: bold; font-size: 11px;" title="Qualis CAPES: ${q}">Qualis ${q}</span>`);
+    const origem = journalInfo.qualisFonte === 'cnpq' ? 'informado pelo CNPq'
+      : journalInfo.qualisFonte === 'importado' ? 'da planilha importada' : 'CAPES, quadriênio 2021-2024';
+    badges.push(badge('jcr-metrica-qualis', qCor, `Qualis ${q}`, `Qualis Periódicos ${q} (${origem})`));
+  } else if (bio && bio.fontes()) {
+    badges.push(`<span class="jcr-metrica-qualis" style="color: #9E9E9E; font-weight: bold; font-size: 11px;" title="Periódico sem classificação no Qualis 2021-2024">Sem Qualis</span>`);
   }
 
-  // 3. Quartil
-  const quart = String(journalInfo.quartil || 'none').toUpperCase();
-  if (['Q1', 'Q2', 'Q3', 'Q4'].includes(quart)) {
-    const qCor = bio ? bio.quartilCor(quart) : '#0077BB';
-    badges.push(`<span style="background-color: ${qCor}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: bold; font-size: 11px;" title="Quartil (JCR/SJR): ${quart}">${quart}</span>`);
-  }
-
-  // 4. SJR / CiteScore
+  // 3. SJR (SCImago) com quartil
   if (journalInfo.sjr) {
-    badges.push(`<span style="background-color: #546e7a; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: 500; font-size: 10px;" title="SCImago Journal Rank (SJR): ${journalInfo.sjr}">SJR: ${journalInfo.sjr}</span>`);
+    const quart = String(journalInfo.quartilSjr || '').toUpperCase();
+    const cor = bio && quart ? bio.quartilCor(quart) : '#546e7a';
+    const dicaQ = !quart ? '' : journalInfo.quartilSjrOficial
+      ? `; quartil oficial ${quart} (planilha importada)`
+      : `; ${quart} por grande área ASJC${journalInfo.subarea ? ' (' + journalInfo.subarea + ')' : ''}, percentil ${journalInfo.sjrPct}`;
+    badges.push(badge('jcr-metrica-sjr', cor, `SJR ${fmt(journalInfo.sjr, 3)}${quart ? ' · ' + quart : ''}`,
+      `SCImago Journal Rank ${fmt(journalInfo.sjr, 3)}${dicaQ}`, '500'));
   }
   if (journalInfo.citeScore) {
-    badges.push(`<span style="background-color: #607d8b; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: 500; font-size: 10px;" title="Scopus CiteScore: ${journalInfo.citeScore}">CS: ${journalInfo.citeScore}</span>`);
+    badges.push(badge('', '#607d8b', `CiteScore ${fmt(journalInfo.citeScore, 1)}`, `Scopus CiteScore ${journalInfo.citeScore} (planilha importada)`, '500'));
+  }
+
+  // 4. Impacto OpenAlex (média de citações em 2 anos) com quartil no campo
+  if (journalInfo.oaImpacto) {
+    const quart = String(journalInfo.oaQuartil || '').toUpperCase();
+    const cor = bio && quart ? bio.quartilCor(quart) : '#546e7a';
+    const dica = `OpenAlex: média de ${fmt(journalInfo.oaImpacto, 2)} citações por trabalho em 2 anos` +
+      (journalInfo.oaPct != null ? `; percentil ${journalInfo.oaPct} em ${journalInfo.oaCampo || 'seu campo'} (${quart})` : '') +
+      '. Métrica aberta, comparável ao fator de impacto.';
+    badges.push(badge('jcr-metrica-openalex', cor, `OpenAlex ${fmt(journalInfo.oaImpacto, 2)}${quart ? ' · ' + quart : ''}`, dica, '500'));
+  }
+  if (journalInfo.doaj) {
+    badges.push(badge('jcr-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
   }
 
   // 5. Autoria
@@ -740,6 +759,7 @@ function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr) {
   const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(lattesInfo, highJcr, lowJcr);
   const qualisHistogramHTML = window.JCRReportUtils.generateQualisHistogramHTML(lattesInfo);
   const quartileHistogramHTML = window.JCRReportUtils.generateQuartileHistogramHTML(lattesInfo);
+  const openAlexHistogramHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(lattesInfo);
   const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(lattesInfo, highJcr, lowJcr, true, true);
   const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(stats.supervisions);
 
@@ -771,11 +791,14 @@ function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr) {
                     </div>
                   </div>
                   <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 300px;" id="qualis-histogram-container">
+                    <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px;" id="qualis-histogram-container">
                         ${qualisHistogramHTML}
                     </div>
-                    <div style="flex: 1; min-width: 300px;" id="quartile-histogram-container">
+                    <div class="jcr-metrica-sjr" style="flex: 1; min-width: 240px;" id="quartile-histogram-container">
                         ${quartileHistogramHTML}
+                    </div>
+                    <div class="jcr-metrica-openalex" style="flex: 1; min-width: 240px;" id="openalex-histogram-container">
+                        ${openAlexHistogramHTML}
                     </div>
                   </div>
                   <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -1148,6 +1171,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       level: el.getAttribute('data-jcr-level'),
       qualis: el.getAttribute('data-qualis') || 'NC',
       quartil: el.getAttribute('data-quartile') || 'none',
+      oaQuartil: el.getAttribute('data-quartile-oa') || 'none',
       year: yearStr ? parseInt(yearStr) : NaN,
       authorRank: rankStr ? parseInt(rankStr) : -1,
       isFirst: el.getAttribute('data-is-first') === 'true',
@@ -1484,6 +1508,9 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 
       const quartileContainer = document.getElementById('quartile-histogram-container');
       if (quartileContainer) quartileContainer.innerHTML = window.JCRReportUtils.generateQuartileHistogramHTML(filteredLattesInfo);
+
+      const openAlexContainer = document.getElementById('openalex-histogram-container');
+      if (openAlexContainer) openAlexContainer.innerHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(filteredLattesInfo);
 
       if (supervisionsYearContainer && stats && stats.supervisions) {
         const rawFiltered = (stats.supervisions.raw || []).filter(item => isNaN(item.year) || item.year >= cutoffYear);

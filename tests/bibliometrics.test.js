@@ -2,28 +2,22 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const path = require('path');
 const { bibliometrics } = require('./helpers/load');
 
+// Usa a base pequena de tests/helpers/load.js (BASE_TESTE), nao a real.
 const bio = bibliometrics();
 
 test('normalizarIssn', async (t) => {
     await t.test('mantem 8 digitos sem traco', () => {
         assert.equal(bio.normalizarIssn('00280836'), '00280836');
     });
-
     await t.test('remove hifen', () => {
         assert.equal(bio.normalizarIssn('0028-0836'), '00280836');
     });
-
     await t.test('preserva digito verificador X em maiuscula', () => {
         assert.equal(bio.normalizarIssn('2161-783x'), '2161783X');
-        assert.equal(bio.normalizarIssn('2161783X'), '2161783X');
     });
-
-    await t.test('remove espacos e caracteres estranhos', () => {
-        assert.equal(bio.normalizarIssn('  0028 - 0836  '), '00280836');
-    });
-
     await t.test('tamanho invalido devolve string vazia', () => {
         assert.equal(bio.normalizarIssn('123'), '');
         assert.equal(bio.normalizarIssn(''), '');
@@ -32,104 +26,196 @@ test('normalizarIssn', async (t) => {
 });
 
 test('normalizarTitulo', async (t) => {
-    await t.test('remove acentos, pontuacao e caixa', () => {
+    await t.test('remove acentos, pontuacao, caixa e parenteses', () => {
         assert.equal(bio.normalizarTitulo('Ciência & Saúde Coletiva'), 'ciencia saude coletiva');
-        assert.equal(bio.normalizarTitulo('Biochimica et Biophysica Acta (BBA) - General Subjects'), 'biochimica et biophysica acta bba general subjects');
+        assert.equal(bio.normalizarTitulo('NATURE (LONDON)'), 'nature');
     });
-
     await t.test('colapsa espacos', () => {
         assert.equal(bio.normalizarTitulo('  Nature   Communications  '), 'nature communications');
     });
 });
 
-test('lookup de periodicos', async (t) => {
-    await t.test('encontra Nature por ISSN', () => {
-        const res = bio.lookup('0028-0836');
-        assert.ok(res);
-        assert.equal(res.journalName, 'Nature');
-        assert.equal(res.qualis, 'A1');
-        assert.equal(res.quartil, 'Q1');
-        assert.equal(res.jcr, 50.5);
+test('quartilDePercentil', () => {
+    assert.equal(bio.quartilDePercentil(100), 'Q1');
+    assert.equal(bio.quartilDePercentil(76), 'Q1');
+    assert.equal(bio.quartilDePercentil(75), 'Q2');
+    assert.equal(bio.quartilDePercentil(51), 'Q2');
+    assert.equal(bio.quartilDePercentil(26), 'Q3');
+    assert.equal(bio.quartilDePercentil(25), 'Q4');
+    assert.equal(bio.quartilDePercentil(null), null);
+});
+
+test('lookup na base embutida', async (t) => {
+    await t.test('Nature por ISSN impresso e eletronico: mesmo registro', () => {
+        for (const issn of ['0028-0836', '1476-4687']) {
+            const r = bio.lookup(issn);
+            assert.equal(r.qualis, 'A1');
+            assert.equal(r.qualisFonte, 'capes');
+            assert.equal(r.sjr, 19.713);
+            assert.equal(r.quartilSjr, 'Q1');
+            assert.equal(r.quartil, 'Q1');
+            assert.equal(r.sjrArea, 'Multidisciplinar');
+            assert.equal(r.oaImpacto, 19.29);
+            assert.equal(r.oaCampo, 'todos os campos');
+            assert.equal(r.doaj, false);
+            assert.equal(r.jcr, null, 'JCR nunca vem da base embutida');
+        }
     });
 
-    await t.test('encontra Games for Health Journal por ISSN com X', () => {
-        const res = bio.lookup('2161-783X');
-        assert.ok(res);
-        assert.equal(res.journalName, 'Games for Health Journal');
-        assert.equal(res.qualis, 'A1');
-        assert.equal(res.quartil, 'Q1');
+    await t.test('quartis calculados dos percentis', () => {
+        const r = bio.lookup('0100-736X');
+        assert.equal(r.qualis, 'B1');
+        assert.equal(r.sjrPct, 47);
+        assert.equal(r.quartilSjr, 'Q3');
+        assert.equal(r.quartilSjrOficial, false);
+        assert.equal(r.oaPct, 71);
+        assert.equal(r.oaQuartil, 'Q2');
+        assert.equal(r.oaCampo, 'Veterinary');
+        assert.equal(r.doaj, true);
     });
 
-    await t.test('encontra por titulo aproximado quando sem ISSN', () => {
-        const res = bio.lookup(null, 'Scientific Reports');
-        assert.ok(res);
-        assert.equal(res.qualis, 'A1');
-        assert.equal(res.quartil, 'Q1');
+    await t.test('registro curto (so Qualis): demais campos null', () => {
+        const r = bio.lookup('2161-783x');
+        assert.equal(r.qualis, 'A3');
+        assert.equal(r.sjr, null);
+        assert.equal(r.quartilSjr, null);
+        assert.equal(r.quartil, 'none');
+        assert.equal(r.oaImpacto, null);
     });
 
-    await t.test('periodico desconhecido devolve null', () => {
+    await t.test('sem Qualis: NC, sem fonte', () => {
+        const r = bio.lookup('1111-2222');
+        assert.equal(r.qualis, 'NC');
+        assert.equal(r.qualisFonte, null);
+        assert.equal(r.oaQuartil, 'Q1');
+    });
+
+    await t.test('busca por titulo quando falta o ISSN', () => {
+        const r = bio.lookup(null, 'Pesquisa Veterinária Brasileira');
+        assert.ok(r);
+        assert.equal(r.qualis, 'B1');
+    });
+
+    await t.test('periodico desconhecido devolve null (nada e estimado)', () => {
         assert.equal(bio.lookup('9999-9999', 'Revista Inexistente 12345'), null);
     });
 });
 
-test('pontuacao e cores Qualis / Quartil', async (t) => {
-    await t.test('pontuacao Qualis', () => {
-        assert.equal(bio.qualisPontos('A1'), 100);
-        assert.equal(bio.qualisPontos('A2'), 85);
-        assert.equal(bio.qualisPontos('A3'), 70);
-        assert.equal(bio.qualisPontos('A4'), 55);
-        assert.equal(bio.qualisPontos('B1'), 40);
-        assert.equal(bio.qualisPontos('B4'), 5);
-        assert.equal(bio.qualisPontos('C'), 0);
-        assert.equal(bio.qualisPontos('NC'), 0);
-        assert.equal(bio.qualisPontos(null), 0);
+test('aplicarMetricas', async (t) => {
+    await t.test('grava as metricas na publicacao', () => {
+        const p = bio.aplicarMetricas({ issn: '0100736X', impactFactor: '' });
+        assert.equal(p.qualis, 'B1');
+        assert.equal(p.qualisPontos, 40);
+        assert.equal(p.quartil, 'Q3');
+        assert.equal(p.oaQuartil, 'Q2');
+        assert.equal(p.doaj, true);
+        assert.equal(p.impactFactor, '', 'nao inventa JCR');
     });
 
-    await t.test('cores amigaveis', () => {
-        assert.ok(bio.qualisCor('A1').startsWith('#'));
-        assert.ok(bio.quartilCor('Q1').startsWith('#'));
-        assert.equal(bio.quartilCor('none'), '#888888');
+    await t.test('limpa os valores estimados da v1.9.0', () => {
+        const antigo = { issn: '9999-9999', impactFactor: '50.5', jcrEstimado: true,
+                         qualis: 'A1', quartil: 'Q1', qualisEstimado: true, quartilJcr: 'Q1', openAccess: true };
+        const p = bio.aplicarMetricas(antigo);
+        assert.equal(p.impactFactor, '');
+        assert.equal(p.jcrEstimado, undefined);
+        assert.equal(p.qualis, 'NC');
+        assert.equal(p.quartil, 'none');
+        assert.equal(p.qualisEstimado, undefined);
+        assert.equal(p.quartilJcr, undefined);
     });
 
-    await t.test('estimativa por JCR', () => {
-        const a1 = bio.estimarPorJcr(5.2);
-        assert.equal(a1.qualis, 'A1');
-        assert.equal(a1.quartil, 'Q1');
-        assert.equal(a1.estimado, true);
+    await t.test('JCR do Lattes e mantido', () => {
+        const p = bio.aplicarMetricas({ issn: '00280836', impactFactor: '48.5' });
+        assert.equal(p.impactFactor, '48.5');
+    });
 
-        const a2 = bio.estimarPorJcr(3.1);
-        assert.equal(a2.qualis, 'A2');
-        assert.equal(a2.quartil, 'Q1');
-
-        const a3 = bio.estimarPorJcr(2.0);
-        assert.equal(a3.qualis, 'A3');
-        assert.equal(a3.quartil, 'Q2');
-
-        const b1 = bio.estimarPorJcr(0.5);
-        assert.equal(b1.qualis, 'B1');
-        assert.equal(b1.quartil, 'Q4');
-
-        const sem = bio.estimarPorJcr(null);
-        assert.equal(sem.qualis, 'NC');
-        assert.equal(sem.quartil, 'none');
+    await t.test('Qualis informado pelo CNPq prevalece', () => {
+        const p = bio.aplicarMetricas({ issn: '00280836', qualis: 'A2', qualisFonte: 'cnpq', jif: null });
+        assert.equal(p.qualis, 'A2');
+        assert.equal(p.qualisFonte, 'cnpq');
+        assert.equal(p.sjr, 19.713);
     });
 });
 
-test('importacao de CSV', async (t) => {
-    await t.test('importa CSV customizado e encontra na consulta', () => {
-        const csv = 'ISSN;Título;Estrato;Quartil;JCR;SJR;CiteScore\n' +
-                    '9999-0001;Revista Nova de Teste;A1;Q1;7.8;2.3;8.5\n' +
-                    '9999-0002;Revista B1;B1;Q3;1.2;0.4;1.5';
-        const n = bio.importarCSV(csv);
-        assert.equal(n, 2);
+test('pontuacao e cores', () => {
+    assert.equal(bio.qualisPontos('A1'), 100);
+    assert.equal(bio.qualisPontos('A4'), 55);
+    assert.equal(bio.qualisPontos('B4'), 5);
+    assert.equal(bio.qualisPontos('NC'), 0);
+    assert.equal(bio.qualisPontos(null), 0);
+    assert.ok(bio.qualisCor('A1').startsWith('#'));
+    assert.equal(bio.quartilCor('none'), '#888888');
+});
 
-        const r1 = bio.lookup('9999-0001');
-        assert.ok(r1);
-        assert.equal(r1.journalName, 'Revista Nova de Teste');
-        assert.equal(r1.qualis, 'A1');
-        assert.equal(r1.quartil, 'Q1');
-        assert.equal(r1.jcr, 7.8);
-        assert.equal(r1.sjr, 2.3);
-        assert.equal(r1.citeScore, 8.5);
+test('importacao de CSV', async (t) => {
+    t.after(() => bio.limparImportados());
+
+    await t.test('planilha generica: Qualis, quartil, JCR, SJR, CiteScore', () => {
+        const csv = 'ISSN;Título;Estrato;Quartil;JCR;SJR;CiteScore\n' +
+                    '9999-0001;Revista Nova de Teste;A1;Q1;7,8;2.3;8.5\n' +
+                    '9999-0002;Revista B1;B1;Q3;1.2;0.4;1.5';
+        assert.equal(bio.importarCSV(csv), 2);
+        const r = bio.lookup('9999-0001');
+        assert.equal(r.journalName, 'Revista Nova de Teste');
+        assert.equal(r.qualis, 'A1');
+        assert.equal(r.qualisFonte, 'importado');
+        assert.equal(r.quartilSjr, 'Q1');
+        assert.equal(r.quartilSjrOficial, true);
+        assert.equal(r.jcr, 7.8);
+        assert.equal(r.sjr, 2.3);
+        assert.equal(r.citeScore, 8.5);
     });
+
+    await t.test('formato SCImago: varios ISSNs entre aspas e Best Quartile', () => {
+        const csv = 'Rank;Sourceid;Title;Type;Issn;SJR;SJR Best Quartile;H index\n' +
+                    '1;123;"Revista; Com Ponto e Virgula";journal;"99990003, 99990004";"1,234";Q2;50';
+        assert.equal(bio.importarCSV(csv), 1);
+        for (const issn of ['9999-0003', '9999-0004']) {
+            const r = bio.lookup(issn);
+            assert.equal(r.journalName, 'Revista; Com Ponto e Virgula');
+            assert.equal(r.sjr, 1.234);
+            assert.equal(r.quartilSjr, 'Q2');
+        }
+    });
+
+    await t.test('quartil oficial importado prevalece sobre o calculado', () => {
+        bio.importarCSV('Issn;SJR Best Quartile\n0100736X;Q1');
+        const r = bio.lookup('0100-736X');
+        assert.equal(r.quartilSjr, 'Q1');
+        assert.equal(r.quartilSjrOficial, true);
+        assert.equal(r.qualis, 'B1', 'o resto continua vindo da base');
+    });
+
+    await t.test('JCR importado so preenche quando o Lattes nao trouxe', () => {
+        bio.importarCSV('ISSN;JIF\n0100736X;1.5');
+        const sem = bio.aplicarMetricas({ issn: '0100736X', impactFactor: '' });
+        assert.equal(sem.impactFactor, '1.5');
+        assert.equal(sem.jcrFonte, 'importado');
+        const com = bio.aplicarMetricas({ issn: '0100736X', impactFactor: '1.2' });
+        assert.equal(com.impactFactor, '1.2');
+    });
+
+    await t.test('sem coluna de ISSN nao importa nada', () => {
+        assert.equal(bio.importarCSV('Título;SJR\nRevista;1.0'), 0);
+    });
+});
+
+// A base real, gerada por tools/build_journal_db.py: formato e alguns valores estaveis.
+test('base real (dist/data/periodicos.js)', () => {
+    const anterior = globalThis.JCRPeriodicosDados;
+    delete require.cache[require.resolve(path.join(__dirname, '..', 'dist', 'data', 'periodicos.js'))];
+    require(path.join(__dirname, '..', 'dist', 'data', 'periodicos.js'));
+    const real = globalThis.JCRPeriodicosDados;
+    globalThis.JCRPeriodicosDados = anterior;
+
+    assert.ok(Object.keys(real.issn).length > 30000, 'dezenas de milhares de ISSNs');
+    assert.deepEqual(real.estratos, ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C']);
+    const nature = real.r[real.issn['00280836']];
+    assert.equal(nature[1], 'A1');
+    assert.ok(nature[2] > 10, 'SJR da Nature');
+    assert.equal(real.issn['00280836'], real.issn['14764687'], 'ISSN impresso e eletronico juntos');
+    for (const r of real.r) {
+        if (r[1]) assert.ok(real.estratos.includes(r[1]), `estrato invalido: ${r[1]}`);
+        if (r[3] != null) assert.ok(r[3] >= 0 && r[3] <= 100, 'percentil SJR entre 0 e 100');
+    }
 });

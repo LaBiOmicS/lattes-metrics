@@ -43,8 +43,36 @@ window.JCRReportUtils = {
         jcr: { high: j.high !== false, mid: j.mid !== false, low: j.low !== false, none: j.none !== false },
         author: { first: a.first !== false, last: a.last !== false, others: a.others !== false, gc: a.gc !== false },
         period: ['all', 'recent', 'last10', 'custom'].includes(t.period) ? t.period : 'all'
-      }
+      },
+      metricas: this.metricasEfetivas(s.metricas)
     };
+  },
+
+  // Quais métricas de periódico aparecem (badges, cards, gráficos). Padrão: todas.
+  METRICAS: [
+    ['qualis', 'Qualis CAPES 2021–2024'],
+    ['sjr', 'SJR e quartil (SCImago)'],
+    ['openalex', 'Impacto OpenAlex e acesso aberto (DOAJ)']
+  ],
+  metricasEfetivas: function (m) {
+    const r = {};
+    this.METRICAS.forEach(([k]) => { r[k] = !(m && m[k] === false); });
+    return r;
+  },
+
+  // Esconde por CSS o que estiver desligado: tudo que é de uma métrica leva a
+  // classe jcr-metrica-<chave>, então nada precisa ser remontado.
+  aplicarVisibilidadeMetricas: function (doc, metricas) {
+    if (!doc || !doc.head) return;
+    const m = this.metricasEfetivas(metricas);
+    let estilo = doc.getElementById('jcr-metricas-css');
+    if (!estilo) {
+      estilo = doc.createElement('style');
+      estilo.id = 'jcr-metricas-css';
+      doc.head.appendChild(estilo);
+    }
+    estilo.textContent = Object.keys(m).filter(k => !m[k])
+      .map(k => `.jcr-metrica-${k} { display: none !important; }`).join('\n');
   },
 
   // Faixas e graficos passam a usar estas cores ({ high, mid, low, none }).
@@ -152,6 +180,19 @@ window.JCRReportUtils = {
         <label style="display: block; cursor: pointer; margin: 3px 0;"><input type="checkbox" id="${ids.autor.gc}"${marc(o.filtros.author.gc)}> Grandes colaborações (et al.)</label>
       </fieldset>
       ${periodo}
+      <fieldset style="${caixa}">
+        <legend style="${leg}">Métricas de periódicos</legend>
+        ${this.METRICAS.map(([k, r]) => `<label style="display: block; cursor: pointer; margin: 3px 0;"><input type="checkbox" data-metrica="${k}"${marc(this.metricasEfetivas(o.metricas)[k])}> ${r}</label>`).join('')}
+        <div style="margin-top: 8px; border-top: 1px dashed #ddd; padding-top: 8px;">
+          <label style="cursor: pointer; color: #1565C0; font-weight: bold;" title="CSV do SCImago (quartil oficial), da lista de fontes da Scopus (CiteScore), do JCR ou do Qualis. Os valores importados prevalecem sobre a base embutida.">
+            📥 Importar planilha de métricas (CSV)
+            <input type="file" data-importar-metricas accept=".csv,.txt,.tsv" style="display: none;">
+          </label>
+          <div data-importar-status style="color: #777; font-size: 0.9em; margin-top: 4px;"></div>
+          <button type="button" data-limpar-importados style="display: none; margin-top: 4px; padding: 2px 8px; cursor: pointer; border: 1px solid #999; background: #fff; border-radius: 4px; font-size: 0.9em;">Remover planilhas importadas</button>
+        </div>
+        <div style="color: #777; font-size: 0.85em; margin-top: 6px;">${this.textoFontes()}</div>
+      </fieldset>
     </div>
     <label style="display: block; cursor: pointer; margin-top: 12px;" title="Ligado: os filtros de exibição valem para o CV Lattes e para os relatórios e continuam na próxima vez. Desligado: cada tela começa mostrando tudo.">
       <input type="checkbox" id="${ids.lembrar}"${marc(o.lembrarFiltros)}> Lembrar os filtros de exibição entre telas e sessões
@@ -193,7 +234,55 @@ window.JCRReportUtils = {
       const ult = doc.getElementById(ids.cor.none);
       if (ult) ult.dispatchEvent(new Event('change', { bubbles: true }));
     });
+    this._ligarMetricas(doc, dlg);
     if (win.__jcrOpcoesAbertas) dlg.style.display = 'flex';
+  },
+
+  // Fontes da base embutida, para o diálogo e os rodapés.
+  textoFontes: function () {
+    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const f = bio && bio.fontes();
+    if (!f) return 'Base de periódicos não carregada.';
+    return `Fontes: ${f.qualis}; ${f.sjr} (quartil calculado por grande área ASJC); ${f.openalex}.`;
+  },
+
+  // Liga, no diálogo, a exibição das métricas e a importação de planilha.
+  _ligarMetricas: function (doc, dlg) {
+    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const status = dlg.querySelector('[data-importar-status]');
+    const limpar = dlg.querySelector('[data-limpar-importados]');
+    const mostrarStatus = (msg) => {
+      const n = bio ? bio.totalImportado() : 0;
+      if (status) status.textContent = msg || (n ? `${n} periódicos vindos de planilhas importadas.` : '');
+      if (limpar) limpar.style.display = n ? 'inline-block' : 'none';
+    };
+    mostrarStatus();
+
+    this.lerOpcoes().then(s => this.aplicarVisibilidadeMetricas(doc, s.metricas));
+    dlg.querySelectorAll('[data-metrica]').forEach(chk => chk.addEventListener('change', async () => {
+      const metricas = {};
+      dlg.querySelectorAll('[data-metrica]').forEach(c => { metricas[c.getAttribute('data-metrica')] = c.checked; });
+      this.aplicarVisibilidadeMetricas(doc, metricas);
+      await this.salvarOpcoes({ metricas });
+    }));
+
+    const arquivo = dlg.querySelector('[data-importar-metricas]');
+    if (arquivo && bio) arquivo.addEventListener('change', () => {
+      const f = arquivo.files && arquivo.files[0];
+      if (!f) return;
+      const leitor = new FileReader();
+      leitor.onload = () => {
+        bio.importarCSV(String(leitor.result || ''), (n) => {
+          mostrarStatus(n ? `${n} periódicos importados de ${f.name}. Recarregue a página para aplicar.`
+                          : `Nenhum periódico reconhecido em ${f.name} (é preciso uma coluna de ISSN).`);
+        });
+        arquivo.value = '';
+      };
+      leitor.readAsText(f);
+    });
+    if (limpar && bio) limpar.addEventListener('click', () => {
+      bio.limparImportados(() => mostrarStatus('Planilhas importadas removidas. Recarregue a página para aplicar.'));
+    });
   },
   COLORS: {
     highJcr: '#009988',
@@ -321,10 +410,10 @@ window.JCRReportUtils = {
     const createMetricObj = () => ({ sum: 0, count: 0 });
 
     const stats = {
-      all: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj() },
-      recent: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj() },
-      last10: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj() },
-      custom: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj() }
+      all: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
+      recent: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
+      last10: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 },
+      custom: { high: createStatObj(), mid: createStatObj(), low: createStatObj(), noJcr: 0, total: createTotalStatObj(), citations: createCitationObj(), patents: createPatentObj(), events: createEventObj(), qualis: createQualisObj(), quartil: createQuartilObj(), sjr: createMetricObj(), citeScore: createMetricObj(), oaImpacto: createMetricObj(), quartilOa: createQuartilObj(), doaj: 0 }
     };
 
     let minYear = currentYear;
@@ -421,6 +510,17 @@ window.JCRReportUtils = {
           } else {
             periodStats.quartil.none++;
           }
+
+          const quartOa = String(pub.oaQuartil || 'none').toUpperCase();
+          if (['Q1', 'Q2', 'Q3', 'Q4'].includes(quartOa)) periodStats.quartilOa[quartOa]++;
+          else periodStats.quartilOa.none++;
+
+          const vOa = parseFloat(pub.oaImpacto);
+          if (!isNaN(vOa) && vOa > 0) {
+            periodStats.oaImpacto.sum += vOa;
+            periodStats.oaImpacto.count++;
+          }
+          if (pub.doaj) periodStats.doaj++;
 
           if (pub.sjr) {
             const vs = parseFloat(pub.sjr);
@@ -603,7 +703,7 @@ window.JCRReportUtils = {
     return `
       <div style="height: 100%; display: flex; flex-direction: column; padding: 12px 15px; background-color: ${this.COLORS.backgroundSubHeader}; border: 1px solid ${this.COLORS.border}; border-radius: 4px; box-sizing: border-box;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-weight: bold; color: ${this.COLORS.footerText};">Distribuição Qualis CAPES</span>
+          <span class="jcr-metrica-qualis" style="font-weight: bold; color: ${this.COLORS.footerText};" title="Qualis Periódicos 2021-2024 (CAPES/Sucupira). NC: periódico sem classificação.">Distribuição Qualis CAPES 2021–2024</span>
           <span style="font-size: 0.8em; color: #666;">Total: ${total} artigos</span>
         </div>
         <div style="display: flex; align-items: flex-end; height: 130px; border-bottom: 1px solid ${this.COLORS.border}; padding-bottom: 2px;">
@@ -613,7 +713,8 @@ window.JCRReportUtils = {
     `;
   },
 
-  generateQuartileHistogramHTML: function(publications) {
+  // Quartis do SJR (padrão) ou de outro campo de quartil da publicação.
+  generateQuartileHistogramHTML: function(publications, campo = 'quartil', titulo = 'Quartis SJR (por grande área)', dica = 'Quartil do SJR (SCImago) calculado dentro da grande área ASJC do periódico, ou o oficial quando importado por planilha.') {
     const counts = { Q1: 0, Q2: 0, Q3: 0, Q4: 0, none: 0 };
     const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
       ? window.JCRBibliometrics
@@ -621,7 +722,7 @@ window.JCRReportUtils = {
 
     const pubs = Array.isArray(publications) ? publications : [];
     pubs.forEach(pub => {
-      const q = String(pub.quartil || 'none').toUpperCase();
+      const q = String(pub[campo] || 'none').toUpperCase();
       if (['Q1', 'Q2', 'Q3', 'Q4'].includes(q)) counts[q]++;
       else counts.none++;
     });
@@ -655,7 +756,7 @@ window.JCRReportUtils = {
     return `
       <div style="height: 100%; display: flex; flex-direction: column; padding: 12px 15px; background-color: ${this.COLORS.backgroundSubHeader}; border: 1px solid ${this.COLORS.border}; border-radius: 4px; box-sizing: border-box;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-          <span style="font-weight: bold; color: ${this.COLORS.footerText};">Distribuição de Quartis (JCR / SJR)</span>
+          <span style="font-weight: bold; color: ${this.COLORS.footerText};" title="${dica}">${titulo}</span>
           <span style="font-size: 0.8em; color: #666;">Total: ${total} artigos</span>
         </div>
         <div style="display: flex; align-items: flex-end; height: 130px; border-bottom: 1px solid ${this.COLORS.border}; padding-bottom: 2px;">
@@ -663,6 +764,22 @@ window.JCRReportUtils = {
         </div>
       </div>
     `;
+  },
+
+  // Quartis do impacto OpenAlex (média de citações em 2 anos, percentil no campo).
+  generateOpenAlexQuartileHistogramHTML: function(publications) {
+    return this.generateQuartileHistogramHTML(publications, 'oaQuartil', 'Quartis de impacto OpenAlex',
+      'Percentil da média de citações em 2 anos (OpenAlex) entre os periódicos do mesmo campo. Métrica aberta, alternativa ao JCR.');
+  },
+
+  // Recalcula as métricas de periódico (Qualis, SJR, OpenAlex) de cada publicação
+  // a partir do ISSN, com a base embutida atual. Corrige registros gravados por
+  // versões anteriores, inclusive os valores estimados da v1.9.0.
+  atualizarMetricas: function(publications) {
+    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    if (!bio || !Array.isArray(publications)) return publications;
+    publications.forEach(p => bio.aplicarMetricas(p));
+    return publications;
   },
 
   generateExecutiveSummaryHTML: function(stats, totalPubs = 0) {
@@ -678,13 +795,22 @@ window.JCRReportUtils = {
     const pctQualisA = totalCount > 0 ? ((qualis.totalA / totalCount) * 100).toFixed(1) : '0.0';
     const avgQualisScore = totalCount > 0 ? (qualis.sumPontos / totalCount).toFixed(1) : '0.0';
 
+    const sjrM = all.sjr || { sum: 0, count: 0 };
+    const oaM = all.oaImpacto || { sum: 0, count: 0 };
+    const avgSjr = sjrM.count > 0 ? (sjrM.sum / sjrM.count).toFixed(2) : '—';
+    const avgOa = oaM.count > 0 ? (oaM.sum / oaM.count).toFixed(2) : '—';
+    const quartilOa = all.quartilOa || { Q1: 0 };
+    const pctQ1Oa = totalCount > 0 ? ((quartilOa.Q1 / totalCount) * 100).toFixed(1) : '0.0';
+    const doaj = all.doaj || 0;
+    const pctDoaj = totalCount > 0 ? ((doaj / totalCount) * 100).toFixed(1) : '0.0';
+
     const wosCit = all.citations && all.citations.wos ? all.citations.wos.sum : 0;
     const wosH = all.citations && all.citations.wos ? all.citations.wos.hIndex : 0;
     const scopusCit = all.citations && all.citations.scopus ? all.citations.scopus.sum : 0;
     const scopusH = all.citations && all.citations.scopus ? all.citations.scopus.hIndex : 0;
 
-    const card = (label, val, sub, bg, borderCol) => `
-      <div style="flex: 1; min-width: 140px; background: ${bg}; border: 1px solid #ddd; border-left: 4px solid ${borderCol}; border-radius: 4px; padding: 8px 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
+    const card = (label, val, sub, bg, borderCol, classe = '', dica = '') => `
+      <div class="${classe}" title="${dica}" style="min-width: 0; background: ${bg}; border: 1px solid #ddd; border-left: 4px solid ${borderCol}; border-radius: 4px; padding: 8px 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); box-sizing: border-box;">
         <div style="font-size: 0.72em; text-transform: uppercase; color: #666; font-weight: bold; letter-spacing: 0.5px;">${label}</div>
         <div style="font-size: 1.35em; font-weight: 900; color: #222; margin: 2px 0;">${val}</div>
         <div style="font-size: 0.75em; color: #888;">${sub}</div>
@@ -692,10 +818,12 @@ window.JCRReportUtils = {
     `;
 
     return `
-      <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; width: 100%; box-sizing: border-box;">
-        ${card('Score CAPES', avgQualisScore, `Total: ${qualis.sumPontos} pts`, '#ffffff', '#006655')}
-        ${card('Quartil Q1', `${pctQ1}%`, `${quartil.Q1} de ${totalCount} artigos`, '#ffffff', '#009988')}
-        ${card('Qualis A (A1-A4)', `${pctQualisA}%`, `${qualis.totalA} artigos A`, '#ffffff', '#0077BB')}
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px; margin-bottom: 12px; width: 100%; box-sizing: border-box;">
+        ${card('Qualis A (A1-A4)', `${pctQualisA}%`, `${qualis.totalA} artigos A`, '#ffffff', '#0077BB', 'jcr-metrica-qualis', 'Qualis Periódicos 2021-2024 (CAPES)')}
+        ${card('Pontuação Qualis', avgQualisScore, `Média por artigo · Σ ${qualis.sumPontos}`, '#ffffff', '#006655', 'jcr-metrica-qualis', 'Pesos de referência A1=100, A2=85, A3=70, A4=55, B1=40, B2=25, B3=10, B4=5. Cada área define os seus no Documento de Área.')}
+        ${card('Q1 SJR', `${pctQ1}%`, `${quartil.Q1} artigos · SJR médio ${avgSjr}`, '#ffffff', '#009988', 'jcr-metrica-sjr', 'Quartil do SJR (SCImago) por grande área ASJC; o oficial quando importado por planilha.')}
+        ${card('Q1 OpenAlex', `${pctQ1Oa}%`, `${quartilOa.Q1} artigos · impacto médio ${avgOa}`, '#ffffff', '#33BBEE', 'jcr-metrica-openalex', 'Média de citações em 2 anos (OpenAlex) e seu percentil entre periódicos do mesmo campo.')}
+        ${card('Acesso aberto (DOAJ)', `${pctDoaj}%`, `${doaj} artigos em periódicos do DOAJ`, '#ffffff', '#AA3377', 'jcr-metrica-openalex', 'Periódicos indexados no Directory of Open Access Journals, segundo o OpenAlex.')}
         ${card('Fator de Impacto', avgJcr, `Média JCR (Σ ${sumJcr})`, '#ffffff', '#EE7733')}
         ${card('Web of Science', `${wosCit} cit.`, `Índice H: ${wosH}`, '#ffffff', '#33BBEE')}
         ${card('Scopus', `${scopusCit} cit.`, `Índice H: ${scopusH}`, '#ffffff', '#CC3311')}
