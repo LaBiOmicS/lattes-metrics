@@ -1472,3 +1472,39 @@ describe('_idsOrdenados', () => {
         assert.strictEqual(m.customId, 'ALFA, ZETA');
     });
 });
+
+describe('Avaliação em grupo: cada produção conta uma vez (último > 1º > único)', () => {
+    const art = (doi, rank, n) => ({ doi, year: 2025, authorRank: rank, authorCount: n, isLastAuthor: rank === n && n > 1 });
+    const membros = () => [
+        { name: 'Ana Maria Souza', publications: [art('10/a', 1, 4), art('10/b', 3, 5), art('10/c', 2, 4), art('10/x', 2, 3), art('10/d', 1, 3)],
+          rawPatents: [{ registro: 'BR1', reference: 'LIMA, P. R.; SOUZA, A. M. Processo. 2024. Patente: Número do registro: BR1' }] },
+        { name: 'Paulo Roberto Lima', publications: [art('10/a', 3, 4), art('10/b', 5, 5), art('10/c', 3, 4), art('10/d', 3, 3)],
+          rawPatents: [{ registro: 'BR1', reference: 'LIMA, P. R.; SOUZA, A. M. Processo. 2024.' }] }
+    ];
+
+    test('artigos: último autor ganha; senão o 1º; todos no meio = ninguém', () => {
+        const r = B._atribuirProducoesDoGrupo(membros());
+        assert.deepStrictEqual(r[0].publications.map(p => p.doi), ['10/a', '10/x']);
+        assert.deepStrictEqual(r[1].publications.map(p => p.doi), ['10/b', '10/d'], '10/d: 1º e último são membros, vale o último');
+        assert.deepStrictEqual(r.resumo, { compartilhados: 5, semDono: 1 });
+    });
+
+    test('patentes: posição pelos inventores da referência (último ganha)', () => {
+        const r = B._atribuirProducoesDoGrupo(membros());
+        assert.strictEqual(r[0].rawPatents.length, 1, 'Ana é a última inventora');
+        assert.strictEqual(r[1].rawPatents.length, 0);
+    });
+
+    test('não altera os CVs originais e mantém a ordem', () => {
+        const m = membros();
+        const r = B._atribuirProducoesDoGrupo(m);
+        assert.strictEqual(m[0].publications.length, 5);
+        assert.strictEqual(r[1].name, 'Paulo Roberto Lima');
+        assert.strictEqual(B._atribuirProducoesDoGrupo(m), r, 'cache por lista');
+    });
+
+    test('nota explica a regra', () => {
+        assert.match(B._notaAtribuicaoHTML(B._atribuirProducoesDoGrupo(membros())), /5 compartilhada\(s\), 1 sem membro/);
+        assert.strictEqual(B._notaAtribuicaoHTML(B._atribuirProducoesDoGrupo([{ name: 'X Y', publications: [art('1', 1, 1)] }])), '');
+    });
+});

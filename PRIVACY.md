@@ -1,0 +1,58 @@
+# Política de Privacidade — Lattes Metrics
+
+*Última atualização: dezembro de 2026 (versão 1.14.0)*
+
+## Resumo
+
+O Lattes Metrics funciona **inteiramente no seu navegador**. Não há servidor do projeto:
+nenhum dado é coletado, vendido ou compartilhado pelos desenvolvedores.
+
+## Que dados a extensão lê
+
+* As páginas de currículo Lattes (buscatextual.cnpq.br e busca-cv-lattes.cnpq.br) que **você abre**,
+  para anotar as métricas dos periódicos e montar os relatórios.
+* Os perfis públicos ResearcherID / Web of Science ligados ao currículo, para o índice H e as citações.
+* Para avaliadores do CNPq já autorizados: as páginas do sistema de fomento (efomento.cnpq.br,
+  anexosform.cnpq.br, plsql1.cnpq.br) que **você já tem acesso**.
+
+## Onde os dados ficam
+
+Tudo é guardado em `chrome.storage.local`, no seu computador: o banco de currículos, as
+configurações, as metas da autoavaliação e, se você usar a análise com IA, a sua chave de API.
+Você pode exportar (JSON) ou apagar esses dados a qualquer momento pela página do banco ou
+removendo a extensão.
+
+## Comunicação com terceiros (só quando você liga)
+
+Dois recursos opcionais, **desligados por padrão**, falam direto do seu navegador com serviços externos:
+
+| Recurso (⚙ Configurações) | Serviço | O que é enviado |
+|---|---|---|
+| Consulta online | OpenAlex e Crossref | DOIs dos artigos e o ORCID do currículo aberto (dados públicos) |
+| Análise com IA | Google Gemini (com a **sua** chave de API) | Só indicadores agregados (contagens, taxas e médias por quadriênio CAPES e os indicadores da ficha da área). **Nenhum** nome, título, periódico, coautor ou o currículo. Você vê o pacote antes de enviar. |
+
+Esses serviços têm as próprias políticas de privacidade. Sem esses recursos ligados, a extensão
+não envia nada para fora do navegador.
+
+## Permissões
+
+* `storage` / `unlimitedStorage`: guardar o banco local.
+* `downloads`: salvar as exportações e backups que **você** pedir.
+* `scripting`: ler o índice H público do ResearcherID/Web of Science numa aba que é fechada em seguida.
+* Acesso aos sites listados acima, e a nenhum outro.
+
+## Contato
+
+Dúvidas e pedidos: abra uma *issue* em https://github.com/LaBiOmicS/lattes-metrics/issues
+
+---
+
+# Privacy Policy (English)
+
+Lattes Metrics runs **entirely in your browser**. There is no project server: the developers
+collect, sell or share no data. It reads only the Lattes CV pages you open (and, for authorized
+CNPq reviewers, the CNPq pages you already have access to), stores everything in
+`chrome.storage.local`, and talks to third parties only through two **opt-in** features:
+open citation lookup (OpenAlex/Crossref: DOIs and ORCID, which are public) and AI analysis
+(Google Gemini with **your own** API key: aggregated indicators only — no names, titles,
+journals, co-authors or the CV itself). Contact: https://github.com/LaBiOmicS/lattes-metrics/issues

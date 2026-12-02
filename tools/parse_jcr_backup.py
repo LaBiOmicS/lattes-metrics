@@ -576,15 +576,18 @@ def main():
             quartil_counts = {}
             quartil_oa_counts = {}
             estimados = 0
-            disc_avaliados = disc_com = disc_discente = disc_egresso = 0
+            disc_avaliados = disc_com = disc_discente = disc_egresso = disc_ambos = 0
             for p in cv.publications:
                 ds = p.get('discentes')
                 if isinstance(ds, list):
                     disc_avaliados += 1
                     if ds:
                         disc_com += 1
-                        disc_discente += any(d.get('vinculo') == 'discente' for d in ds)
-                        disc_egresso += any(d.get('vinculo') == 'egresso' for d in ds)
+                        tem_d = any(d.get('vinculo') == 'discente' for d in ds)
+                        tem_e = any(d.get('vinculo') == 'egresso' for d in ds)
+                        disc_discente += tem_d
+                        disc_egresso += tem_e
+                        disc_ambos += tem_d and tem_e
                 if p.get('qualisEstimado') or p.get('jcrEstimado'):
                     estimados += 1
                 q = (p.get('qualis') or 'NC').upper()
@@ -606,7 +609,7 @@ def main():
                 print(f"  Quartis OpenAlex: {', '.join(qo_list)}")
             if disc_avaliados:
                 print(f"  Com discentes/egressos: {disc_com} de {disc_avaliados} artigos "
-                      f"({100 * disc_com / disc_avaliados:.1f}%; {disc_discente} c/ discente, {disc_egresso} c/ egresso)")
+                      f"({100 * disc_com / disc_avaliados:.1f}%; {disc_discente} c/ discente, {disc_egresso} c/ egresso, {disc_ambos} c/ os dois)")
                 
             print("-" * 50)
             

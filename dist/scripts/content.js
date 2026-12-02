@@ -55,19 +55,14 @@ async function saveSettings() {
     }
   };
 
-  return new Promise((resolve) => {
-    try {
-      chrome.storage.local.set({ [SETTINGS_KEY]: settings }, () => {
-        if (chrome.runtime.lastError) {
-          console.warn('JCRLattes: Error saving settings', chrome.runtime.lastError);
-        }
-        resolve();
-      });
-    } catch (e) {
-      console.warn('JCRLattes: Exception saving settings', e);
-      resolve();
-    }
-  });
+  // Mescla (salvarOpcoes), nunca sobrescreve: a chave também guarda o que o painel
+  // não conhece (métricas, consulta online, autoavaliação, gráficos, IA, lembrete),
+  // e um set() inteiro apagava tudo isso a cada mudança de filtro.
+  try {
+    await window.JCRReportUtils.salvarOpcoes(settings);
+  } catch (e) {
+    console.warn('JCRLattes: Exception saving settings', e);
+  }
 }
 
 async function loadSettings() {
@@ -880,7 +875,7 @@ function injectYearSeparator(pubElem, year) {
       <span style="font-size: 1.4em; font-weight: bold; color: #333; font-family: inherit;">${year}</span>
       <div style="display: flex; align-items: center;">
         <span style="font-size: 0.85em; color: #777; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 8px;">Publicações de ${year}</span>
-        <span class="jcr-collapse-icon" style="display: inline-block; width: 20px; font-size: 1.1em; font-weight: bold; color: ${COLORS.midJcr}; text-align: center;">${isPreviouslyCollapsed ? '[+]' : '[-]'}</span>
+        <span class="jcr-collapse-icon" style="display: inline-block; width: 20px; font-size: 1.1em; font-weight: bold; color: ${COLORS.midJcr}; text-align: center;">${isPreviouslyCollapsed ? '▸' : '▾'}</span>
       </div>
     </div>
   `;
@@ -898,7 +893,7 @@ function injectYearSeparator(pubElem, year) {
     
     const iconSpan = separator.querySelector('.jcr-collapse-icon');
     if (iconSpan) {
-        iconSpan.innerText = newState ? '[+]' : '[-]';
+        iconSpan.innerText = newState ? '▸' : '▾';
     }
 
     let nextNode = separator.nextElementSibling;
@@ -924,44 +919,10 @@ function injectYearSeparator(pubElem, year) {
 
 
 // ---------------------------------------------------------------------------
-// Desenho das tabelas recolhiveis do painel do CV.
-//
-// Isto e APRESENTACAO: quando a pagina do Lattes mudar de formato, e aqui que se
-// mexe, e nao em quem calcula os numeros. As quatro tabelas menores — citacoes,
-// orientacoes, patentes e eventos — tinham esta moldura escrita uma vez cada,
-// variando so a chave, o numero de colunas e os cabecalhos. Publicacoes fica de
-// fora: o cabecalho dela tem duas linhas, por causa das faixas de JCR.
-//
-// recolhida controla tres coisas ao mesmo tempo: o simbolo do botao, o colspan do
-// titulo (que ocupa a largura toda quando as colunas somem) e a visibilidade do
-// corpo.
-// ---------------------------------------------------------------------------
-function molduraTabelaCv({ chave, titulo, totalCols, colunas, corpo }) {
-  const recolhida = !!jcrTablesState[chave];
-  return `
-            <div class="rodape-cv" style="margin-top: 10px; color: ${COLORS.footerText}; font-size: 1.1em;">
-              <table style="width: 100%; border-collapse: collapse; text-align: center; font-family: inherit; font-size: 0.9em;">
-                <thead>
-                  <tr style="background-color: ${COLORS.backgroundHeader}; border-bottom: 1px solid ${COLORS.border};">
-                    <th class="jcr-main-header-cell" data-total-cols="${totalCols}" colspan="${recolhida ? totalCols : 1}" style="padding: 8px; text-align: left;">
-                      <span class="toggle-table-btn" data-target="${chave}" style="cursor: pointer; user-select: none; margin-right: 5px;">${recolhida ? '[+]' : '[-]'}</span> ${titulo}
-                    </th>
-                    ${colunas}
-                  </tr>
-                </thead>
-                <tbody id="tbody-${chave}" style="display: ${recolhida ? 'none' : ''};">
-                  ${corpo}
-                </tbody>
-              </table>
-            </div>
-      `;
-}
-
-// Coluna do cabecalho de uma tabela recolhivel: some junto com o corpo.
-function colunaTabelaCv(chave, rotulo, dica) {
-  return `<th class="jcr-main-header-extra" style="display: ${jcrTablesState[chave] ? 'none' : ''}; padding: 8px; text-align: center;" title="${dica}">${rotulo}</th>`;
-}
-
+// Desenho das tabelas do painel do CV: todas saem dos componentes de
+// report_utils (tabelaCartaoHTML, tabelaPublicacoesHTML, cartaoHTML), os mesmos
+// do relatório. Aqui só se escolhe o que entra e a chave de recolher
+// (jcrTablesState[chave]; o clique é ligado pelo .toggle-table-btn).
 // ---------------------------------------------------------------------------
 // Monta o HTML do painel que vai para o topo do CV. So GERA — nao procura
 // elemento, nao escreve na pagina, nao liga listener. Quem injeta e
@@ -975,196 +936,110 @@ function colunaTabelaCv(chave, rotulo, dica) {
 // Area de controles e graficos que vai abaixo das tabelas do painel. So GERA:
 // recebe o que precisa e devolve HTML. Os quatro graficos vem prontos do
 // report_utils; aqui eles so sao embalados no layout da pagina.
-function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr, customYears) {
-  const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, lattesInfo.length);
+function montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr) {
   const histogramHTML = window.JCRReportUtils.generateHistogramHTML(lattesInfo, highJcr, lowJcr);
   const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(lattesInfo, highJcr, lowJcr);
-  const qualisHistogramHTML = window.JCRReportUtils.generateQualisHistogramHTML(lattesInfo);
-  const quartileHistogramHTML = window.JCRReportUtils.generateQuartileHistogramHTML(lattesInfo);
-  const openAlexHistogramHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(lattesInfo);
   const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(lattesInfo, highJcr, lowJcr, true, true);
-  const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(stats.supervisions);
-
   const quadrienioHTML = window.JCRReportUtils.generateQuadrienioTableHTML(lattesInfo, stats.supervisions, stats.patents);
-  const faixasHTML = window.JCRReportUtils.generateFaixasTableHTML(lattesInfo, highJcr, lowJcr, undefined, customYears);
 
   return `
-    <div style="width: 100%;">
-        ${executiveSummaryHTML}
-        ${faixasHTML}
-        ${quadrienioHTML}
-        ${togglesHTML}
-    </div>
-    <div style="width: 100%; display: flex; flex-direction: column; gap: 10px;" id="graphs-wrapper">
-      <div class="rodape-cv" style="margin-top: 0px; color: ${COLORS.footerText}; font-size: 1.1em;">
-        <table style="width: 100%; border-collapse: collapse; text-align: center; font-family: inherit; font-size: 0.9em;">
-          <thead>
-            <tr style="background-color: ${COLORS.backgroundHeader}; border-bottom: 1px solid ${COLORS.border};">
-              <th style="padding: 8px; text-align: left;">
-                <span class="toggle-table-btn" data-target="graficos" style="cursor: pointer; user-select: none; margin-right: 5px;">${jcrTablesState.graficos ? '[+]' : '[-]'}</span> Gráficos e Inteligência
-              </th>
-            </tr>
-          </thead>
-          <tbody id="tbody-graficos" style="display: ${jcrTablesState.graficos ? 'none' : ''};">
-            <tr>
-              <td style="padding: 0; text-align: left;">
-                <div style="padding: 10px; background-color: ${COLORS.backgroundSubHeader}; font-size: 0.9em; color: ${COLORS.footerText}; display: flex; flex-direction: column; gap: 10px;">
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 300px;" id="histogram-container">
-                        ${histogramHTML}
-                    </div>
-                    <div style="flex: 1; min-width: 300px;" id="papers-year-container">
-                        ${papersPerYearHTML}
-                    </div>
-                  </div>
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px;" id="qualis-histogram-container">
-                        ${qualisHistogramHTML}
-                    </div>
-                    <div class="jcr-metrica-sjr" style="flex: 1; min-width: 240px;" id="quartile-histogram-container">
-                        ${quartileHistogramHTML}
-                    </div>
-                    <div class="jcr-metrica-openalex" style="flex: 1; min-width: 240px;" id="openalex-histogram-container">
-                        ${openAlexHistogramHTML}
-                    </div>
-                  </div>
-                  <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                    <div style="flex: 1; min-width: 300px;" id="author-rank-histogram-container">
-                        ${authorRankHistogramHTML}
-                    </div>
-                    <div style="flex: 1; min-width: 300px;" id="supervisions-year-container">
-                        ${supervisionsPerYearHTML}
-                    </div>
-                  </div>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+    ${quadrienioHTML}
+    <div style="width: 100%;" id="graphs-wrapper">
+      ${window.JCRReportUtils.cartaoHTML({
+        titulo: 'Distribuição e evolução', idCorpo: 'cartao-corpo-graficos', corpoOculto: !!jcrTablesState.graficos,
+        prefixo: `<span class="toggle-table-btn" data-target="graficos">${jcrTablesState.graficos ? '▸' : '▾'}</span>`,
+        corpo: window.JCRReportUtils.gradeHTML([
+          { id: 'papers-year-container', html: papersPerYearHTML },
+          { id: 'histogram-container', html: histogramHTML },
+          { id: 'author-rank-histogram-container', html: authorRankHistogramHTML }
+        ], 280)
+      })}
     </div>`;
 }
 
-function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank) {
-  const getSoftColor = window.JCRReportUtils.getSoftColor.bind(window.JCRReportUtils);
-  const bgTotal = '#f8f9fa';
-  const bgHigh = getSoftColor(COLORS.highJcr, 0.85);
-  const bgMid = getSoftColor(COLORS.midJcr, 0.85);
-  const bgLow = getSoftColor(COLORS.lowJcr, 0.85);
-  const bgNone = getSoftColor(COLORS.noJcr, 0.85);
+// ---------------------------------------------------------------------------
+// Lembrete de atualização do Lattes. Só com o lembrete ligado no ⚙. No CV que o
+// pesquisador marcou como seu, grava a data "Última atualização do currículo em";
+// em qualquer CV, se essa data passou do prazo, mostra o aviso no topo do painel.
+// O ícone da extensão ganha um "!" (background.js, ação lembrete_badge).
+// ---------------------------------------------------------------------------
+async function mostrarLembreteLattes(raiz, nameLink) {
+  const RU = window.JCRReportUtils;
+  if (!raiz) return;
+  const antigo = raiz.querySelector('#jcr-lembrete');
+  if (antigo) antigo.remove();
+  const salvo = await loadSettings();
+  let lem = RU.lembreteEfetivo(salvo && salvo.lembrete);
+  if (!lem.meses) return;
+  const idAtual = ((nameLink && nameLink.link) || location.href).match(/\b\d{16}\b/)?.[0] || '';
+  const dataPagina = RU.dataDeAtualizacaoLattes(document.body ? document.body.innerText : '');
+  const badge = () => { try { chrome.runtime.sendMessage({ action: 'lembrete_badge' }, () => void chrome.runtime.lastError); } catch (e) { /* extensão recarregada */ } };
+  const gravar = async (parcial) => {
+    lem = Object.assign(lem, parcial);
+    await window.JCRReportUtils.salvarOpcoes({ lembrete: lem });
+    badge();
+  };
+  if (lem.id && lem.id === idAtual && dataPagina && dataPagina !== lem.ultimaAtualizacao) {
+    await gravar({ ultimaAtualizacao: dataPagina, nome: (nameLink && nameLink.name) || lem.nome, adiadoAte: '' });
+  }
 
-  // create table HTML
+  const caixa = document.createElement('div');
+  caixa.id = 'jcr-lembrete';
+  caixa.style.cssText = 'margin: 8px 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;';
+  const botao = (attr, texto) => `<button type="button" ${attr} class="jcr-icon-btn" style="width: auto; height: auto; padding: 3px 10px; font-size: 12px;">${texto}</button>`;
+
+  if (!lem.id && idAtual) {
+    if (sessionStorage.getItem('jcr-lembrete-nao-e-meu-' + idAtual)) return;
+    caixa.style.background = '#E3F2FD'; caixa.style.border = '1px solid #90CAF9';
+    caixa.innerHTML = `<span>🔔 Lembrete de atualização ligado. Este é o <b>seu</b> currículo?</span>${botao('data-sim', 'Sim, é o meu')}${botao('data-nao', 'Não')}`;
+    caixa.querySelector('[data-sim]').addEventListener('click', async () => {
+      await gravar({ id: idAtual, nome: (nameLink && nameLink.name) || '', ultimaAtualizacao: dataPagina, adiadoAte: '' });
+      mostrarLembreteLattes(raiz, nameLink);
+    });
+    caixa.querySelector('[data-nao]').addEventListener('click', () => { sessionStorage.setItem('jcr-lembrete-nao-e-meu-' + idAtual, '1'); caixa.remove(); });
+  } else {
+    const sit = RU.situacaoDoLembrete(lem);
+    if (!sit.vencido) return;
+    const data = sit.data.split('-').reverse().join('/');
+    caixa.style.background = '#FFF8E1'; caixa.style.border = '1px solid #FFE082';
+    caixa.innerHTML = `<span>🔔 ${lem.id === idAtual ? 'Este currículo' : `O seu currículo${lem.nome ? ' (' + escHtml(lem.nome) + ')' : ''}`} foi atualizado pela última vez em <b>${escHtml(data)}</b>, há ${sit.mesesDesde} meses (seu lembrete: a cada ${lem.meses}).</span>`
+      + `<a href="https://lattes.cnpq.br/" target="_blank" rel="noopener" style="font-weight: bold; color: #1565C0;">Atualizar na Plataforma Lattes</a>`
+      + botao('data-adiar', 'Lembrar em 30 dias');
+    caixa.querySelector('[data-adiar]').addEventListener('click', async () => {
+      const d = new Date(Date.now() + 30 * 864e5);
+      await gravar({ adiadoAte: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` });
+      caixa.remove();
+    });
+  }
+  raiz.insertBefore(caixa, raiz.firstChild);
+}
+
+function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank) {
+  const rotuloCustom = `${customYears} ${customYears == 1 || customYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`;
+  const anosTabela = { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent };
+
+  // Mesmo componente do relatório (report_utils.tabelaPublicacoesHTML). A caixa
+  // "Filtrar" recalcula as linhas com os filtros do painel (refreshPubFilters).
   const tableHTML = `
   <style>
     /* Force input spinners to be visible */
-    input[type=number]::-webkit-inner-spin-button, 
-    input[type=number]::-webkit-outer-spin-button { 
+    input[type=number]::-webkit-inner-spin-button,
+    input[type=number]::-webkit-outer-spin-button {
       opacity: 1;
     }
   </style>
-  <div class="rodape-cv" style="margin-top: 0px; color: ${COLORS.footerText}; font-size: 1.1em;">
-      <table style="width: 100%; border-collapse: collapse; text-align: center; font-family: inherit; font-size: 0.9em;">
-        <thead>
-          <tr style="background-color: ${COLORS.backgroundHeader}; border-bottom: 1px solid ${COLORS.border};">
-            <th class="jcr-main-header-cell" colspan="${jcrTablesState.publicacoes ? 18 : 1}" style="padding: 8px; text-align: left; vertical-align: middle;">
-              <span class="toggle-table-btn" data-target="publicacoes" style="cursor: pointer; user-select: none; margin-right: 5px;">${jcrTablesState.publicacoes ? '[+]' : '[-]'}</span> Publicações
-            </th>
-            <th class="jcr-main-header-extra" rowspan="2" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgTotal};" title="Quantidade total de artigos">Qtd<br><label style="display:inline-block;margin-top:6px;font-weight:normal;font-size:0.9em;cursor:pointer;" title="Recalcular as estatísticas com base nos filtros selecionados"><input type="checkbox" id="tbl-chk-filtrar" style="margin:0 2px 0 0;vertical-align:middle;"><span style="vertical-align:middle;">Filtrar</span></label></th>
-            <th class="jcr-main-header-extra" colspan="2" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #eee; text-align: center; background-color: #ffffff;" title="Métricas de Fator de Impacto (JCR)">JCR</th>
-            <th class="jcr-main-header-extra" colspan="3" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};" title="Estatísticas de Autoria">Autores</th>
-            <th class="jcr-main-header-extra" rowspan="2" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; vertical-align: middle; text-align: center;" title="Grandes Colaborações (et al. ou COLLABORATION)">GC</th>
-            <th class="jcr-main-header-extra" colspan="3" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgHigh};" title="Artigos com Fator de Impacto Alto">
-              JCR Alto (≥ ${highJcr})
-            </th>
-            <th class="jcr-main-header-extra" colspan="3" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgMid};" title="Artigos com Fator de Impacto Médio">
-              JCR Médio (≥ ${lowJcr})
-            </th>
-            <th class="jcr-main-header-extra" colspan="3" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgLow};" title="Artigos com Fator de Impacto Baixo">JCR Baixo (< ${lowJcr})</th>
-            <th class="jcr-main-header-extra" rowspan="2" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; padding: 8px; border-left: 1px solid #ccc; vertical-align: middle; text-align: center; background-color: ${bgNone};" title="Artigos sem Fator de Impacto classificado">Sem JCR</th>
-          </tr>
-          <tr class="jcr-main-header-subrow" style="display: ${jcrTablesState.publicacoes ? 'none' : ''}; background-color: ${COLORS.backgroundSubHeader}; border-bottom: 2px solid ${COLORS.border}; font-size: 0.85em;">
-            <th style="padding: 4px; text-align: center;" title="Intervalo de anos analisado">Período</th>
-            <!-- Total Sub-headers -->
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: #ffffff;" title="Soma total dos Fatores de Impacto">Σ</th>
-            <th style="padding: 4px; text-align: center; background-color: #ffffff;" title="Média do Fator de Impacto (Soma / Artigos com JCR)">μ</th>
-            
-            <th id="th-author-rank-header" style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};" title="Quantidade de artigos como ${targetAuthorRank}º Autor">${targetAuthorRank}o</th>
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};" title="Quantidade de artigos como Último Autor">Últ</th>
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};" title="Média de autores por artigo (exclui Grandes Colaborações)">μ</th>
-            <!-- High Sub-headers -->
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgHigh};" title="Quantidade de artigos nesta faixa">Qtd</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgHigh};" title="Soma do Fator de Impacto nesta faixa">Σ</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgHigh};" title="Média do Fator de Impacto nesta faixa">μ</th>
-            <!-- Mid Sub-headers -->
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgMid};" title="Quantidade de artigos nesta faixa">Qtd</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgMid};" title="Soma do Fator de Impacto nesta faixa">Σ</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgMid};" title="Média do Fator de Impacto nesta faixa">μ</th>
-            <!-- Low Sub-headers -->
-            <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgLow};" title="Quantidade de artigos nesta faixa">Qtd</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgLow};" title="Soma do Fator de Impacto nesta faixa">Σ</th>
-            <th style="padding: 4px; text-align: center; background-color: ${bgLow};" title="Média do Fator de Impacto nesta faixa">μ</th>
-          </tr>
-        </thead>
-        <tbody id="tbody-publicacoes" style="display: ${jcrTablesState.publicacoes ? 'none' : ''};">
-          ${window.JCRReportUtils.corpoTabelaPublicacoes(stats,
-            { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
-            `${customYears} ${customYears == 1 || customYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`)}
-        </tbody>
-      </table>
-    </div>`;
+  ${window.JCRReportUtils.estiloPadraoHTML()}
+  ${window.JCRReportUtils.tabelaPublicacoesHTML(stats, anosTabela, rotuloCustom, {
+    titulo: 'Publicações: JCR e autoria', alto: highJcr, baixo: lowJcr, rank: targetAuthorRank, chave: 'publicacoes', recolhida: !!jcrTablesState.publicacoes,
+    direita: `<label style="cursor: pointer;" title="Recalcular as estatísticas com base nos filtros selecionados"><input type="checkbox" id="tbl-chk-filtrar" style="margin: 0 3px 0 0; vertical-align: middle;"><span style="vertical-align: middle;">Filtrar</span></label>`
+  })}`;
 
-
-  let declaredHTML = '';
-  if (stats.declaredCitations && (stats.declaredCitations.wosCitations || stats.declaredCitations.wosHIndex || stats.declaredCitations.scopusCitations || stats.declaredCitations.scopusHIndex)) {
-    declaredHTML = `
-          <tr style="border-bottom: 1px solid #ddd;">
-             <td style="padding: 8px; text-align: left;"><strong>Declarado</strong></td>
-             <td style="padding: 8px; text-align: center;"><strong>${stats.declaredCitations.wosCitations || ''}</strong></td>
-             <td style="padding: 8px; text-align: center;"><strong>${stats.declaredCitations.wosHIndex || ''}</strong></td>
-             <td style="padding: 8px; text-align: center;"><strong>${stats.declaredCitations.scopusCitations || ''}</strong></td>
-             <td style="padding: 8px; text-align: center;"><strong>${stats.declaredCitations.scopusHIndex || ''}</strong></td>
-          </tr>
-    `;
-  }
-
-  const citationTableHTML = molduraTabelaCv({
-      chave: 'citacoes', titulo: 'Citações', totalCols: 5,
-      corpo: `${declaredHTML}
-          <tr style="border-bottom: 1px solid #ddd;">
-             <td style="padding: 8px; text-align: left;">Total (${minYear} - ${maxYear})</td>
-             <td style="padding: 8px; text-align: center;">${stats.all.citations.wos.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.all.citations.wos.hIndex}</td>
-             <td style="padding: 8px; text-align: center;">${stats.all.citations.scopus.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.all.citations.scopus.hIndex}</td>
-          </tr>
-          <tr style="border-bottom: 1px solid #ddd;">
-             <td style="padding: 8px; text-align: left;">10 anos (${startYearLast10} - ${maxYear})</td>
-             <td style="padding: 8px; text-align: center;">${stats.last10.citations.wos.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.last10.citations.wos.hIndex}</td>
-             <td style="padding: 8px; text-align: center;">${stats.last10.citations.scopus.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.last10.citations.scopus.hIndex}</td>
-          </tr>
-          <tr style="border-bottom: 1px solid #ddd;">
-             <td style="padding: 8px; text-align: left;">5 anos (${startYearRecent} - ${maxYear})</td>
-             <td style="padding: 8px; text-align: center;">${stats.recent.citations.wos.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.recent.citations.wos.hIndex}</td>
-             <td style="padding: 8px; text-align: center;">${stats.recent.citations.scopus.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.recent.citations.scopus.hIndex}</td>
-          </tr>
-          <tr style="border-bottom: 1px solid #ddd;">
-             <td style="padding: 8px; text-align: left;">${customYears} ${customYears == 1 || customYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})</td>
-             <td style="padding: 8px; text-align: center;">${stats.custom.citations.wos.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.custom.citations.wos.hIndex}</td>
-             <td style="padding: 8px; text-align: center;">${stats.custom.citations.scopus.sum}</td>
-             <td style="padding: 8px; text-align: center;">${stats.custom.citations.scopus.hIndex}</td>
-          </tr>`,
-      colunas: [
-        colunaTabelaCv('citacoes', `Citações Web of Science`, `Total de citações extraídas da Web of Science`),
-        colunaTabelaCv('citacoes', `Índice H Web of Science`, `Índice H calculado a partir das citações da Web of Science`),
-        colunaTabelaCv('citacoes', `Citações Scopus`, `Total de citações extraídas da Scopus`),
-        colunaTabelaCv('citacoes', `Índice H Scopus`, `Índice H calculado a partir das citações da Scopus`),
-      ].join('')
-    });
+  const citationTableHTML = window.JCRReportUtils.tabelaCartaoHTML({
+    titulo: 'Citações', chave: 'citacoes', recolhida: !!jcrTablesState.citacoes,
+    dica: 'Citações por artigo vindas do Lattes (Web of Science e Scopus)',
+    cabecalho: window.JCRReportUtils.cabecalhoCitacoesHTML(),
+    corpo: window.JCRReportUtils.corpoCitacoesHTML(stats, anosTabela, rotuloCustom.replace(/ - /g, '–'))
+  });
 
   // Supervision Table
   let supervisionTableHTML = '';
@@ -1232,51 +1107,12 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
               `;
       });
 
-      supervisionTableHTML = molduraTabelaCv({
-      chave: 'orientacoes', titulo: 'Orientações', totalCols: 6,
-      corpo: `${rows}`,
-      colunas: [
-        colunaTabelaCv('orientacoes', `Em Andamento`, `Total de orientações atualmente em curso`),
-        colunaTabelaCv('orientacoes', `Concluídas`, `Total histórico de orientações concluídas`),
-        colunaTabelaCv('orientacoes', `10 Anos`, `Orientações concluídas nos últimos 10 anos`),
-        colunaTabelaCv('orientacoes', `5 Anos`, `Orientações concluídas nos últimos 5 anos`),
-        colunaTabelaCv('orientacoes', `${customYears} ${customYears == 1 || customYears == 0 ? 'Ano' : 'Anos'}`, `Orientações concluídas nos últimos ${customYears} anos`),
-      ].join('')
-    });
+      supervisionTableHTML = window.JCRReportUtils._tabelaDeOrientacoes(rows, customYears, { chave: 'orientacoes', recolhida: !!jcrTablesState.orientacoes });
     }
   }
 
-  // Patent Table
-  let patentTableHTML = '';
-  if (stats.all.patents.total > 0) {
-    const rowsHtml = window.JCRReportUtils.corpoTabelaContagens(stats, 'patents', 'statusCounts');
-
-    patentTableHTML = molduraTabelaCv({
-      chave: 'patentes', titulo: 'Patentes', totalCols: 5, corpo: rowsHtml,
-      colunas: [
-        colunaTabelaCv('patentes', `Total (${minYear} - ${maxYear})`, `Total de patentes (todos os anos)`),
-        colunaTabelaCv('patentes', `10 Anos (${startYearLast10} - ${maxYear})`, `Patentes registradas nos últimos 10 anos`),
-        colunaTabelaCv('patentes', `5 Anos (${startYearRecent} - ${maxYear})`, `Patentes registradas nos últimos 5 anos`),
-        colunaTabelaCv('patentes', `${customYears} ${customYears == 1 || customYears == 0 ? 'Ano' : 'Anos'} (${startYearCustom} - ${maxYear})`, `Patentes registradas nos últimos ${customYears} anos`),
-      ].join('')
-    });
-  }
-
-  // Event Table
-  let eventTableHTML = '';
-  if (stats.all.events.total > 0) {
-    const rowsHtml = window.JCRReportUtils.corpoTabelaContagens(stats, 'events', 'typeCounts');
-
-    eventTableHTML = molduraTabelaCv({
-      chave: 'eventos', titulo: 'Participação em Eventos', totalCols: 5, corpo: rowsHtml,
-      colunas: [
-        colunaTabelaCv('eventos', `Total (${minYear} - ${maxYear})`, `Total de participações em eventos (todos os anos)`),
-        colunaTabelaCv('eventos', `10 Anos (${startYearLast10} - ${maxYear})`, `Participações em eventos nos últimos 10 anos`),
-        colunaTabelaCv('eventos', `5 Anos (${startYearRecent} - ${maxYear})`, `Participações em eventos nos últimos 5 anos`),
-        colunaTabelaCv('eventos', `${customYears} ${customYears == 1 || customYears == 0 ? 'Ano' : 'Anos'} (${startYearCustom} - ${maxYear})`, `Participações em eventos nos últimos ${customYears} anos`),
-      ].join('')
-    });
-  }
+  const patentTableHTML = window.JCRReportUtils.generatePatentTableHTML(stats, customYears, { chave: 'patentes', recolhida: !!jcrTablesState.patentes });
+  const eventTableHTML = window.JCRReportUtils.generateEventTableHTML(stats, customYears, { chave: 'eventos', recolhida: !!jcrTablesState.eventos });
 
   const headerHTML = `
     <style>
@@ -1290,8 +1126,8 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
       /* Marcado = recurso oculto: ícone esmaecido (estado "off") */
       .jcr-icon-toggle input:checked ~ .jcr-icon-face { filter: grayscale(1); opacity: 0.35; }
     </style>
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 15px; padding: 10px; background-color: ${COLORS.backgroundHeader}; border-bottom: 2px solid ${COLORS.border}; border-radius: 4px;">
-      <h2 style="margin: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="jcr-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
+    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 6px 2px 10px; border-bottom: 2px solid #ddd;">
+      <h2 data-jcr-mascote style="margin: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="jcr-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
       <div style="display: flex; gap: 8px; align-items: center;">
         <span id="jcr-db-tools-mount" style="display: inline-flex; gap: 8px; margin-right: 10px;"></span>
         <label class="jcr-icon-toggle" title="Mostrar/Ocultar Tabelas e Gráficos do relatório">
@@ -1304,7 +1140,7 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
         </label>
         <button id="btn-view-cv-report" class="jcr-icon-btn" title="Abrir relatório individual deste CV">📊</button>
         <button id="btn-save-cv-html" class="jcr-icon-btn" title="Salvar este CV completo num arquivo HTML (Downloads/lattesData/)">💾</button>
-        <button id="btn-jcr-opcoes" class="jcr-icon-btn" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros">⚙️</button>
+        <button id="btn-jcr-opcoes" class="jcr-icon-btn" title="Configurações: métricas de periódicos, consulta online, cores e lembrar filtros (limiares, faixas, autoria e período ficam no cartão Publicações)">⚙️</button>
       </div>
     </div>
   `;
@@ -1313,14 +1149,38 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
   // apaga o mount, e o re-render dos botões é assíncrono (loadSettings/RID).
   // Sem isso, os ícones somem/reaparecem a cada reprocessamento e a página "treme".
 
+  // Capítulos na ordem do relatório: cada gráfico ao lado da tabela que ele
+  // detalha, e os gráficos do pesquisador por último. Capítulo vazio não entra.
+  // Os slots (#jcr-slot-*) são preenchidos em injectReportTable, que tem as
+  // opções gravadas; os ids dos contêineres de gráfico são os que
+  // refreshPubFilters redesenha.
+  const RU = window.JCRReportUtils;
+  const temOrient = !!(stats.supervisions && stats.supervisions.raw && stats.supervisions.raw.length) || supervisionTableHTML !== '';
+  const capitulos = [
+    { titulo: 'Visão geral', pergunta: 'Os números principais, num relance',
+      html: `${RU.programasHTML(stats.supervisions, currentYear)}<div id="jcr-resumo-topo">${RU.generateExecutiveSummaryHTML(stats, lattesInfo.length, { rotulos: {
+        all: `Toda a carreira (${minYear}–${maxYear})`, last10: `10 anos (${startYearLast10}–${maxYear})`,
+        recent: `5 anos (${startYearRecent}–${maxYear})`, custom: rotuloCustom.replace(/ - /g, '–') } })}</div>` },
+    { titulo: 'Ficha da área CAPES', pergunta: 'Como está diante dos indicadores da ficha de avaliação da sua área',
+      html: RU.fichasCapes() ? '<div id="jcr-ficha-capes"></div>' : '' },
+    { titulo: 'Produção', pergunta: 'Quanto, onde e com que autoria publica',
+      html: `${tableHTML}
+         ${RU.tabelasPorIndicadorHTML(lattesInfo,
+           { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent, custom: startYearCustom },
+           rotuloCustom, highJcr, lowJcr)}
+         ${RU.destaquesHTML(lattesInfo, { alto: highJcr, anoAtual: currentYear })}
+         <div id="jcr-slot-distribuicao" style="display: flex; flex-direction: column; gap: 12px;"></div>` },
+    { titulo: 'Impacto', pergunta: 'Quanto a produção é citada', html: citationTableHTML },
+    { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível',
+      html: temOrient ? `${supervisionTableHTML}<div id="supervisions-year-container">${RU.generateSupervisionsPerYearGraphHTML(stats.supervisions)}</div>` : '' },
+    { titulo: 'Inovação e difusão', pergunta: 'Patentes, registros e participação em eventos', html: patentTableHTML + eventTableHTML },
+    { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com os dados deste currículo', html: '<div id="jcr-graficos-pessoais"></div>' }
+  ].filter(c => String(c.html || '').trim());
+
   return headerHTML + `
     <div id="jcr-report-content">
-      <div id="jcr-report-tables">
-         ${tableHTML}
-         ${citationTableHTML}
-         ${supervisionTableHTML}
-         ${patentTableHTML}
-         ${eventTableHTML}
+      <div id="jcr-report-tables" style="display: flex; flex-direction: column; gap: 12px;">
+        ${capitulos.map((c, i) => RU.capituloHTML(i + 1, c.titulo, c.pergunta) + c.html).join('')}
       </div>
     </div>
   `;
@@ -1379,15 +1239,44 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   Object.assign(opcoes, { highJcr, lowJcr, customYears, targetAuthorRank });
   opcoes.cores = { high: COLORS.highJcr, mid: COLORS.midJcr, low: COLORS.lowJcr, none: COLORS.noJcr };
   const togglesHTML = generateSectionToggles(opcoes);
+  // Limiares, filtros de faixa e autoria, rank e período ficam no próprio cartão
+  // Publicações (o ⚙ guarda só o que vale para a extensão inteira). Entra antes
+  // de os ouvintes abaixo procurarem os campos pelos ids.
+  const corpoPub = alertDiv.querySelector('#cartao-corpo-publicacoes');
+  if (corpoPub) corpoPub.insertAdjacentHTML('afterbegin',
+    window.JCRReportUtils.controlesPublicacoesHTML({ ids: IDS_OPCOES_CV, o: opcoes, comPeriodo: true }));
 
-  // Append toggles to the reportContent
+  // Distribuição da produção (quadriênio + gráficos) no capítulo Produção, e o
+  // diálogo ⚙ (oculto até a engrenagem) no fim do painel.
+  const slotDistribuicao = reportContent.querySelector('#jcr-slot-distribuicao');
+  if (slotDistribuicao) slotDistribuicao.innerHTML = montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr);
   const toggleContainer = document.createElement('div');
-  toggleContainer.style.display = 'flex';
-  toggleContainer.style.flexDirection = 'column';
-  toggleContainer.style.gap = '10px';
-
-  toggleContainer.innerHTML = montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr, customYears);
+  toggleContainer.innerHTML = togglesHTML;
   reportContent.appendChild(toggleContainer);
+
+  // Easter egg: o Lattinho (Konami, "lattes" ou 5 cliques no título do painel).
+  window.JCRReportUtils.ligarMascote(document);
+  // Seletores do período do resumo e dos Destaques.
+  window.JCRReportUtils.ligarAlternancias(document);
+
+  // Lembrete de atualização do próprio Lattes (⚙ → Lembrete).
+  mostrarLembreteLattes(reportContent, nameLink).catch(() => {});
+
+  // Ficha da área CAPES: a mesma escolha de área do relatório (avaliacao.areas).
+  ligarFichaCapes(reportContent.querySelector('#jcr-ficha-capes'), {
+    publications: lattesInfo, supervisions: stats.supervisions, rawPatents: Array.isArray(stats.patents) ? stats.patents : [],
+    wosHIndex: stats.declaredCitations ? stats.declaredCitations.wosHIndex : undefined,
+    wosCitations: stats.declaredCitations ? stats.declaredCitations.wosCitations : undefined
+  }, highJcr, lowJcr).catch(e => console.error('[JCRLattes] ficha CAPES', e));
+
+  // "Seus gráficos": o pesquisador escolhe indicador, divisão, tipo e anos.
+  window.JCRReportUtils.ligarCriadorDeGraficos(reportContent.querySelector('#jcr-graficos-pessoais'), {
+    publications: lattesInfo, supervisions: stats.supervisions, patents: stats.patents, events: stats.events,
+    alto: highJcr, baixo: lowJcr, anoAtual: currentYear
+  });
+
+  // Botão ⤓ (CSV, Excel, PNG) em cada cartão do painel
+  window.JCRReportUtils.ligarExportacoes(alertDiv, { prefixo: () => (nameLink && nameLink.name) || 'cv' });
 
   // --- Cache DB Elements ---
   const cachedPubElems = Array.from(articlesRoot().querySelectorAll('.artigo-completo')).map(el => {
@@ -1503,11 +1392,11 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   refreshPubFilters();
 
   // Table Toggle Listeners
-  // O clique em qualquer ponto do cabecalho colapsa/expande a tabela, nao apenas no [-].
+  // O clique em qualquer ponto do cabecalho colapsa/expande a tabela, nao apenas no icone.
   document.querySelectorAll('.toggle-table-btn').forEach(btn => {
     const targetId = btn.getAttribute('data-target');
     // celula do cabecalho (fallback para o proprio icone, se a estrutura mudar)
-    const header = btn.closest('th') || btn.parentElement || btn;
+    const header = btn.closest('.jcr-cartao-cab') || btn.closest('th') || btn.parentElement || btn;
     header.style.cursor = 'pointer';
     header.style.userSelect = 'none';
 
@@ -1517,38 +1406,13 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       if (e.target !== header && e.target.closest && e.target.closest('input, select, label, a, button')) return;
 
       e.stopPropagation();
-      const tbody = document.getElementById('tbody-' + targetId);
-      if (tbody) {
-        if (tbody.style.display === 'none') {
-          tbody.style.display = '';
-          btn.innerText = '[-]';
-          jcrTablesState[targetId] = false;
-        } else {
-          tbody.style.display = 'none';
-          btn.innerText = '[+]';
-          jcrTablesState[targetId] = true;
-        }
-
-        // Generic logic for table header retraction
-        const table = tbody.closest('table');
-        if (table) {
-          const headerCell = table.querySelector('.jcr-main-header-cell');
-          const extraCells = table.querySelectorAll('.jcr-main-header-extra');
-          const subRow = table.querySelector('.jcr-main-header-subrow');
-          const isCollapsed = jcrTablesState[targetId];
-          
-          if (headerCell) {
-            let totalCols = parseInt(headerCell.getAttribute('data-total-cols'));
-            // Special case for main table (publicacoes) where totalCols varies by settings
-            if (targetId === 'publicacoes') {
-              totalCols = 18;
-            }
-            headerCell.setAttribute('colspan', isCollapsed ? totalCols : 1);
-          }
-          if (subRow) subRow.style.display = isCollapsed ? 'none' : '';
-          extraCells.forEach(cell => cell.style.display = isCollapsed ? 'none' : '');
-        }
-
+      // corpo do cartão (tabelaCartaoHTML / cartaoHTML com idCorpo)
+      const corpo = document.getElementById('cartao-corpo-' + targetId);
+      if (corpo) {
+        const recolher = corpo.style.display !== 'none';
+        corpo.style.display = recolher ? 'none' : 'flex';
+        btn.innerText = recolher ? '▸' : '▾';
+        jcrTablesState[targetId] = recolher;
         saveSettings();
       }
     });
@@ -1730,15 +1594,6 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       if (histogramContainer) histogramContainer.innerHTML = window.JCRReportUtils.generateHistogramHTML(filteredLattesInfo, highJcr, lowJcr);
       if (papersYearContainer) papersYearContainer.innerHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(filteredLattesInfo, highJcr, lowJcr);
 
-      const qualisContainer = document.getElementById('qualis-histogram-container');
-      if (qualisContainer) qualisContainer.innerHTML = window.JCRReportUtils.generateQualisHistogramHTML(filteredLattesInfo);
-
-      const quartileContainer = document.getElementById('quartile-histogram-container');
-      if (quartileContainer) quartileContainer.innerHTML = window.JCRReportUtils.generateQuartileHistogramHTML(filteredLattesInfo);
-
-      const openAlexContainer = document.getElementById('openalex-histogram-container');
-      if (openAlexContainer) openAlexContainer.innerHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(filteredLattesInfo);
-
       if (supervisionsYearContainer && stats && stats.supervisions) {
         const rawFiltered = (stats.supervisions.raw || []).filter(item => isNaN(item.year) || item.year >= cutoffYear);
         supervisionsYearContainer.innerHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(rawFiltered);
@@ -1804,7 +1659,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       tbody.innerHTML = `
         ${window.JCRReportUtils.corpoTabelaPublicacoes(tableStats,
           { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
-          `${currentCustomYears} ${currentCustomYears == 1 || currentCustomYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`)}
+          `${currentCustomYears} ${currentCustomYears == 1 || currentCustomYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`, highJcr, lowJcr)}
       `;
     }
   }
@@ -1977,7 +1832,7 @@ async function buildStandaloneCvHtml() {
   clone.querySelectorAll('.jcr-lattes-year-separator[data-collapsed="true"]').forEach(sep => {
     sep.setAttribute('data-collapsed', 'false');
     const icone = sep.querySelector('.jcr-collapse-icon');
-    if (icone) icone.textContent = '[-]';
+    if (icone) icone.textContent = '▾';
   });
 
   // Os icones de link do Lattes (DOI, INPI, curriculo de coautor) sao sprites baixados
@@ -2229,7 +2084,7 @@ function setupCollapsibleSections(sections) {
       };
       conteudo.forEach(marcar);
       if (section.footerElement) marcar(section.footerElement);
-      icone.textContent = recolhido ? '[+]' : '[-]';
+      icone.textContent = recolhido ? '▸' : '▾';
     };
 
     aplicar(jcrSectionsCollapsed[section.id] === true);
@@ -2329,7 +2184,7 @@ function setupGeneralInfoGroup(sections) {
       marcar(sec.element, recolhido);
       marcar(sec.footerElement, recolhido);
     });
-    if (icone) icone.textContent = recolhido ? '[+]' : '[-]';
+    if (icone) icone.textContent = recolhido ? '▸' : '▾';
   }
 
   aplicarGrupo(jcrSectionsCollapsed[JCR_GRUPO_INFO_ID] === true);
@@ -2528,4 +2383,46 @@ function extractDeclaredCitations() {
   });
   
   return declared;
+}
+
+// Capítulo "Ficha da área CAPES" do painel do currículo. Calcula com as mesmas
+// funções do relatório (JCRDBTools._cfgFicha) e grava a área no mesmo lugar
+// (jcr_lattes_settings.avaliacao.areas), então a escolha vale nos dois.
+async function ligarFichaCapes(cont, fonte, alto, baixo) {
+  const RU = window.JCRReportUtils, DB = window.JCRDBTools;
+  if (!cont || !RU || !RU.fichasCapes() || !DB) return;
+  const desenhar = async () => {
+    const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
+    const fichaHTML = aval.areas.map(sl => RU.indicadoresDaFichaHTML(Object.assign(DB._cfgFicha(fonte, sl, alto, baixo), { metas: aval.metasFicha[sl] || {} })))
+      .filter(Boolean).join('<div style="height: 12px"></div>');
+    cont.innerHTML = RU.fichaCapesSecaoHTML({ areas: aval.areas, fichaHTML });
+    return aval;
+  };
+  const salvarAreas = async (areas) => {
+    const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
+    await RU.salvarOpcoes({ avaliacao: Object.assign({}, aval, { areas, area: undefined }) });
+    await desenhar();
+  };
+  await desenhar();
+  if (cont.hasAttribute('data-jcr-ligado')) return;
+  cont.setAttribute('data-jcr-ligado', '1');
+  cont.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t && t.hasAttribute && t.hasAttribute('data-ficha-meta')) {
+      const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
+      await RU.salvarOpcoes({ avaliacao: RU.avaliacaoComMetaFicha(aval, t.getAttribute('data-ficha-meta'), t.value) });
+      await desenhar();
+      return;
+    }
+    if (!t || (t.id !== 'aval-area' && t.id !== 'aval-area-inicial') || !t.value) return;
+    const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
+    if (!aval.areas.includes(t.value)) await salvarAreas(aval.areas.concat(t.value));
+  });
+  cont.addEventListener('click', async (e) => {
+    const b = e.target && e.target.closest && e.target.closest('[data-aval-tirar]');
+    if (!b) return;
+    e.preventDefault();
+    const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
+    await salvarAreas(aval.areas.filter(a => a !== b.getAttribute('data-aval-tirar')));
+  });
 }

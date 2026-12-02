@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lattes Metrics — JCR, Qualis, SJR e OpenAlex no Currículo Lattes</title>
+<meta name="description" content="Extensão gratuita para Chrome que mostra JCR, Qualis CAPES, SJR e OpenAlex no Currículo Lattes, com relatórios, banco local de currículos e autoavaliação CAPES.">
+<link rel="icon" href="img/icone.png">
+<style>
+  :root {
+    --azul: #1565C0; --azul-esc: #0D47A1; --azul-claro: #E3F2FD;
+    --texto: #1f2933; --suave: #5f6b7a; --borda: #dde3ea; --fundo: #f6f8fb;
+    --verde: #2E7D32; --amarelo: #FFF8E1; --amarelo-borda: #F2C94C;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--texto); background: #fff; line-height: 1.6; }
+  a { color: var(--azul); }
+  .cx { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+
+  header.topo { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--borda); }
+  header.topo .cx { display: flex; align-items: center; justify-content: space-between; height: 58px; gap: 16px; }
+  .marca { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--texto); text-decoration: none; }
+  .marca img { width: 28px; height: 28px; }
+  nav a { margin-left: 18px; text-decoration: none; color: var(--suave); font-size: .95em; }
+  nav a:hover { color: var(--azul); }
+  @media (max-width: 720px) { nav { display: none; } }
+
+  .heroi { background: linear-gradient(160deg, #0D47A1 0%, #1565C0 55%, #1E88E5 100%); color: #fff; padding: 64px 0 72px; }
+  .heroi .cx { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
+  @media (max-width: 860px) { .heroi .cx { grid-template-columns: 1fr; } }
+  .heroi h1 { font-size: 2.5em; line-height: 1.15; margin: 0 0 14px; }
+  .heroi p.sub { font-size: 1.15em; opacity: .92; margin: 0 0 26px; }
+  .botoes { display: flex; flex-wrap: wrap; gap: 12px; }
+  .bt { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 1em; border: 2px solid transparent; }
+  .bt.pri { background: #fff; color: var(--azul-esc); }
+  .bt.pri:hover { background: var(--azul-claro); }
+  .bt.sec { border-color: rgba(255,255,255,.7); color: #fff; }
+  .bt.sec:hover { background: rgba(255,255,255,.12); }
+  .heroi .nota { margin-top: 18px; font-size: .9em; opacity: .85; }
+  .selo { display: inline-block; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); padding: 3px 10px; border-radius: 20px; font-size: .85em; margin-bottom: 16px; }
+
+  /* Ilustração: um artigo do Lattes com os selos da extensão (dados fictícios). */
+  .ilustra { background: #fff; color: var(--texto); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.25); padding: 18px 20px; font-size: .9em; }
+  .ilustra .rot { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin-bottom: 8px; }
+  .ilustra .ref { margin: 0 0 10px; }
+  .ilustra .ref b { font-weight: 600; }
+  .selos { display: flex; flex-wrap: wrap; gap: 6px; }
+  .s { padding: 2px 8px; border-radius: 4px; font-size: .82em; font-weight: 600; border: 1px solid; }
+  .s1 { background: #E3F2FD; color: #0D47A1; border-color: #90CAF9; }
+  .s2 { background: #E8F5E9; color: #1B5E20; border-color: #A5D6A7; }
+  .s3 { background: #F3E5F5; color: #6A1B9A; border-color: #CE93D8; }
+  .s4 { background: #FFF3E0; color: #E65100; border-color: #FFCC80; }
+  .s5 { background: #FCE4EC; color: #880E4F; border-color: #F48FB1; }
+  .ilustra hr { border: 0; border-top: 1px solid var(--borda); margin: 14px 0; }
+  .mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
+  .mini div { background: var(--fundo); border-radius: 6px; padding: 8px 4px; }
+  .mini b { display: block; font-size: 1.3em; color: var(--azul-esc); }
+  .mini span { font-size: .78em; color: var(--suave); }
+
+  section { padding: 64px 0; }
+  section.cinza { background: var(--fundo); border-top: 1px solid var(--borda); border-bottom: 1px solid var(--borda); }
+  h2 { font-size: 1.8em; margin: 0 0 8px; }
+  .intro { color: var(--suave); margin: 0 0 32px; max-width: 760px; font-size: 1.05em; }
+
+  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+  .card { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 20px; }
+  .card .ico { font-size: 1.6em; line-height: 1; margin-bottom: 10px; }
+  .card h3 { margin: 0 0 6px; font-size: 1.08em; }
+  .card p { margin: 0; color: var(--suave); font-size: .95em; }
+
+  .aviso { background: var(--amarelo); border: 1px solid var(--amarelo-borda); border-left: 5px solid #F2A900; border-radius: 8px; padding: 14px 18px; margin: 0 0 28px; }
+  .aviso b { color: #7A5300; }
+  .info { background: var(--azul-claro); border: 1px solid #BBDEFB; border-left: 5px solid var(--azul); border-radius: 8px; padding: 14px 18px; margin: 24px 0 0; }
+
+  ol.passos { list-style: none; counter-reset: p; padding: 0; margin: 0; display: grid; gap: 14px; }
+  ol.passos > li { counter-increment: p; position: relative; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 18px 20px 18px 70px; }
+  ol.passos > li::before { content: counter(p); position: absolute; left: 18px; top: 16px; width: 36px; height: 36px; border-radius: 50%; background: var(--azul); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
+  ol.passos h3 { margin: 0 0 4px; font-size: 1.05em; }
+  ol.passos p { margin: 4px 0 0; color: var(--suave); }
+  code, kbd { background: #eef2f7; border: 1px solid var(--borda); border-radius: 4px; padding: 1px 6px; font-size: .92em; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--texto); }
+  kbd { box-shadow: inset 0 -1px 0 var(--borda); }
+  .copiar { cursor: pointer; border: 1px solid var(--borda); background: #fff; border-radius: 4px; font-size: .8em; padding: 1px 8px; margin-left: 6px; color: var(--suave); }
+  .copiar:hover { color: var(--azul); border-color: var(--azul); }
+
+  .uso { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+  .uso .card h3 { display: flex; gap: 8px; align-items: baseline; }
+  .uso .card ul { margin: 8px 0 0; padding-left: 20px; color: var(--suave); font-size: .95em; }
+
+  details { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 14px 18px; margin-bottom: 10px; }
+  details summary { cursor: pointer; font-weight: 600; }
+  details p, details ul { color: var(--suave); margin: 10px 0 0; }
+
+  footer { background: #0f1c2e; color: #c4ccd6; padding: 36px 0; font-size: .9em; }
+  footer a { color: #fff; }
+  footer .cx { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<header class="topo">
+  <div class="cx">
+    <a class="marca" href="#"><img src="img/icone.png" alt="">Lattes Metrics</a>
+    <nav>
+      <a href="#recursos">Recursos</a>
+      <a href="#instalar">Instalar</a>
+      <a href="#usar">Como usar</a>
+      <a href="#atualizar">Atualizar</a>
+      <a href="#privacidade">Privacidade</a>
+      <a href="#duvidas">Dúvidas</a>
+    </nav>
+  </div>
+</header>
+
+<div class="heroi">
+  <div class="cx">
+    <div>
+      <span class="selo">Extensão gratuita e de código aberto para Google Chrome</span>
+      <h1>As métricas do seu Currículo Lattes, prontas para a avaliação CAPES</h1>
+      <p class="sub">JCR, Qualis CAPES, SJR e OpenAlex direto no Lattes, com relatórios, banco local de currículos, análise de grupos e autoavaliação por quadriênio. Tudo roda no seu navegador.</p>
+      <div class="botoes">
+        <a class="bt pri" id="bt-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip">⬇ Baixar a última versão (.zip)</a>
+        <a class="bt sec" href="#instalar">Como instalar</a>
+        <a class="bt sec" href="https://github.com/LaBiOmicS/lattes-metrics">Código no GitHub</a>
+      </div>
+      <div class="nota">Ainda não está na Chrome Web Store: por enquanto, a instalação é pelo arquivo do release (leva uns 2 minutos). <a href="https://github.com/LaBiOmicS/lattes-metrics/releases" style="color:#fff">Todas as versões</a>.</div>
+    </div>
+    <div class="ilustra" aria-label="Exemplo ilustrativo com dados fictícios">
+      <div class="rot">Exemplo ilustrativo · dados fictícios</div>
+      <p class="ref">SOUZA, A. B.; LIMA, C. D.; 🎓 ALVES, E. F. <b>Título de um artigo de exemplo.</b> Revista Exemplo, v. 12, p. 1–10, 2025.</p>
+      <div class="selos">
+        <span class="s s1">JCR 4,4</span>
+        <span class="s s2">Qualis A1</span>
+        <span class="s s3">SJR Q1</span>
+        <span class="s s4">OpenAlex Q1</span>
+        <span class="s s5">Último autor</span>
+      </div>
+      <hr>
+      <div class="mini">
+        <div><b>62%</b><span>Qualis A</span></div>
+        <div><b>48%</b><span>com discentes</span></div>
+        <div><b>3,1</b><span>JCR médio</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<section id="recursos">
+  <div class="cx">
+    <h2>O que a extensão faz</h2>
+    <p class="intro">Abra um currículo no Lattes e a extensão monta, na própria página, um painel com as métricas dos periódicos, a autoria e as orientações. Funciona no Lattes clássico e no Lattes novo.</p>
+    <div class="grade">
+      <div class="card"><div class="ico">🏷️</div><h3>Métricas em cada artigo</h3><p>Fator de impacto (JCR), Qualis CAPES 2021–2024, SJR com quartil, impacto OpenAlex e acesso aberto (DOAJ), com a posição de autoria.</p></div>
+      <div class="card"><div class="ico">📊</div><h3>Resumo e gráficos</h3><p>Distribuição por faixa de JCR, estratos Qualis e quartis; produção e orientações por ano; citações e índice H. Você escolhe o período.</p></div>
+      <div class="card"><div class="ico">🎓</div><h3>Discentes e egressos</h3><p>Marca os artigos com orientandos de mestrado e doutorado entre os coautores, pela regra do quadriênio CAPES.</p></div>
+      <div class="card"><div class="ico">⭐</div><h3>Destaques de publicações</h3><p>Até 2 artigos por ano do quadriênio, escolhidos por JCR, Qualis A, Q1 SJR e Q1 OpenAlex.</p></div>
+      <div class="card"><div class="ico">📋</div><h3>Ficha da área CAPES</h3><p>Escolha sua área de avaliação e veja os critérios por docente da ficha 2025–2028: o seu valor e se atende. No grupo, todos os indicadores calculáveis, só com docentes permanentes.</p></div>
+      <div class="card"><div class="ico">🎯</div><h3>Autoavaliação por quadriênio</h3><p>Quadriênio atual × anterior, indicador a indicador, contra suas metas, as do programa ou os pares do banco.</p></div>
+      <div class="card"><div class="ico">🗂️</div><h3>Banco local de currículos</h3><p>Salve currículos no navegador, agrupe por laboratório ou programa (ID) e compare. Cada produção conta uma vez no grupo.</p></div>
+      <div class="card"><div class="ico">📤</div><h3>Relatórios e exportação</h3><p>Relatório individual e de grupo, com exportação para PDF, Excel, CSV e backup em JSON.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="instalar" class="cinza">
+  <div class="cx">
+    <h2>Como instalar (pelo arquivo do release)</h2>
+    <p class="intro">Enquanto a extensão não chega à Chrome Web Store, ela é instalada a partir do arquivo <code>.zip</code> publicado no GitHub. Funciona no Google Chrome 110 ou mais novo e em navegadores baseados no Chromium (Microsoft Edge, Brave).</p>
+
+    <div class="aviso"><b>Antes de começar:</b> o Chrome usa a pasta que você escolher no passo 4 toda vez que abre. Guarde-a num lugar fixo (por exemplo, <code>Documentos\lattes-metrics</code>) e não a apague nem mova depois de instalar.</div>
+
+    <ol class="passos">
+      <li>
+        <h3>Baixe o arquivo</h3>
+        <p>Clique em <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><b>Baixar a última versão (.zip)</b></a>. A página de <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest">releases</a> traz o arquivo da versão (<code>lattes-metrics-&lt;versão&gt;.zip</code>) e as novidades.</p>
+      </li>
+      <li>
+        <h3>Descompacte numa pasta fixa</h3>
+        <p>No Windows, clique com o botão direito no arquivo → <b>Extrair tudo…</b> e escolha a pasta. No macOS, dê dois cliques no arquivo. No Linux, use <code>unzip lattes-metrics.zip -d ~/lattes-metrics</code>. Dentro da pasta deve aparecer o arquivo <code>manifest.json</code>.</p>
+      </li>
+      <li>
+        <h3>Abra a página de extensões e ative o Modo do desenvolvedor</h3>
+        <p>Digite <code>chrome://extensions</code> na barra de endereço <button class="copiar" data-copiar="chrome://extensions">copiar</button> (no Edge: <code>edge://extensions</code>). Ligue a chave <b>Modo do desenvolvedor</b>, no canto superior direito (no Edge, no menu à esquerda).</p>
+      </li>
+      <li>
+        <h3>Carregue a extensão</h3>
+        <p>Clique em <b>Carregar sem compactação</b> (<i>Load unpacked</i>) e selecione <b>a pasta que contém o <code>manifest.json</code></b>. O cartão “Lattes Metrics” aparece na lista.</p>
+      </li>
+      <li>
+        <h3>Fixe o ícone na barra</h3>
+        <p>Clique no ícone de quebra-cabeça 🧩 ao lado da barra de endereço e no alfinete 📌 de “Lattes Metrics”. Pelo ícone você abre o <b>Banco de Dados Geral de CVs</b>.</p>
+      </li>
+      <li>
+        <h3>Teste num currículo</h3>
+        <p>Abra qualquer currículo na <a href="https://lattes.cnpq.br/">Plataforma Lattes</a>. O painel da extensão aparece no topo do currículo e os selos aparecem em cada artigo.</p>
+      </li>
+    </ol>
+
+    <div class="info"><b>Mensagem sobre o Modo do desenvolvedor:</b> ao abrir, o Chrome pode avisar que há extensões em modo de desenvolvedor. É o comportamento normal para extensões instaladas fora da loja; basta fechar o aviso. Ele some quando a extensão estiver na Chrome Web Store.</div>
+  </div>
+</section>
+
+<section id="usar">
+  <div class="cx">
+    <h2>Como usar</h2>
+    <p class="intro">O essencial em quatro tarefas. Passe o mouse sobre os números e cabeçalhos: quase tudo traz uma dica explicando o cálculo.</p>
+    <div class="uso">
+      <div class="card">
+        <h3>1. Ver as métricas de um currículo</h3>
+        <ul>
+          <li>Abra o currículo no Lattes clássico (<code>buscatextual.cnpq.br</code>) ou no Lattes novo (<code>busca-cv-lattes.cnpq.br</code>).</li>
+          <li>O painel mostra a visão geral, a ficha da área CAPES, a produção, as orientações e os gráficos.</li>
+          <li>Na engrenagem ⚙ ficam as métricas exibidas, as cores e as opções gerais; limiares do JCR e período ficam no bloco Publicações.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>2. Salvar e gerar o relatório</h3>
+        <ul>
+          <li>Use <b>Salvar</b> no painel para guardar o currículo no banco local (ou ligue o salvamento automático).</li>
+          <li>O botão de relatório abre o relatório individual, com autoavaliação e exportação para PDF e Excel.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>3. Analisar um grupo ou programa</h3>
+        <ul>
+          <li>No <b>Banco de Dados Geral de CVs</b> (ícone da extensão), dê o mesmo ID aos membros (ex.: <code>PPG-BIO</code>).</li>
+          <li>Escolha o ID no “Resumo do Grupo” e abra o relatório do grupo.</li>
+          <li>Em “Avaliação do programa (PPG)”, marque quem é docente permanente: só eles entram na ficha da CAPES.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>4. Ficha da área CAPES</h3>
+        <ul>
+          <li>No capítulo “Ficha da área CAPES”, escolha uma ou mais áreas de avaliação.</li>
+          <li>No currículo individual: “Sua contribuição para a ficha”, com os critérios por docente, o seu valor e se atende.</li>
+          <li>No grupo: todos os indicadores calculáveis da ficha, com meta própria onde a ficha não fixa um valor.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="info"><b>Guarde um backup:</b> o banco de currículos fica só no seu navegador. Em <b>Banco de Dados → Backup (JSON)</b> você salva uma cópia, que pode ser restaurada em outro computador.</div>
+  </div>
+</section>
+
+<section id="atualizar" class="cinza">
+  <div class="cx">
+    <h2>Como atualizar para uma nova versão</h2>
+    <p class="intro">Instalada pelo arquivo, a extensão não se atualiza sozinha. Para atualizar sem perder o banco de currículos:</p>
+    <ol class="passos">
+      <li><h3>Faça um backup</h3><p>No Banco de Dados Geral de CVs, clique em <b>Backup (JSON)</b>.</p></li>
+      <li><h3>Baixe a nova versão</h3><p>Baixe o <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip">.zip mais recente</a>.</p></li>
+      <li><h3>Substitua o conteúdo da mesma pasta</h3><p>Apague os arquivos de dentro da pasta da instalação e extraia os novos <b>na mesma pasta</b>. Mantendo a pasta, o Chrome mantém a extensão e os seus dados.</p></li>
+      <li><h3>Recarregue</h3><p>Em <code>chrome://extensions</code>, clique em ↻ (recarregar) no cartão do Lattes Metrics e recarregue as abas do Lattes que estiverem abertas.</p></li>
+    </ol>
+    <div class="aviso" style="margin-top:20px;margin-bottom:0"><b>Atenção:</b> se você carregar a nova versão de <b>outra pasta</b>, o Chrome a trata como outra extensão e o banco começa vazio. Nesse caso, use <b>Restaurar (JSON)</b> com o backup do passo 1.</div>
+  </div>
+</section>
+
+<section id="privacidade">
+  <div class="cx">
+    <h2>Privacidade</h2>
+    <p class="intro">Os currículos, o banco e as configurações ficam no armazenamento local do seu navegador. As bases de periódicos vêm embutidas na extensão. Não há conta, cadastro nem servidor da extensão.</p>
+    <div class="grade">
+      <div class="card"><div class="ico">🔒</div><h3>Processamento local</h3><p>Nada do currículo é enviado a servidores da extensão: ela não tem servidor.</p></div>
+      <div class="card"><div class="ico">🌐</div><h3>Consultas opcionais, desligadas por padrão</h3><p>O índice H em fontes abertas envia ao OpenAlex e ao Crossref só os DOIs e o ORCID, que são públicos.</p></div>
+      <div class="card"><div class="ico">🤖</div><h3>IA opcional, com a sua chave</h3><p>A análise com IA envia ao Google Gemini só indicadores agregados (nenhum nome, título ou periódico), e você vê o pacote antes de enviar.</p></div>
+    </div>
+    <p style="margin-top:20px">Política completa: <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
+  </div>
+</section>
+
+<section id="duvidas" class="cinza">
+  <div class="cx">
+    <h2>Dúvidas frequentes</h2>
+    <details><summary>O painel não aparece no currículo.</summary>
+      <p>Confira em <code>chrome://extensions</code> se a extensão está ativada e sem erros, e recarregue a página do Lattes. A extensão funciona nas páginas de currículo (<code>buscatextual.cnpq.br/buscatextual/visualizacv.do</code> e <code>busca-cv-lattes.cnpq.br</code>), não na página de busca.</p></details>
+    <details><summary>“Manifesto ausente ou ilegível” ao carregar.</summary>
+      <p>A pasta escolhida não é a que contém o <code>manifest.json</code>. Às vezes a extração cria uma pasta dentro de outra: entre nela e selecione a que tem o <code>manifest.json</code>.</p></details>
+    <details><summary>Posso usar no Edge ou no Brave?</summary>
+      <p>Sim. O caminho é o mesmo: <code>edge://extensions</code> ou <code>brave://extensions</code>, Modo do desenvolvedor e “Carregar sem compactação”.</p></details>
+    <details><summary>De onde vêm o JCR, o Qualis e o SJR?</summary>
+      <p>O fator de impacto (JCR) é o que o próprio Lattes informa. O Qualis 2021–2024, o SJR (SCImago), o impacto OpenAlex e o DOAJ vêm de bases abertas embutidas na extensão. Você também pode importar planilhas próprias na engrenagem ⚙.</p></details>
+    <details><summary>A extensão é oficial do CNPq ou da CAPES?</summary>
+      <p>Não. É um projeto independente e de código aberto, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha CAPES são aproximações a partir do Lattes: confira sempre na ficha original da sua área.</p></details>
+    <details><summary>Encontrei um erro ou tenho uma sugestão.</summary>
+      <p>Abra uma <a href="https://github.com/LaBiOmicS/lattes-metrics/issues">issue no GitHub</a> descrevendo o que aconteceu, o navegador e a versão da extensão (aparece em <code>chrome://extensions</code>).</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="cx">
+    <div><b style="color:#fff">Lattes Metrics</b> · código aberto sob a licença MIT · <a href="https://github.com/LaBiOmicS/lattes-metrics">GitHub</a> · <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CHANGELOG.md">Novidades</a></div>
+    <div>Projeto independente, sem vínculo com o CNPq ou a CAPES.</div>
+  </div>
+</footer>
+
+<script>
+  // Botão "copiar" do endereço chrome://extensions (o navegador não abre esse link por clique).
+  document.querySelectorAll('.copiar').forEach(function (b) {
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText(b.dataset.copiar).then(function () {
+        b.textContent = 'copiado ✓';
+        setTimeout(function () { b.textContent = 'copiar'; }, 1800);
+      });
+    });
+  });
+  // Mostra a versão mais recente no botão de download (sem falhar se a API não responder).
+  fetch('https://api.github.com/repos/LaBiOmicS/lattes-metrics/releases/latest')
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (j) {
+      if (j && j.tag_name) document.getElementById('bt-baixar').textContent = '⬇ Baixar a versão ' + j.tag_name.replace(/^v/, '') + ' (.zip)';
+    })
+    .catch(function () {});
+</script>
+</body>
+</html>

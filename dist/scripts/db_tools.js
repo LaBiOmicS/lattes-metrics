@@ -156,6 +156,10 @@ window.JCRDBTools = {
         const periodos = Object.assign({}, ...ordem.slice().reverse().map(cv => cv.idPeriodos || {}));
         r.idPeriodos = this._periodosSoDosIds(periodos, r.customId);
         if (Object.keys(r.idPeriodos).length === 0) delete r.idPeriodos;
+        // categoria no PPG por ID (permanente/colaborador/visitante): idem
+        const categorias = Object.assign({}, ...ordem.slice().reverse().map(cv => cv.idCategorias || {}));
+        r.idCategorias = this._periodosSoDosIds(categorias, r.customId);
+        if (Object.keys(r.idCategorias).length === 0) delete r.idCategorias;
         if (ordem.some(cv => cv.inGeneralDb === true)) r.inGeneralDb = true;
         return r;
     },
@@ -241,6 +245,36 @@ window.JCRDBTools = {
         if (!p) return '';
         if (p.inicio !== null && p.fim !== null) return `${p.inicio}–${p.fim}`;
         return p.inicio !== null ? `desde ${p.inicio}` : `até ${p.fim}`;
+    },
+
+    // ---- Categoria de um docente num grupo tratado como PPG ----
+    // cv.idCategorias = { 'PPG-X': 'permanente' | 'colaborador' | 'visitante' }.
+    // Sem entrada: sem categoria (o relatório do grupo pede para definir). Só vale
+    // enquanto o CV tem o ID.
+    CATEGORIAS_PPG: { permanente: 'Permanente', colaborador: 'Colaborador', visitante: 'Visitante' },
+    _categoriaNoGrupo: function (cv, id) {
+        const ids = String((cv && cv.customId) || '').split(',').map(s => s.trim());
+        const c = cv && cv.idCategorias && cv.idCategorias[id];
+        return (ids.includes(id) && this.CATEGORIAS_PPG[c]) ? c : '';
+    },
+
+    // Grava a categoria de um membro no banco (registro fresco, para não perder
+    // edições feitas em outra aba) e no objeto do relatório.
+    _gravarCategoriaNoGrupo: async function (membro, id, categoria) {
+        const db = await this.getDB();
+        const chave = this._cvStorageKey(membro);
+        const reg = db.find(cv => this._cvStorageKey(cv) === chave)
+            || db.find(cv => this._mesmoMembro(cv, membro));
+        const aplicar = (cv) => {
+            const m = Object.assign({}, cv.idCategorias || {});
+            if (this.CATEGORIAS_PPG[categoria]) m[id] = categoria; else delete m[id];
+            if (Object.keys(m).length) cv.idCategorias = m; else delete cv.idCategorias;
+        };
+        aplicar(membro);
+        if (!reg) return false;
+        aplicar(reg);
+        await this.saveCVs([reg]);
+        return true;
     },
 
     // IDs de grupo de um CV sempre em ordem alfabetica e sem repeticao ("A, B, C"),
@@ -442,6 +476,101 @@ window.JCRDBTools = {
             .trim();
         if (!titulo) return '';
         return 'tt:' + titulo + '|' + (pub.year || '');
+    },
+
+    // ---------------------------------------------------------------------------
+    // Avaliação em grupo: cada produção conta UMA vez, para UM membro. Quando o
+    // mesmo artigo (ou patente) está no CV de vários membros, ele vale para o
+    // membro que é último autor; se nenhum é, para o que é 1º autor; se só um
+    // membro está no trabalho, para ele. Com 2+ membros e todos no meio da lista,
+    // não conta para nenhum membro (continua no total do grupo, que já é sem
+    // repetição). Vale para os indicadores por membro: autoavaliação, avaliação do
+    // PPG, fichas da CAPES e tabela de membros. A matriz de coautoria e as listas
+    // usam os CVs completos.
+    //
+    // Devolve cópias rasas dos membros, na mesma ordem, com publications e
+    // rawPatents filtrados; a lista leva .resumo = { compartilhados, semDono }.
+    _posicaoNoArtigo: function (p) {
+        const rank = parseInt(p && p.authorRank, 10);
+        if (rank === 1 || (p && p.isFirstAuthor && !(rank > 1))) return 'primeiro';
+        const n = parseInt(p && p.authorCount, 10);
+        if ((p && p.isLastAuthor) || (rank > 1 && rank === n)) return 'ultimo';
+        return 'meio';
+    },
+
+    // Inventores no começo da referência ("SILVA, J. A.; LIMA, P. Título...").
+    _posicaoNaPatente: function (pt, nome) {
+        const RU = window.JCRReportUtils;
+        const ref = String((pt && pt.reference) || '').replace(/^\s*\d+\.\s*/, '');
+        const partes = ref.split(';').map(x => {
+            const ini = x.trim().match(/^[^,;]+,(?:\s*[A-ZÀ-Ý]{1,2}\.)+/);
+            return ini ? ini[0] : x.trim().split('. ')[0];
+        }).filter(x => x.includes(','));
+        const i = partes.findIndex(x => RU.citacaoCasaComNome(x, nome));
+        if (i === 0) return 'primeiro';
+        if (i > 0 && i === partes.length - 1) return 'ultimo';
+        return 'meio';
+    },
+
+    _chavePatente: function (pt) {
+        const reg = String((pt && pt.registro) || '').replace(/\s+/g, '').toUpperCase();
+        if (reg) return 'reg:' + reg;
+        const t = String((pt && pt.reference) || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+        return t ? 'ref:' + t : '';
+    },
+
+    _atribuicoesDoGrupo: (typeof WeakMap !== 'undefined') ? new WeakMap() : null,
+
+    _atribuirProducoesDoGrupo: function (membros) {
+        const lista = Array.isArray(membros) ? membros : [];
+        const cache = this._atribuicoesDoGrupo;
+        if (cache && cache.has(lista)) return cache.get(lista);
+        const donos = new Map();   // chave -> [{ mi, pos }]
+        const anotar = (chave, mi, pos) => {
+            if (!chave) return;
+            const l = donos.get(chave) || [];
+            if (!l.some(x => x.mi === mi)) l.push({ mi, pos });
+            donos.set(chave, l);
+        };
+        lista.forEach((m, mi) => {
+            ((m && m.publications) || []).forEach(p => p && anotar('a:' + this._chaveArtigo(p), mi, this._posicaoNoArtigo(p)));
+            ((m && m.rawPatents) || []).forEach(pt => pt && anotar('p:' + this._chavePatente(pt), mi, this._posicaoNaPatente(pt, m.name)));
+        });
+        let compartilhados = 0, semDono = 0;
+        const dono = new Map();
+        donos.forEach((l, chave) => {
+            if (l.length === 1) { dono.set(chave, l[0].mi); return; }
+            compartilhados++;
+            const d = l.find(x => x.pos === 'ultimo') || l.find(x => x.pos === 'primeiro');
+            if (d) dono.set(chave, d.mi); else { dono.set(chave, -1); semDono++; }
+        });
+        const fica = (chave, mi) => !dono.has(chave) || dono.get(chave) === mi;
+        const fora = lista.map((m, mi) => {
+            if (!m) return m;
+            const c = Object.assign({}, m);
+            if (Array.isArray(m.publications)) {
+                c.publications = m.publications.filter(p => { const k = this._chaveArtigo(p); return !k || fica('a:' + k, mi); });
+            }
+            if (Array.isArray(m.rawPatents)) {
+                c.rawPatents = m.rawPatents.filter(pt => { const k = this._chavePatente(pt); return !k || fica('p:' + k, mi); });
+            }
+            return c;
+        });
+        fora.resumo = { compartilhados, semDono };
+        if (cache) cache.set(lista, fora);
+        return fora;
+    },
+
+    // Membros do grupo para a avaliação (regra acima); null fora de grupo.
+    _membrosAvaliados: function (cvData) {
+        const m = cvData && Array.isArray(cvData.groupMembers) && cvData.groupMembers.length ? cvData.groupMembers : null;
+        return m ? this._atribuirProducoesDoGrupo(m) : null;
+    },
+
+    _notaAtribuicaoHTML: function (membros) {
+        const r = membros && membros.resumo;
+        if (!r || !r.compartilhados) return '';
+        return `<div style="color: #888; font-size: 0.8em; margin-top: 6px;">Produções de mais de um membro contam uma vez só, para o último autor, senão para o 1º, senão para o único membro no trabalho: ${r.compartilhados} compartilhada(s)${r.semDono ? `, ${r.semDono} sem membro na 1ª ou na última posição (contam só no total do grupo)` : ''}.</div>`;
     },
 
     // Conjunto de artigos de um CV, para as intersecoes da matriz de coautoria.
@@ -747,7 +876,7 @@ window.JCRDBTools = {
             { chave: 'qualisA', rotulo: 'Qualis A', titulo: 'Artigos em periódicos Qualis A1–A4 (Qualis Periódicos 2021-2024)', grupo: 'periodo', tipo: 'num' },
             { chave: 'q1Sjr', rotulo: 'Q1 SJR', titulo: 'Artigos em periódicos no 1º quartil do SJR (por grande área ASJC, ou o oficial importado)', grupo: 'periodo', tipo: 'num' },
             { chave: 'q1OpenAlex', rotulo: 'Q1 OpenAlex', titulo: 'Artigos em periódicos no 1º quartil de impacto OpenAlex (média de citações em 2 anos, no campo)', grupo: 'periodo', tipo: 'num' },
-            { chave: 'comDiscente', rotulo: 'c/ Discente', titulo: 'Artigos com orientando do membro entre os coautores: discente (até a conclusão) ou egresso (até 5 anos depois). Identificado pelo sobrenome e iniciais da citação.', grupo: 'periodo', tipo: 'num' },
+            { chave: 'comDiscente', rotulo: 'c/ Discente', titulo: 'Artigos com orientando do membro de mestrado ou doutorado entre os coautores: discente (no curso durante o quadriênio CAPES do artigo) ou egresso (defendeu antes desse quadriênio). Identificado pelo sobrenome e iniciais da citação.', grupo: 'periodo', tipo: 'num' },
             { chave: 'doutorados', rotulo: 'Doutorado', titulo: 'Orientações de doutorado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'mestrados', rotulo: 'Mestrado', titulo: 'Orientações de mestrado concluídas no período', grupo: 'periodo', tipo: 'num' },
             { chave: 'patentes', rotulo: 'Patentes', titulo: 'Patentes e registros no período', grupo: 'periodo', tipo: 'num' },
@@ -876,19 +1005,15 @@ window.JCRDBTools = {
         const COLORS = RU.COLORS;
         const cols = this._colunasMembros(alto, baixo);
         const faixas = this._gruposColunasMembros(cols, anos, anoAtual);
-        const fundoFaixa = {
-            high: RU.getSoftColor(COLORS.highJcr, 0.85),
-            mid: RU.getSoftColor(COLORS.midJcr, 0.85),
-            low: RU.getSoftColor(COLORS.lowJcr, 0.85),
-            noJcr: '#f5f5f5'
-        };
-        const FUNDO_CARREIRA = '#FFF8E1';
-        const fundoGrupo = (g) => g === 'carreira' ? FUNDO_CARREIRA : COLORS.backgroundHeader;
-        const corGrupo = { periodo: '#1565C0', carreira: '#E65100' };
+        // Faixas de JCR com o cabeçalho colorido sólido, como nas demais tabelas
+        // (report_utils.cabecalhoPublicacoesHTML); o resto do cabeçalho é branco.
+        const fundoFaixa = { high: COLORS.highJcr, mid: COLORS.midJcr, low: COLORS.lowJcr, noJcr: COLORS.noJcr };
+        const fundoGrupo = () => '#fff';
+        const corGrupo = { periodo: '#333', carreira: '#888' };
         // linha vertical onde comeca cada grupo, menos no primeiro
         const inicioDeGrupo = new Set(faixas.slice(1).map(f => f.inicio));
         const divisao = (i) => inicioDeGrupo.has(i) ? ' border-left: 1px solid #bbb;' : '';
-        const th = 'padding: 6px 8px; font-weight: bold; text-align: center;';
+        const th = 'padding: 6px 8px; font-weight: bold; text-align: center; font-size: 0.85em; color: #444;';
         const ativa = ordem && cols.some(c => c.chave === ordem.chave) ? ordem.chave : 'nome';
         const seta = ativa === (ordem && ordem.chave) && Number(ordem.dir) === -1 ? '▼' : '▲';
 
@@ -896,16 +1021,17 @@ window.JCRDBTools = {
             <thead style="position: sticky; top: 0; z-index: 1;">
                 <tr>
                     ${faixas.map(f => `<th colspan="${f.span}" style="${th}${divisao(f.inicio)} background-color: ${fundoGrupo(f.grupo)}; color: ${corGrupo[f.grupo] || 'inherit'};"${f.grupo === 'carreira' ? ' title="Não muda com o período"' : (f.grupo === 'periodo' ? ` title="${this._esc(this._explicacaoPeriodoMembros(anos, anoAtual))}"` : '')}>${this._esc(f.rotulo)}</th>`).join('')}
-                    <th style="${th} background-color: ${COLORS.backgroundHeader};"></th>
+                    <th style="${th} background-color: #fff;"></th>
                 </tr>
                 <tr style="border-bottom: 2px solid ${COLORS.border};">
                     ${cols.map((c, i) => {
                         const fundo = c.faixa ? fundoFaixa[c.faixa] : fundoGrupo(c.grupo);
                         const alinhar = c.chave === 'nome' ? ' text-align: left;' : '';
                         const marca = c.chave === ativa ? ` <span style="font-size: 0.8em;">${seta}</span>` : '';
-                        return `<th data-membros-ordem="${c.chave}" title="${this._esc(c.titulo)} — clique para ordenar" style="${th}${alinhar} cursor: pointer; user-select: none; border-bottom: 2px solid #ccc;${divisao(i)} background-color: ${fundo};${c.chave === ativa ? ' text-decoration: underline;' : ''}">${this._esc(c.rotulo)}${marca}</th>`;
+                        const corTexto = c.faixa ? ' color: #fff;' : '';
+                        return `<th data-membros-ordem="${c.chave}" title="${this._esc(c.titulo)} — clique para ordenar" style="${th}${alinhar} cursor: pointer; user-select: none; border-bottom: 2px solid #ddd;${divisao(i)} background-color: ${fundo};${corTexto}${c.chave === ativa ? ' text-decoration: underline;' : ''}">${this._esc(c.rotulo)}${marca}</th>`;
                     }).join('')}
-                    <th style="${th} border-bottom: 2px solid #ccc; background-color: ${COLORS.backgroundHeader};">Ações</th>
+                    <th style="${th} border-bottom: 2px solid #ddd; background-color: #fff;">Ações</th>
                 </tr>
             </thead>
             <tbody>`;
@@ -929,7 +1055,7 @@ window.JCRDBTools = {
             }).join('');
             html += `<tr>${celulas}
                 <td style="${td} text-align: center;">
-                    <button class="btn btn-view-member-report" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" title="Relatório Individual" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;">📊</button>
+                    <button class="btn btn-view-member-report" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" title="Relatório Individual">📊</button>
                 </td>
             </tr>`;
         });
@@ -2192,6 +2318,7 @@ window.JCRDBTools = {
                 this.currentCvData.customId = '';
             }
             if (existing.idPeriodos) this.currentCvData.idPeriodos = existing.idPeriodos;
+            if (existing.idCategorias) this.currentCvData.idCategorias = existing.idCategorias;
         } else {
             if (this.currentCvData.customId === undefined) {
                 this.currentCvData.customId = '';
@@ -2687,7 +2814,7 @@ window.JCRDBTools = {
                     .btn-clear:hover { background-color: #b71c1c; }
                     .btn-refresh { background-color: #1976D2; color: white; margin-right: 10px; }
                     .btn-refresh:hover { background-color: #1565C0; }
-                    .btn-view-report { background-color: #E3F2FD; color: #333; padding: 4px 6px; font-size: 14px; margin-right: 5px; border: 1px solid #90CAF9; border-radius: 4px; }
+                    .btn-view-report { padding: 4px 6px; font-size: 14px; margin-right: 5px; }
                     .btn-view-report:hover { background-color: #BBDEFB; }
                     .btn-rename-id { background-color: #FFF8E1; color: #333; padding: 4px 6px; font-size: 14px; margin-right: 5px; border: 1px solid #FFE082; border-radius: 4px; }
                     .btn-rename-id:hover { background-color: #FFECB3; }
@@ -2736,6 +2863,36 @@ window.JCRDBTools = {
                         table { font-size: 8pt; }
                     }
                 </style>
+                ${window.JCRReportUtils.estiloInterfaceHTML()}
+                <style>
+                    .header { box-shadow: none !important; border: 1px solid #ddd; }
+                    .table-container { box-shadow: none !important; border: 1px solid #ddd; }
+                    h1 { font-size: 22px !important; }
+                    .header { flex-wrap: wrap; gap: 12px; }
+                    .header h1 { white-space: nowrap; }
+                    .header > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+                    .header .btn + .btn, .header select + .btn { margin-left: 0; }
+                    .header select { margin-right: 0 !important; }
+                    /* Tabela legível e comparativa: corpo maior, uma linha por CV (sem
+                       quebra dentro das células), listras, e nos números uma barra com a
+                       fração do maior valor da coluna (o maior em negrito). */
+                    body { font-size: 15px; }
+                    table { font-size: 14px; }
+                    th, td { padding: 9px 12px; }
+                    td { white-space: nowrap; }
+                    th { font-size: 0.82em !important; line-height: 1.25; min-width: 56px; }
+                    tbody tr:nth-child(even) { background-color: #fafbfc; }
+                    tbody tr:hover { background-color: #eef5fc; }
+                    .name-cell { min-width: 220px; }
+                    .name-cell a { font-size: 1.02em; }
+                    td.jcr-comparativo { position: relative; min-width: 64px; }
+                    td.jcr-comparativo .jcr-cmp-barra { position: absolute; left: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: #90CAF9; }
+                    td.jcr-comparativo.jcr-cmp-max { font-weight: 700; color: #0D47A1; }
+                    td.jcr-comparativo.jcr-cmp-max .jcr-cmp-barra { background: #1565C0; }
+                    td.jcr-comparativo .jcr-cmp-zero { color: #bbb; }
+                    .custom-id-periodos:empty { display: none; }
+                    @media print { td.jcr-comparativo .jcr-cmp-barra { display: none; } }
+                </style>
             </head>
             <body>
                 <style id="print-orientation-style">@page { size: ${this.dbPrintOrientation}; }</style>
@@ -2748,8 +2905,8 @@ window.JCRDBTools = {
                         </select>`}
                         <button id="refreshBtn" class="btn btn-refresh">🔄 Atualizar Lista</button>
                         ${isProcessoOnly ? '' : `<button id="exportBtn" class="btn btn-export">📊 Exportar (CSV)</button>`}
-                        <button id="exportJsonBtn" class="btn btn-export" style="background-color: #f39c12;">📥 Backup (JSON)</button>
-                        <button id="importJsonBtn" class="btn btn-export" style="background-color: #8e44ad;">📤 Restaurar (JSON)</button>
+                        <button id="exportJsonBtn" class="btn btn-export">📥 Backup (JSON)</button>
+                        <button id="importJsonBtn" class="btn btn-export">📤 Restaurar (JSON)</button>
                         <input type="file" id="importJsonInput" style="display:none" accept=".json">
                         <button id="clearBtn" class="btn btn-clear">🗑️ Apagar Banco de Dados</button>
                     </div>
@@ -2774,7 +2931,7 @@ window.JCRDBTools = {
 
             if (!isProcessoOnly) {
                 tableHtml += `
-                    <div class="group-summary" style="margin-bottom: 20px; padding: 15px; background: #E8F5E9; border: 1px solid #C8E6C9; border-radius: 8px;">
+                    <div class="group-summary jcr-painel" style="margin-bottom: 16px; padding: 12px 16px;">
                         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                             <div>
                                 <strong>Resumo do Grupo:</strong> 
@@ -2876,6 +3033,38 @@ window.JCRDBTools = {
                     ${isProcessoOnly ? '' : `<button id="bulk-btn-open" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="Abrir CVs selecionados no Lattes para atualizar">🔄</button>`}
                 </div>
             </th></tr>`;
+
+            // Comparação entre os CVs da tela: maior valor de cada coluna numérica.
+            const naoComparar = ['prioridade', 'faixa', 'teamCount', 'reviewCount'];
+            const valorNumerico = (cv, key) => {
+                if (key === 'firstAuthorCount') {
+                    return Array.isArray(cv.publications)
+                        ? cv.publications.filter(p => targetRank === 1
+                            ? (p.authorRank === 1 || (p.authorRank === undefined && p.isFirstAuthor))
+                            : p.authorRank === targetRank).length
+                        : (Number(cv.firstAuthorCount) || 0);
+                }
+                const bruto = this._valorColuna(cv, key);
+                if (bruto === undefined || bruto === null || bruto === '') return null;   // sem dado
+                const v = Number(bruto);
+                return isNaN(v) ? null : v;
+            };
+            const maximos = {};
+            if (!isProcessoOnly && db.length > 1) {
+                this.METRICS_CONFIG.filter(m => m.numeric && !m.faixa && !naoComparar.includes(m.key)).forEach(m => {
+                    maximos[m.key] = Math.max(0, ...db.map(cv => valorNumerico(cv, m.key) || 0));
+                });
+            }
+            const celulaComparativa = (cv, m, classes) => {
+                const v = valorNumerico(cv, m.key);
+                if (v === null) return `<td class="${classes.join(' ')}"><span class="jcr-cmp-zero">—</span></td>`;
+                const max = maximos[m.key];
+                const cls = classes.concat(['jcr-comparativo']).concat(max > 0 && v === max ? ['jcr-cmp-max'] : []);
+                const pct = max > 0 ? Math.round(100 * v / max) : 0;
+                const dica = max > 0 ? ` title="${v} — ${pct}% do maior valor da coluna (${max})"` : '';
+                const barra = pct > 0 ? `<span class="jcr-cmp-barra" style="width: calc((100% - 12px) * ${pct / 100});"></span>` : '';
+                return `<td class="${cls.join(' ')}"${dica}>${v ? v : '<span class="jcr-cmp-zero">0</span>'}${barra}</td>`;
+            };
 
             let tbodyHtml = ``;
             if (db.length === 0 && this.faixaFilter) {
@@ -2987,7 +3176,9 @@ window.JCRDBTools = {
                         const RU = window.JCRReportUtils;
                         const op = RU.opcoesEfetivas(this.opcoesGlobais || {});
                         const def = RU.definicoesDeFaixas(op.highJcr, op.lowJcr).find(d => d.chave === m.faixa);
-                        tbodyHtml += `<td${classAttr} style="white-space: nowrap;">${RU.barraDeFaixasHTML(def, this._faixasDoCv(cv)[m.faixa], { largura: 70, destaque: m.destaque })}</td>`;
+                        tbodyHtml += `<td${classAttr} style="white-space: nowrap;">${RU.barraDeFaixasHTML(def, this._faixasDoCv(cv)[m.faixa], { largura: 110, destaque: m.destaque })}</td>`;
+                    } else if (maximos[m.key] !== undefined) {
+                        tbodyHtml += celulaComparativa(cv, m, classes);
                     } else if (m.key === 'firstAuthorCount') {
                         let count = 0;
                         if (cv.publications && Array.isArray(cv.publications)) {
@@ -3751,6 +3942,8 @@ window.JCRDBTools = {
                 highJcr: 7.0,
                 lowJcr: 1.5,
                 groupMembers: groupCvs,
+                // ID do grupo (vazio na seleção por checkbox): habilita a avaliação de PPG
+                grupoId: isSelectionGroup ? '' : groupId,
             };
 
             const currentYear = new Date().getFullYear();
@@ -3852,6 +4045,10 @@ window.JCRDBTools = {
                                 cv.idPeriodos[cleanNewId] = cv.idPeriodos[groupId];
                                 delete cv.idPeriodos[groupId];
                             }
+                            if (cv.idCategorias && cv.idCategorias[groupId]) {
+                                cv.idCategorias[cleanNewId] = cv.idCategorias[groupId];
+                                delete cv.idCategorias[groupId];
+                            }
                             modifiedCvs.push(cv);
                         }
                     });
@@ -3875,6 +4072,7 @@ window.JCRDBTools = {
                             ids = ids.filter(id => id !== groupId);
                             cv.customId = ids.join(', ');
                             if (cv.idPeriodos) delete cv.idPeriodos[groupId];
+                            if (cv.idCategorias) delete cv.idCategorias[groupId];
                             modifiedCvs.push(cv);
                         }
                     });
@@ -4133,7 +4331,7 @@ window.JCRDBTools = {
             <div style="margin-bottom: 15px;">
                 <div class="jcr-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
                     <span>${this._esc(bloco.titulo)}</span>
-                    <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} ${rotulo}</span><span class="y-icon">[-]</span></span>
+                    <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} ${rotulo}</span><span class="y-icon">▾</span></span>
                 </div>
                 <div class="jcr-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
 
@@ -4165,7 +4363,7 @@ window.JCRDBTools = {
                 const escondido = content.style.display === 'none';
                 content.style.display = escondido ? 'block' : 'none';
                 const icon = header.querySelector('.y-icon');
-                if (icon) icon.textContent = escondido ? '[-]' : '[+]';
+                if (icon) icon.textContent = escondido ? '▾' : '▸';
             });
         });
     },
@@ -4229,7 +4427,7 @@ window.JCRDBTools = {
     _abrirSecao: function (content, header) {
         if (content) content.style.display = 'block';
         const icone = header && header.querySelector('.toggle-icon');
-        if (icone) icone.textContent = '[-]';
+        if (icone) icone.textContent = '▾';
     },
 
     // Controles de cópia de uma lista: o checkbox da numeração, o botão e o aviso. Ficam
@@ -4251,7 +4449,7 @@ window.JCRDBTools = {
             <label class="no-print" style="cursor: pointer; color: #555;" title="Numerar ao copiar: inclui a numeração no texto copiado. A lista na tela é sempre numerada.">
                 <input type="checkbox" id="chk-${prefixo}-list-numerar" ${numerar ? 'checked' : ''}> Numerar
             </label>
-            <button id="btn-${prefixo}-list-copy" class="no-print" style="padding: 2px 8px; cursor: pointer; border-radius: 3px; border: 1px solid #1565C0; background: #fff; color: #1565C0;">📋 Copiar</button>
+            <button id="btn-${prefixo}-list-copy" class="no-print btn" style="padding: 2px 8px;">📋 Copiar</button>
             <span id="${prefixo}-list-copy-aviso" class="no-print" style="font-size: 0.9em; font-weight: bold; color: #2E7D32; visibility: hidden;">✓ Copiado</span>`;
     },
 
@@ -4304,7 +4502,7 @@ window.JCRDBTools = {
             <div style="margin-bottom: 15px;">
                 <div class="jcr-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
                     <span>${this._esc(bloco.titulo)}</span>
-                    <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} orientação(ões)</span><span class="y-icon">[-]</span></span>
+                    <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} orientação(ões)</span><span class="y-icon">▾</span></span>
                 </div>
                 <div class="jcr-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
 
@@ -4329,6 +4527,270 @@ window.JCRDBTools = {
             html += `</div></div>`;
         });
         return html;
+    },
+
+    // ===== Autoavaliação e avaliação de PPG =====
+    // Valores de autoavaliação de um CV nos dois quadriênios (anterior completo e
+    // atual em curso), por indicador de JCRReportUtils.INDICADORES_AVALIACAO.
+    _valoresQuadrienios: function (cv, alto, baixo, hoje) {
+        const RU = window.JCRReportUtils;
+        const qAtual = RU.quadrienioDe(hoje.getFullYear());
+        const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
+        const h = this._indicadoresMembro(cv, null, hoje.getFullYear(), alto, baixo).hWos;
+        return {
+            anterior: RU.valoresAvaliacao(RU.indicadoresDoIntervalo(cv, qAtual.ini - 4, qAtual.fim - 4, alto, baixo), 4, h),
+            atual: RU.valoresAvaliacao(RU.indicadoresDoIntervalo(cv, qAtual.ini, qAtual.fim, alto, baixo), anosAtual, h)
+        };
+    },
+
+    // Valores do quadriênio atual de um par (CV do banco). O registro do banco
+    // guarda só o JCR: Qualis/quartil e discentes saem de uma cópia recalculada,
+    // para não gravar nada no registro. Guardado por objeto.
+    _valoresDePar: function (cv, alto, baixo, hoje) {
+        const RU = window.JCRReportUtils;
+        this._cachePares = this._cachePares || new WeakMap();
+        const qAtual = RU.quadrienioDe(hoje.getFullYear());
+        const anos = RU.anosDoQuadrienio(qAtual, hoje);
+        const chave = [qAtual.ini, anos.toFixed(2), alto, baixo].join('|');
+        const g = this._cachePares.get(cv);
+        if (g && g.chave === chave) return g.v;
+        const pubs = (Array.isArray(cv.publications) ? cv.publications : []).map(p => Object.assign({}, p));
+        RU.atualizarMetricas(pubs);
+        RU.marcarDiscentes(pubs, (cv.supervisions || {}).raw);
+        const copia = Object.assign({}, cv, { publications: pubs });
+        const h = this._indicadoresMembro(copia, null, hoje.getFullYear(), alto, baixo).hWos;
+        const v = RU.valoresAvaliacao(RU.indicadoresDoIntervalo(copia, qAtual.ini, qAtual.fim, alto, baixo), anos, h);
+        this._cachePares.set(cv, { chave, v });
+        return v;
+    },
+
+    // Dados do cartão de autoavaliação (formato de JCRReportUtils.autoavaliacaoHTML).
+    // Individual: o CV contra a referência e contra os pares (banco ou um grupo).
+    // Grupo: a média por docente permanente (ou por membro, sem categorias) e
+    // quantos docentes atingem a referência.
+    _dadosAutoavaliacao: function (cvData, db, aval, alto, baixo, hoje = new Date()) {
+        const RU = window.JCRReportUtils;
+        const qAtual = RU.quadrienioDe(hoje.getFullYear());
+        const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
+        const ref = aval.referencias.find(r => r.id === aval.refAtiva) || aval.referencias[0];
+        const base = {
+            ref, alto,
+            anterior: { rotulo: `${qAtual.ini - 4}–${qAtual.fim - 4}`, sub: 'quadriênio anterior' },
+            atual: { rotulo: `${qAtual.ini}–${qAtual.fim}`, sub: `atual · ${RU._numAval(anosAtual, 1)} de 4 anos`, parcial: anosAtual },
+            pares: null, atingem: null, grupo: '', opcoesPares: []
+        };
+        const membros = this._membrosAvaliados(cvData);
+        if (membros) {
+            const id = cvData.grupoId;
+            const perm = id ? membros.filter(m => this._categoriaNoGrupo(m, id) === 'permanente') : [];
+            const usados = perm.length ? perm : membros;
+            const vals = usados.map(m => this._valoresQuadrienios(m, alto, baixo, hoje));
+            base.anterior.valores = RU.mediaDosValores(vals.map(v => v.anterior));
+            base.atual.valores = RU.mediaDosValores(vals.map(v => v.atual));
+            base.atingem = {};
+            RU.INDICADORES_AVALIACAO.forEach(ind => {
+                const vr = ref.valores[ind.chave];
+                if (vr === null || vr === undefined) return;
+                base.atingem[ind.chave] = { n: vals.filter(v => v.atual[ind.chave] !== null && v.atual[ind.chave] >= vr).length, total: vals.length };
+            });
+            base.grupo = perm.length
+                ? `Valores do grupo: média por docente permanente (${perm.length})`
+                : `Valores do grupo: média por membro (${membros.length})${id ? '. Marque os docentes permanentes em “Avaliação do programa” para usar só eles' : ''}`;
+            base.grupo += '. Cada produção de mais de um membro conta uma vez só: para o último autor, senão o 1º, senão o único membro nela';
+            return base;
+        }
+        const v = this._valoresQuadrienios(cvData, alto, baixo, hoje);
+        base.anterior.valores = v.anterior;
+        base.atual.valores = v.atual;
+        const grupos = {};
+        const completos = (db || []).filter(cv => cv && this.isFullCv(cv) && !this._mesmoMembro(cv, cvData));
+        completos.forEach(cv => String(cv.customId || '').split(',').map(x => x.trim()).filter(Boolean)
+            .forEach(g => { grupos[g] = (grupos[g] || 0) + 1; }));
+        base.opcoesPares = [{ valor: 'banco', rotulo: `Todo o banco (${completos.length} CVs)` }]
+            .concat(Object.keys(grupos).sort((a, b) => a.localeCompare(b, 'pt-BR')).map(g => ({ valor: 'g:' + g, rotulo: `Grupo ${g} (${grupos[g]})` })));
+        const sel = aval.pares && aval.pares.startsWith('g:') && grupos[aval.pares.slice(2)] ? aval.pares : 'banco';
+        const paresCvs = sel === 'banco' ? completos
+            : completos.filter(cv => String(cv.customId || '').split(',').map(x => x.trim()).includes(sel.slice(2)));
+        const listas = {};
+        paresCvs.forEach(cv => {
+            const pv = this._valoresDePar(cv, alto, baixo, hoje);
+            Object.keys(pv).forEach(k => { (listas[k] = listas[k] || []).push(pv[k]); });
+        });
+        base.pares = { rotulo: `${sel === 'banco' ? 'banco' : 'grupo ' + sel.slice(2)} · ${paresCvs.length} CVs`, listas };
+        base.paresAtivo = sel;
+        return base;
+    },
+
+    // Configuração do cartão de indicadores da ficha da área: os docentes
+    // (permanentes, num grupo com categorias; senão todos; ou o próprio CV) nos
+    // dois quadriênios.
+    _cfgFicha: function (cvData, slug, alto, baixo, hoje = new Date()) {
+        const RU = window.JCRReportUtils;
+        const qAtual = RU.quadrienioDe(hoje.getFullYear());
+        const membros = this._membrosAvaliados(cvData);
+        let lista = membros || [cvData];
+        let soPermanentes = false;
+        if (membros && cvData.grupoId) {
+            const perm = membros.filter(m => this._categoriaNoGrupo(m, cvData.grupoId) === 'permanente');
+            if (perm.length) { lista = perm; soPermanentes = true; }
+        }
+        const docentes = lista.map(cv => ({ fonte: cv, hWos: this._indicadoresMembro(cv, null, hoje.getFullYear(), alto, baixo).hWos }));
+        const chaveArtigo = (p) => this._chaveArtigo(p);
+        return {
+            slug, grupo: !!membros, soPermanentes, nDocentes: lista.length, nMembros: membros ? membros.length : 1,
+            podeMarcar: !!(membros && cvData.grupoId),
+            rotuloAtual: `${qAtual.ini}–${qAtual.fim}`, rotuloAnterior: `${qAtual.ini - 4}–${qAtual.fim - 4}`,
+            atual: { docentes, ini: qAtual.ini, fim: qAtual.fim, anos: RU.anosDoQuadrienio(qAtual, hoje), chaveArtigo },
+            anterior: { docentes, ini: qAtual.ini - 4, fim: qAtual.fim - 4, anos: 4, chaveArtigo }
+        };
+    },
+
+    // Seção "Avaliação do programa (PPG)" do relatório de um grupo (ID). Tudo sai
+    // dos Lattes dos membros: composição por categoria, produção por docente
+    // permanente, distribuição entre docentes e colaboração. A categoria de cada
+    // docente é escolhida aqui mesmo e gravada no banco (cv.idCategorias).
+    _ppgHTML: function (cvData, qualQ, aval, alto, baixo, hoje = new Date()) {
+        const RU = window.JCRReportUtils;
+        const id = cvData.grupoId;
+        const completos = cvData.groupMembers || [];
+        const membros = this._membrosAvaliados(cvData) || [];
+        const qAtual = RU.quadrienioDe(hoje.getFullYear());
+        const anterior = qualQ === 'anterior';
+        const q = anterior ? { ini: qAtual.ini - 4, fim: qAtual.fim - 4 } : qAtual;
+        const anos = anterior ? 4 : RU.anosDoQuadrienio(qAtual, hoje);
+        const ref = aval.referencias.find(r => r.id === aval.refAtiva) || aval.referencias[0];
+        const fmt = (v, c = 1) => RU._numAval(v, c);
+
+        const linhas = membros.map((m, i) => {
+            const cont = RU.indicadoresDoIntervalo(m, q.ini, q.fim, alto, baixo);
+            const h = this._indicadoresMembro(m, null, hoje.getFullYear(), alto, baixo).hWos;
+            const v = RU.valoresAvaliacao(cont, anos, h);
+            let ok = 0, avaliados = 0;
+            RU.INDICADORES_AVALIACAO.forEach(ind => {
+                const sit = RU.situacaoAvaliacao(v[ind.chave], ref.valores[ind.chave]);
+                if (sit) { avaliados++; if (sit === 'ok') ok++; }
+            });
+            return { i, m, cat: this._categoriaNoGrupo(m, id), cont, v, ok, avaliados };
+        });
+        const porCat = (c) => linhas.filter(l => l.cat === c);
+        const perm = porCat('permanente'), colab = porCat('colaborador'), visit = porCat('visitante'), sem = porCat('');
+        const base = perm.length ? perm : linhas;
+        const rotuloBase = perm.length ? 'docente permanente' : 'membro';
+
+        // produção do programa: cada artigo uma vez, com quem o assina
+        const artigos = new Map();
+        linhas.forEach(l => ((completos[l.i] || {}).publications || []).forEach(p => {
+            const y = parseInt(p && p.year, 10);
+            if (isNaN(y) || y < q.ini || y > q.fim) return;
+            const k = this._chaveArtigo(p);
+            if (!k) return;
+            if (!artigos.has(k)) artigos.set(k, new Set());
+            artigos.get(k).add(l.i);
+        }));
+        const unicos = [...artigos.values()];
+        const idsPerm = new Set(perm.map(l => l.i));
+        const comPerm = perm.length ? unicos.filter(qs => [...qs].some(i => idsPerm.has(i))).length : null;
+        const multi = unicos.filter(qs => qs.size >= 2).length;
+        const media = (f) => base.length ? base.reduce((s, l) => s + (f(l) || 0), 0) / base.length : null;
+        const mediana = (f) => RU.mediana(base.map(f));
+        const qualis = base.map(l => l.cont.qualisA).sort((a, b) => b - a);
+        const topN = Math.max(1, Math.ceil(base.length * 0.2));
+        const somaQ = qualis.reduce((s, x) => s + x, 0);
+        const conc = somaQ > 0 ? Math.round(100 * qualis.slice(0, topN).reduce((s, x) => s + x, 0) / somaQ) : null;
+        const semArtigo = base.filter(l => l.cont.artigos === 0);
+        const metaArt = ref.valores.artigosAno;
+        const atingemArt = metaArt ? base.filter(l => l.v.artigosAno !== null && l.v.artigosAno >= metaArt).length : null;
+        const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '—';
+        const totalCat = perm.length + colab.length + visit.length;
+
+        const card = (rotulo, valor, sub, dica = '') => `
+            <div title="${this._esc(dica)}" style="min-width: 0; background: #fff; border: 1px solid #ddd; border-left: 4px solid #333; border-radius: 4px; padding: 8px 12px; box-sizing: border-box;">
+                <div style="font-size: 0.72em; text-transform: uppercase; color: #666; font-weight: bold; letter-spacing: 0.5px;">${rotulo}</div>
+                <div style="font-size: 1.35em; font-weight: 900; color: #222; margin: 2px 0;">${valor}</div>
+                <div style="font-size: 0.75em; color: #888;">${sub}</div>
+            </div>`;
+        const dadosResumo = [['Indicador', 'Valor', 'Detalhe'],
+            ['Docentes permanentes', perm.length, `${colab.length} colaboradores, ${visit.length} visitantes, ${sem.length} sem categoria`],
+            ['% permanentes no corpo docente', totalCat ? Math.round(100 * perm.length / totalCat) : '', ''],
+            ['Artigos do programa (sem repetição)', unicos.length, `${fmt(unicos.length / anos)} por ano`],
+            [`Artigos por ${rotuloBase} por ano (média)`, Math.round(100 * (media(l => l.v.artigosAno) || 0)) / 100, `mediana ${fmt(mediana(l => l.v.artigosAno))}`],
+            [`Qualis A por ${rotuloBase} por ano (média)`, Math.round(100 * (media(l => l.v.qualisAAno) || 0)) / 100, ''],
+            [`JCR ≥ ${alto} por ${rotuloBase} por ano (média)`, Math.round(100 * (media(l => l.v.altoAno) || 0)) / 100, ''],
+            [`Orientações concluídas (M+D) por ${rotuloBase} por ano`, Math.round(100 * (media(l => (l.v.mestradosAno || 0) + (l.v.doutoradosAno || 0)) || 0)) / 100, ''],
+            ['Concentração dos artigos Qualis A nos 20% mais produtivos', conc === null ? '' : conc, `${topN} docente(s)`],
+            ['Artigos com 2+ docentes do grupo', unicos.length ? Math.round(100 * multi / unicos.length) : '', `${multi} artigos`],
+            [`${rotuloBase[0].toUpperCase() + rotuloBase.slice(1)}s sem artigo no quadriênio`, semArtigo.length, semArtigo.map(l => l.m.name).join('; ')]];
+        const resumo = `
+            <div class="jcr-resumo" data-titulo="Programa — indicadores ${q.ini}–${q.fim}" data-dados="${this._esc(JSON.stringify(dadosResumo))}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(max(150px, calc((100% - 32px) / 5)), 1fr)); gap: 8px;">
+                ${card('Corpo docente', `${perm.length} perm.`, `${colab.length} colab. · ${visit.length} visit.${sem.length ? ` · <b>${sem.length} sem categoria</b>` : ''}`, totalCat ? `${pct(perm.length, totalCat)} do corpo docente categorizado é permanente` : 'Defina as categorias na tabela abaixo')}
+                ${card('Artigos do programa', unicos.length, `${fmt(unicos.length / anos)} por ano${comPerm !== null ? ` · ${pct(comPerm, unicos.length)} com DP` : ''}`, 'Artigos sem repetição (mesmo DOI ou título e ano) assinados por membros do grupo no quadriênio')}
+                ${card(`Artigos / ${perm.length ? 'DP' : 'membro'} / ano`, fmt(media(l => l.v.artigosAno)), `mediana ${fmt(mediana(l => l.v.artigosAno))}`)}
+                ${card(`Qualis A / ${perm.length ? 'DP' : 'membro'} / ano`, fmt(media(l => l.v.qualisAAno)), `mediana ${fmt(mediana(l => l.v.qualisAAno))}`)}
+                ${card(`JCR ≥ ${alto} / ${perm.length ? 'DP' : 'membro'} / ano`, fmt(media(l => l.v.altoAno)), `limiar ≥ ${alto}`)}
+                ${card(`Orientações / ${perm.length ? 'DP' : 'membro'} / ano`, fmt(media(l => (l.v.mestradosAno || 0) + (l.v.doutoradosAno || 0))), 'mestrado + doutorado concluídos')}
+                ${card('Atingem a meta de artigos', atingemArt === null ? '—' : `${atingemArt} de ${base.length}`, metaArt ? `≥ ${fmt(metaArt)} artigos/ano · ${this._esc(ref.nome)}` : 'sem meta de artigos na referência')}
+                ${card('Concentração', conc === null ? '—' : conc + '%', `dos artigos Qualis A vêm dos ${topN} mais produtivos (20%)`, 'Quanto menor, mais distribuída a produção qualificada entre os docentes')}
+                ${card('Colaboração interna', pct(multi, unicos.length), `${multi} artigos com 2+ docentes do grupo`)}
+                ${card('Sem artigo no quadriênio', semArtigo.length, semArtigo.length ? this._esc(semArtigo.slice(0, 3).map(l => l.m.name.split(' ')[0]).join(', ')) + (semArtigo.length > 3 ? '…' : '') : 'todos publicaram', semArtigo.map(l => l.m.name).join('; '))}
+            </div>`;
+
+        const opcoesCat = (atual) => `<option value=""${!atual ? ' selected' : ''}>— definir —</option>`
+            + Object.keys(this.CATEGORIAS_PPG).map(k => `<option value="${k}"${k === atual ? ' selected' : ''}>${this.CATEGORIAS_PPG[k]}</option>`).join('');
+        const ordemCat = { permanente: 0, colaborador: 1, visitante: 2, '': 3 };
+        const corpo = linhas.slice().sort((a, b) => (ordemCat[a.cat] - ordemCat[b.cat]) || String(a.m.name).localeCompare(String(b.m.name), 'pt-BR'))
+            .map(l => `<tr>
+                ${RU._td(`<strong>${this._esc(l.m.name || '')}</strong>`, '', '', 'text-align: left;')}
+                ${RU._td(`<select data-ppg-cat="${l.i}" class="no-print" style="font-size: 0.9em;">${opcoesCat(l.cat)}</select><span style="display: none;">${l.cat ? this.CATEGORIAS_PPG[l.cat] : ''}</span><span class="somente-impressao" style="display: none;">${l.cat ? this.CATEGORIAS_PPG[l.cat] : '—'}</span>`)}
+                ${RU._td(l.m._periodoNoGrupo ? this._esc(this._textoPeriodoNoGrupo(l.m._periodoNoGrupo)) : '<span style="color:#bbb">toda a carreira</span>')}
+                ${RU._td(String(l.cont.artigos))}
+                ${RU._td(fmt(l.v.artigosAno))}
+                ${RU._td(String(l.cont.qualisA))}
+                ${RU._td(String(l.cont.alto))}
+                ${RU._td(String(l.cont.mestrados + l.cont.doutorados))}
+                ${RU._td(l.avaliados ? `${l.ok} de ${l.avaliados}` : '—', '', 'Indicadores da referência ativa que o docente atinge no quadriênio')}
+            </tr>`).join('');
+        const tabela = RU.tabelaCartaoHTML({
+            titulo: `Docentes no quadriênio ${q.ini}–${q.fim}`, id: 'cartao-ppg-docentes',
+            direita: `referência: ${this._esc(ref.nome)}`,
+            cabecalho: RU._th('Docente') + RU._th('Categoria', 'Gravada no banco para este grupo') + RU._th('Período no grupo')
+                + RU._th('Artigos') + RU._th('Artigos/ano') + RU._th('Qualis A') + RU._th(`JCR ≥ ${alto}`)
+                + RU._th('Orientações M+D', 'Mestrado e doutorado concluídos como orientador principal') + RU._th('Metas atingidas'),
+            corpo
+        });
+        const aviso = sem.length
+            ? `<div style="background: #FFF8E1; border: 1px solid #FFE082; border-radius: 8px; padding: 8px 12px; font-size: 0.9em; color: #6D4C41;">${sem.length} membro(s) sem categoria. Defina Permanente, Colaborador ou Visitante na coluna “Categoria”: os indicadores por docente permanente e a autoavaliação do grupo passam a usar só os permanentes.</div>`
+            : '';
+        return `
+            <div class="jcr-aval-barra no-print" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 0.85em; color: #555; margin-bottom: 8px;">
+                <label>Quadriênio <select id="ppg-quad">
+                    <option value="atual"${anterior ? '' : ' selected'}>${qAtual.ini}–${qAtual.fim} (atual, ${fmt(RU.anosDoQuadrienio(qAtual, hoje))} anos)</option>
+                    <option value="anterior"${anterior ? ' selected' : ''}>${qAtual.ini - 4}–${qAtual.fim - 4} (anterior)</option>
+                </select></label>
+                <span>Taxas por ano dividem pelos anos decorridos do quadriênio. Só entram dados dos Lattes no banco.</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 12px;">${aviso}${resumo}${tabela}${this._notaAtribuicaoHTML(membros)}</div>`;
+    },
+
+    // Linhas de planilha das publicações e das orientações do relatório (as listas
+    // da tela são texto, não tabela).
+    _planilhaPublicacoes: function (pubs) {
+        const RU = window.JCRReportUtils;
+        const n = (v) => { const x = parseInt(v, 10); return isNaN(x) ? '' : x; };
+        return [['Ano', 'Título', 'Periódico', 'ISSN', 'JCR', 'Qualis', 'Quartil SJR', 'Citações WoS', 'Citações Scopus', 'Posição na autoria', 'Nº de autores', 'Com discente/egresso', 'DOI', 'Referência']]
+            .concat((pubs || []).slice().sort((a, b) => (n(b.year) || 0) - (n(a.year) || 0)).map(p => [
+                n(p.year), p.paperTitle || '', p.journalName || '', p.issn || '',
+                parseFloat(RU.valorJcr(p)) || '', p.qualis || '', p.quartil || '',
+                Number(p.wosCitations) || 0, Number(p.scopusCitations) || 0,
+                p.authorRank > 0 ? p.authorRank : '', p.authorCount || '',
+                Array.isArray(p.discentes) ? (p.discentes.length ? 'sim' : 'não') : '',
+                p.doi ? { texto: p.doi, link: 'https://doi.org/' + String(p.doi).replace(/^https?:\/\/(dx\.)?doi\.org\//i, '') } : '',
+                String(p.reference || '').replace(/<[^>]*>/g, '')
+            ]));
+    },
+    _planilhaOrientacoes: function (sups) {
+        const n = (v) => { const x = parseInt(v, 10); return isNaN(x) ? '' : x; };
+        return [['Ano', 'Situação', 'Categoria', 'Orientador', 'Referência']]
+            .concat((sups || []).map(o => [n(o.year), o.status || '', o.category || '', o._orientador || '', String(o.reference || '').replace(/<[^>]*>/g, '')]));
     },
 
     renderCVReport: function(cvData, newTab, sortedDb = null, parentGroupData = null) {
@@ -4402,9 +4864,9 @@ window.JCRDBTools = {
                     const ehSelecao = sortedDb.jcrSelecao === true;
                     const navStyle = 'padding: 8px 14px; background: #95a5a6; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;';
                     procNavHTML = `
-                        <button id="btn-prev-proc" data-navidx="${prevIdx}" style="${navStyle}" title="Proposta anterior: ${this._esc(rotulo(prevP))}">⬅️ Anterior</button>
+                        <button id="btn-prev-proc" class="btn" data-navidx="${prevIdx}" title="Proposta anterior: ${this._esc(rotulo(prevP))}">⬅️ Anterior</button>
                         <span class="no-print" style="font-size: 0.85em; font-weight: bold; background: rgba(255,255,255,0.2); padding: 5px 10px; border-radius: 4px; white-space: nowrap;" title="${ehSelecao ? 'Navegando apenas pelas propostas selecionadas na tabela' : 'Navegando por todas as propostas da tabela'}">${curIdx + 1} / ${sortedDb.length}${ehSelecao ? ' ✔ seleção' : ''}</span>
-                        <button id="btn-next-proc" data-navidx="${nextIdx}" style="${navStyle}" title="Próxima proposta: ${this._esc(rotulo(nextP))}">Próxima ➡️</button>
+                        <button id="btn-next-proc" class="btn" data-navidx="${nextIdx}" title="Próxima proposta: ${this._esc(rotulo(nextP))}">Próxima ➡️</button>
                     `;
                 }
             }
@@ -4723,7 +5185,7 @@ window.JCRDBTools = {
                     </summary>
                     <table style="width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 0.9em;">
                         <thead>
-                            <tr style="background: #E3F2FD; color: #0D47A1;">
+                            <tr style="border-bottom: 2px solid #ddd; color: #444;">
                                 <th style="padding: 8px; width: 40px; text-align: center;">#</th>
                                 <th style="padding: 8px; text-align: left;">Nome / Categoria</th>
                                 <th style="padding: 8px; width: 100px; min-width: 90px; text-align: center; white-space: nowrap;">Bolsa</th>
@@ -4799,7 +5261,7 @@ window.JCRDBTools = {
                 const corpoInst = quadro.instituicoes.map((inst, pos) => {
                     const nome = inst.nome, reg = inst, ehExecutora = inst.ehExecutora;
                     // a primeira linha carrega o separador que a destaca dos totais
-                    const separador = pos === 0 ? ' border-top: 3px double #90CAF9;' : '';
+                    const separador = pos === 0 ? ' border-top: 3px double #ddd;' : '';
                     const celulas = reg.cols.map(n => `
                         <td style="padding: 6px 12px; text-align: center; border-left: 1px solid #E3F2FD; color: ${n ? '#0D47A1' : '#CFD8DC'};${separador}">${n || '–'}</td>`).join('');
                     return `
@@ -4808,7 +5270,7 @@ window.JCRDBTools = {
                                 ${ehExecutora ? '<span style="background: #C8E6C9; color: #1B5E20; border: 1px solid #A5D6A7; font-weight: bold; padding: 0 6px; border-radius: 10px; font-size: 0.75em; margin-right: 6px;" title="Instituição do coordenador — sede da proposta">🏛️ sede</span>' : ''}${this._esc(nome)}
                             </td>
                             ${celulas}
-                            <td style="padding: 6px 12px; text-align: center; border-left: 2px solid #90CAF9; font-weight: bold; color: #1B5E20;${separador}">${reg.total}</td>
+                            <td style="padding: 6px 12px; text-align: center; border-left: 2px solid #ddd; font-weight: bold; color: #1B5E20;${separador}">${reg.total}</td>
                         </tr>`;
                 }).join('');
 
@@ -4824,17 +5286,17 @@ window.JCRDBTools = {
                     </summary>
                     <table style="width: 100%; border-collapse: collapse; font-size: 0.9em; margin-top: 10px;">
                         <thead>
-                            <tr style="background: #E3F2FD; color: #0D47A1;">
+                            <tr style="border-bottom: 2px solid #ddd; color: #444;">
                                 <th style="padding: 8px 12px; text-align: left; white-space: nowrap;">Instituição</th>
                                 ${colunas}
-                                <th style="padding: 8px 12px; text-align: center; border-left: 2px solid #90CAF9; white-space: nowrap;">Total</th>
+                                <th style="padding: 8px 12px; text-align: center; border-left: 2px solid #ddd; white-space: nowrap;">Total</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr style="background: #FAFCFF;">
                                 <td style="padding: 10px 12px; text-align: left; color: #0D47A1; font-weight: bold;">Nº de participantes</td>
                                 ${valores}
-                                <td style="padding: 10px 12px; text-align: center; border-left: 2px solid #90CAF9; font-size: 1.25em; font-weight: bold; color: #1B5E20; background: #E8F5E9;">${totalParticipantes}</td>
+                                <td style="padding: 10px 12px; text-align: center; border-left: 2px solid #ddd; font-size: 1.25em; font-weight: bold; color: #1B5E20; background: #E8F5E9;">${totalParticipantes}</td>
                             </tr>
                             ${corpoInst}
                         </tbody>
@@ -4847,7 +5309,7 @@ window.JCRDBTools = {
             const temProducoes = cvData._temProducoes === true;
             const anosFonte = cvData._fonteAnos || {};
             const seletorFonte = temProducoes ? `
-                <div class="no-print" style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #90CAF9; padding: 5px 12px; border-radius: 20px; font-size: 0.85em; white-space: nowrap;">
+                <div class="no-print" style="display: flex; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #ddd; padding: 5px 12px; border-radius: 20px; font-size: 0.85em; white-space: nowrap;">
                     <span style="font-weight: bold; color: #0D47A1;">Fonte:</span>
                     <label style="cursor: pointer; display: flex; align-items: center; gap: 4px; font-weight: bold; color: ${cvData._temCvs ? '#1565C0' : '#9e9e9e'};" title="${cvData._temCvs ? 'Usar os currículos Lattes da equipe salvos no banco' : 'Nenhum CV da equipe está salvo no banco'}">
                         <input type="radio" name="fonte-relatorio" value="cvs" ${fonteProducoes ? '' : 'checked'} ${cvData._temCvs ? '' : 'disabled'} style="cursor: pointer; accent-color: #1565C0;"> 👥 CVs da equipe
@@ -4879,9 +5341,9 @@ window.JCRDBTools = {
                 </div>`;
             } else if (foundCount > 0) {
                 integratedReportTitleHtml = `
-                <div style="background: #E3F2FD; border: 1px solid #90CAF9; border-radius: 8px; padding: 15px 20px; margin: 25px 0 20px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 15px 20px; margin: 25px 0 20px 0; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                     <div>
-                        <h2 style="margin: 0; color: #0D47A1; font-size: 1.3em; display: flex; align-items: center; gap: 8px;">
+                        <h2 style="margin: 0; color: #333; font-size: 1.3em; display: flex; align-items: center; gap: 8px;">
                             <span>📊 Relatório Integrado de Produção Científica da Equipe</span>
                         </h2>
                         <div style="margin-top: 5px; color: #1565C0; font-size: 0.95em;">
@@ -4941,12 +5403,12 @@ window.JCRDBTools = {
                 ? `<div style="margin: 0 18px 14px 18px; padding: 8px 12px; background: #FFF8E1; border: 1px solid #FFE082; border-radius: 6px; color: #6D4C41; font-size: 0.85em;">⚠️ Para ${!tituloProjetoTxt && !resumoProjetoTxt ? 'título e resumo' : (!tituloProjetoTxt ? 'o título' : 'o resumo')}, reprocesse o PDF da proposta e atualize o relatório.</div>`
                 : '';
             const cabecalhoProjeto = `<div style="padding: 14px 18px ${avisoReprocessar && !resumoProjetoTxt ? '10px' : '14px'} 18px; font-weight: bold; color: #0D47A1; font-size: 1.05em; line-height: 1.45;">📄 ${this._esc(tituloProjetoTxt || 'Resumo do projeto')}</div>`;
-            const molduraProjeto = 'background: #E3F2FD; border: 1px solid #90CAF9; border-radius: 8px; margin-bottom: 20px;';
+            const molduraProjeto = 'background: #fff; border: 1px solid #ddd; border-radius: 8px; margin-bottom: 20px;';
             const tituloProjetoHtml = resumoProjetoTxt
                 ? `<details style="${molduraProjeto}">
                     <summary style="cursor: pointer; padding: 14px 18px; list-style: none; font-weight: bold; color: #0D47A1; font-size: 1.05em; line-height: 1.45;" title="Clique para ver o resumo do projeto">📄 ${this._esc(tituloProjetoTxt || 'Resumo do projeto')}</summary>
                     ${avisoReprocessar}
-                    <div style="margin: 0 18px 16px 18px; padding: 14px 16px; background: #ffffff; border: 1px solid #BBDEFB; border-radius: 6px; color: #333; font-size: 0.95em; line-height: 1.55; text-align: justify;">${this._esc(resumoProjetoTxt)}</div>
+                    <div style="margin: 0 18px 16px 18px; padding: 14px 16px; background: #fafafa; border: 1px solid #eee; border-radius: 6px; color: #333; font-size: 0.95em; line-height: 1.55; text-align: justify;">${this._esc(resumoProjetoTxt)}</div>
                 </details>`
                 : `<div style="${molduraProjeto}">${cabecalhoProjeto}${avisoReprocessar}</div>`;
 
@@ -4963,9 +5425,18 @@ window.JCRDBTools = {
                     </div>
                     <div id="proc-header-actions" class="no-print" style="flex: 0 0 320px; width: 320px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end;">
                         ${procNavHTML}
-                        ${hasGroupCvs ? `<button id="btn-report-opcoes" class="no-print" style="padding: 8px 12px; background: #ffffff; color: #1565C0; border: 1px solid #90CAF9; border-radius: 4px; cursor: pointer; font-weight: bold; " title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>` : ''}
-                        <button id="btn-print-report" style="padding: 8px 15px; background: #7f8c8d; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">🖨️ Imprimir</button>
-                        <button id="btn-back-proc-db" style="padding: 8px 15px; background: #ffffff; color: #1565C0; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">⬅️ Voltar às Propostas</button>
+                        ${hasGroupCvs ? `<button id="btn-report-opcoes" class="btn no-print" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>` : ''}
+                        <span class="jcr-exportar-relatorio no-print" style="position: relative; display: inline-block;">
+                            <button id="btn-export-menu" class="btn no-print" title="Exportar o relatório inteiro: Excel, dados para análise, Markdown ou HTML">⤓ Exportar ▾</button>
+                            <div id="menu-export-relatorio" class="no-print" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; min-width: 270px; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15); padding: 4px; text-align: left;">
+                                <button id="btn-export-xlsx" class="jcr-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
+                                <button id="btn-export-dados" class="jcr-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
+                                <button id="btn-export-md" class="jcr-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
+                                <button id="btn-export-html" class="jcr-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
+                            </div>
+                        </span>
+                        <button id="btn-print-report" class="btn" title="Imprime ou salva em PDF">🖨️ Imprimir / PDF</button>
+                        <button id="btn-back-proc-db" class="btn jcr-btn-primario">⬅️ Voltar às Propostas</button>
                         ${prioridadeHTML}
                     </div>
                 </div>
@@ -5012,6 +5483,7 @@ window.JCRDBTools = {
                 showAuthorOthers: opcoesG.filtros.author.others,
                 showAuthorGc: opcoesG.filtros.author.gc,
                 showPubListJcr: true,
+                showPubListPeriodico: true,
                 showPubListDoi: true,
                 showPubListCitations: true
             };
@@ -5065,8 +5537,8 @@ window.JCRDBTools = {
                 const nextCv = sortedDb[nextIndex];
                 
                 navButtonsHTML = `
-                    <button id="btn-prev-cv" data-idx="${prevIndex}" style="padding: 8px 15px; background: #95a5a6; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 10px;" title="CV Anterior: ${this._esc(prevCv.name)}">⬅️ Anterior</button>
-                    <button id="btn-next-cv" data-idx="${nextIndex}" style="padding: 8px 15px; background: #95a5a6; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 10px;" title="Próximo CV: ${this._esc(nextCv.name)}">Próximo ➡️</button>
+                    <button id="btn-prev-cv" class="btn" data-idx="${prevIndex}" title="CV Anterior: ${this._esc(prevCv.name)}">⬅️ Anterior</button>
+                    <button id="btn-next-cv" class="btn" data-idx="${nextIndex}" title="Próximo CV: ${this._esc(nextCv.name)}">Próximo ➡️</button>
                 `;
             }
         }
@@ -5088,103 +5560,81 @@ window.JCRDBTools = {
             ` | Autoria: ${authHidden.length === 0 ? 'todos' : 'oculto — ' + authHidden.join(', ')}`;
 
         const headerHTML = `
-            <div style="background: ${COLORS.backgroundSubHeader}; padding: 15px; border-bottom: 1px solid ${COLORS.border}; margin-bottom: 15px; border-radius: 8px;">
-                <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div style="padding: 4px 0 14px; border-bottom: 2px solid #ddd; margin-bottom: 8px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                     <div>
-                        <h2 style="margin: 0; color: ${COLORS.footerText};">Relatório: ${this._esc(cvData.name)}${cvData._periodoNoGrupo ? ` <span style="font-size: 0.6em; font-weight: normal; color: #666;" title="Aberto a partir do relatório do grupo: só a produção do período de participação">(no grupo: ${this._esc(this._textoPeriodoNoGrupo(cvData._periodoNoGrupo))})</span>` : ''}</h2>
+                        <h2 data-jcr-mascote style="margin: 0; color: ${COLORS.footerText};">Relatório: ${this._esc(cvData.name)}${cvData._periodoNoGrupo ? ` <span style="font-size: 0.6em; font-weight: normal; color: #666;" title="Aberto a partir do relatório do grupo: só a produção do período de participação">(no grupo: ${this._esc(this._textoPeriodoNoGrupo(cvData._periodoNoGrupo))})</span>` : ''}</h2>
                         <div style="margin-top: 4px; color: #666; font-size: 0.85em;">
                             ${(cvData.name.startsWith('Grupo:') || !cvData.lattesId) ? '' : `ID Lattes: <a href="http://lattes.cnpq.br/${this._esc(cvData.lattesId)}" target="_blank" style="color: #1565C0; text-decoration: none;">${this._esc(cvData.lattesId)}</a> &nbsp;&middot;&nbsp; `}Sincronizado em: ${new Date(cvData.dateAdded).toLocaleDateString()}
                         </div>
                     </div>
                     <div>
                         ${navButtonsHTML}
-                        <button id="btn-report-opcoes" class="no-print" style="padding: 8px 12px; background: #ffffff; color: #1565C0; border: 1px solid #90CAF9; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 10px;" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>
-                        <button id="btn-print-report" style="padding: 8px 15px; background: #7f8c8d; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; margin-right: 10px;" title="Imprime as seções abertas, com tabelas e listas em toda a extensão">🖨️ Imprimir</button>
-                        <button id="btn-back-db" style="padding: 8px 15px; background: #3498db; color: white; border: none; border-radius: 4px; cursor: pointer; font-weight: bold;">⬅️ Voltar</button>
+                        <button id="btn-report-opcoes" class="btn no-print" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>
+                        <span class="jcr-exportar-relatorio no-print" style="position: relative; display: inline-block;">
+                            <button id="btn-export-menu" class="btn no-print" title="Exportar o relatório inteiro: Excel, dados para análise, Markdown ou HTML">⤓ Exportar ▾</button>
+                            <div id="menu-export-relatorio" class="no-print" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; min-width: 270px; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15); padding: 4px; text-align: left;">
+                                <button id="btn-export-xlsx" class="jcr-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
+                                <button id="btn-export-dados" class="jcr-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
+                                <button id="btn-export-md" class="jcr-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
+                                <button id="btn-export-html" class="jcr-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
+                            </div>
+                        </span>
+                        <button id="btn-print-report" class="btn" title="Imprime ou salva em PDF (escolha &quot;Salvar como PDF&quot; no destino). Todas as seções entram, com tabelas e listas em toda a extensão">🖨️ Imprimir / PDF</button>
+                        <button id="btn-back-db" class="btn jcr-btn-primario">⬅️ Voltar</button>
                     </div>
                 </div>
             </div>
         `;
 
+        const opcoesDoRelatorio = {
+            highJcr: state.highJcr, lowJcr: state.lowJcr, customYears: state.customYears, targetAuthorRank: targetRank,
+            cores: opcoesG.cores, lembrarFiltros: opcoesG.lembrarFiltros, metricas: opcoesG.metricas,
+            consultaOnline: opcoesG.consultaOnline, openAlexChave: opcoesG.openAlexChave, ia: opcoesG.ia, lembrete: opcoesG.lembrete,
+            filtros: {
+                jcr: { high: state.showHighJcr, mid: state.showMidJcr, low: state.showLowJcr, none: state.showNoJcr },
+                author: { first: state.showAuthorFirst, last: state.showAuthorLast, others: state.showAuthorOthers, gc: state.showAuthorGc },
+                period: 'all'
+            }
+        };
         const reportFiltersHTML = `
             <div id="print-filters-summary" style="display: none; color: #555; font-size: 0.85em; margin: 8px 0; padding: 6px 10px; border: 1px solid #ddd; border-radius: 4px;">${printFiltersSummary}</div>
 
-            ${window.JCRReportUtils.dialogoOpcoesHTML({ ids: this.IDS_OPCOES_RELATORIO, comPeriodo: false, o: {
-                highJcr: state.highJcr, lowJcr: state.lowJcr, customYears: state.customYears, targetAuthorRank: targetRank,
-                cores: opcoesG.cores, lembrarFiltros: opcoesG.lembrarFiltros, metricas: opcoesG.metricas,
-                filtros: {
-                    jcr: { high: state.showHighJcr, mid: state.showMidJcr, low: state.showLowJcr, none: state.showNoJcr },
-                    author: { first: state.showAuthorFirst, last: state.showAuthorLast, others: state.showAuthorOthers, gc: state.showAuthorGc },
-                    period: 'all'
-                }
-            } })}
+            ${window.JCRReportUtils.dialogoOpcoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio })}
         `;
+        // Limiares, faixas, autoria e período: no topo do bloco Publicações.
+        const controlesPubHTML = window.JCRReportUtils.controlesPublicacoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio });
 
-        const getSoftColor = window.JCRReportUtils.getSoftColor.bind(window.JCRReportUtils);
-        const bgTotal = '#f8f9fa';
-        const bgHigh = getSoftColor(COLORS.highJcr, 0.85);
-        const bgMid = getSoftColor(COLORS.midJcr, 0.85);
-        const bgLow = getSoftColor(COLORS.lowJcr, 0.85);
-        const bgNone = getSoftColor(COLORS.noJcr, 0.85);
-
-        const tableHTML = `
-            <table style="width: 100%; border-collapse: collapse; text-align: center; font-family: inherit; font-size: 0.9em; margin-bottom: 20px; border: 1px solid ${COLORS.border};">
-                <thead>
-                    <tr style="background-color: ${COLORS.backgroundHeader}; border-bottom: 2px solid ${COLORS.border};">
-                        <th rowspan="2" style="padding: 8px; text-align: left;">Produção Bibliográfica</th>
-                        <th rowspan="2" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgTotal};">Total</th>
-                        <th colspan="2" style="padding: 8px; border-left: 1px solid #ccc; text-align: center;">Impacto (Σ)</th>
-                        <th colspan="3" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgTotal};">Autoria</th>
-                        <th rowspan="2" style="padding: 8px; border-left: 1px solid #ccc; text-align: center;">GC</th>
-                        <th colspan="3" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgHigh};">Alto (≥${state.highJcr})</th>
-                        <th colspan="3" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgMid};">Médio</th>
-                        <th colspan="3" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgLow};">Baixo (<${state.lowJcr})</th>
-                        <th rowspan="2" style="padding: 8px; border-left: 1px solid #ccc; text-align: center; background-color: ${bgNone};">Sem JCR</th>
-                    </tr>
-                    <tr style="background-color: ${COLORS.backgroundSubHeader}; border-bottom: 1px solid ${COLORS.border}; font-size: 0.85em;">
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center;">Soma</th>
-                        <th style="padding: 4px; text-align: center;">Média</th>
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};">${targetRank}o</th>
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};">Últ.</th>
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgTotal};">N Aut</th>
-                        
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgHigh};">Qtd</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgHigh};">Soma</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgHigh};">Média</th>
-                        
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgMid};">Qtd</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgMid};">Soma</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgMid};">Média</th>
-                        
-                        <th style="padding: 4px; border-left: 1px solid #eee; text-align: center; background-color: ${bgLow};">Qtd</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgLow};">Soma</th>
-                        <th style="padding: 4px; text-align: center; background-color: ${bgLow};">Média</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${window.JCRReportUtils.corpoTabelaPublicacoes(stats,
-                      { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
-                      `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`)}
-                </tbody>
-            </table>
-        `;
+        // Mesmo componente do painel do CV (report_utils.tabelaPublicacoesHTML).
+        const tableHTML = window.JCRReportUtils.tabelaPublicacoesHTML(stats,
+            { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
+            `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`,
+            { alto: state.highJcr, baixo: state.lowJcr, rank: targetRank, titulo: 'JCR: fator de impacto e autoria' });
+        // Uma tabela no mesmo formato para cada indicador de periódico (Qualis, SJR, OpenAlex).
+        const tabelasIndicadoresHTML = window.JCRReportUtils.tabelasPorIndicadorHTML(filteredPublications,
+            { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent, custom: startYearCustom },
+            `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`,
+            state.highJcr, state.lowJcr)
+            // Destaques: artigos que batem o critério de cada métrica, no quadriênio e por ano.
+            + window.JCRReportUtils.destaquesHTML(filteredPublications, { alto: state.highJcr, anoAtual: currentYear, metricas: opcoesDoRelatorio.metricas });
 
         const isGroup = cvData.name.startsWith('Grupo:');
         const citationTableHTML = window.JCRReportUtils.generateCitationTableHTML(stats);
         const ridTableHTML = (cvData.ridStats && cvData.researcherIdLink && !isGroup) ? 
             window.JCRReportUtils.generateRidTableHTML(cvData.ridStats, cvData.researcherIdLink, this.isUnlocked) : '';
-        const supervisionTableHTML = window.JCRReportUtils.generateSupervisionTableHTML(stats, state.customYears);
-        const patentTableHTML = window.JCRReportUtils.generatePatentTableHTML(stats, state.customYears);
-        const eventTableHTML = window.JCRReportUtils.generateEventTableHTML(stats, state.customYears);
+        // Cada uma é o único conteúdo da sua seção, que já tem o título.
+        const supervisionTableHTML = window.JCRReportUtils.generateSupervisionTableHTML(stats, state.customYears, { semTitulo: true });
+        const patentTableHTML = window.JCRReportUtils.generatePatentTableHTML(stats, state.customYears, { semTitulo: true });
+        const eventTableHTML = window.JCRReportUtils.generateEventTableHTML(stats, state.customYears, { semTitulo: true });
 
         const histogramHTML = window.JCRReportUtils.generateHistogramHTML(filteredPublications, state.highJcr, state.lowJcr);
         const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(filteredPublications, state.highJcr, state.lowJcr);
         const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(filteredPublications, state.highJcr, state.lowJcr, state.showAuthorLast, state.showAuthorGc);
         const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(supervisions);
-        const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, filteredPublications.length);
-        const qualisHistogramHTML = window.JCRReportUtils.generateQualisHistogramHTML(filteredPublications);
-        const quartileHistogramHTML = window.JCRReportUtils.generateQuartileHistogramHTML(filteredPublications);
-        const openAlexHistogramHTML = window.JCRReportUtils.generateOpenAlexQuartileHistogramHTML(filteredPublications);
+        const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, filteredPublications.length, { rotulos: {
+            all: `Toda a carreira (${minYear}–${maxYear})`, last10: `10 anos (${startYearLast10}–${maxYear})`,
+            recent: `5 anos (${startYearRecent}–${maxYear})`,
+            custom: `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom}–${maxYear})` } });
 
         // ---- Membros do Grupo ----
         // Aqui vai so o esqueleto: o corpo e montado pelo listener (_tabelaMembrosHTML),
@@ -5199,13 +5649,13 @@ window.JCRDBTools = {
                             <h3 style="margin: 0; white-space: nowrap;">Membros do Grupo</h3>
                             <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                 ${this._seletorPeriodoHTML('inp-membros-anos', state.membrosAnos !== undefined ? state.membrosAnos : 5, state.membrosCarreira === true, currentYear)}
-                                <button id="btn-membros-xlsx" class="no-print" title="Exportar a tabela para Excel (.xlsx)" style="padding: 2px 8px; cursor: pointer; border-radius: 3px; border: 1px solid #A5D6A7; background: #E8F5E9; color: #1B5E20;">📥 Excel</button>
+                                <button id="btn-membros-xlsx" class="no-print btn" title="Exportar a tabela para Excel (.xlsx)" style="padding: 2px 8px;">📥 Excel</button>
                             </div>
                         </div>
-                        <span class="toggle-icon">[-]</span>
+                        <span class="toggle-icon">▾</span>
                     </div>
                     <div class="collapsible-content" style="padding: 0;">
-                        <div id="membros-container" class="jcr-redimensionavel" style="overflow: auto; max-height: 500px; resize: vertical;">
+                        <div id="membros-container" class="jcr-redimensionavel" style="overflow: auto; max-height: 500px; resize: vertical; border: 1px solid #ddd; border-radius: 8px; background: #fff;">
                             <div style="color: #777; text-align: center; padding: 10px;">Carregando...</div>
                         </div>
                     </div>
@@ -5227,10 +5677,10 @@ window.JCRDBTools = {
                                     ${this._seletorPeriodoHTML('inp-coautoria-anos', state.coautoriaAnos !== undefined ? state.coautoriaAnos : 5, state.coautoriaCarreira !== false, currentYear)}
                                 </div>
                             </div>
-                            <span class="toggle-icon">[+]</span>
+                            <span class="toggle-icon">▸</span>
                         </div>
                         <div class="collapsible-content" style="display: none;" id="content-coautoria">
-                            <div id="coautoria-container" style="padding: 15px; border: 1px solid #eee; background: #fafafa; border-radius: 4px; overflow-x: auto;">
+                            <div id="coautoria-container" style="padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px; overflow-x: auto;">
                                 <div style="color: #777; text-align: center;">Carregando...</div>
                             </div>
                         </div>
@@ -5260,42 +5710,264 @@ window.JCRDBTools = {
                 </div>`;
         }
 
+
+        // ---- Capítulos: o relatório conta uma história ----
+        // Visão geral → (pareceres) → autoavaliação → produção → impacto → formação →
+        // inovação e difusão → equipe e rede → detalhes. Cada capítulo junta seções
+        // que já existiam; capítulo sem conteúdo some e a numeração se ajusta. Os ids
+        // e o comportamento de cada seção não mudaram.
+        // Programas de pós-graduação em que orienta (só no relatório individual).
+        const programasHTML = isGroup ? '' : window.JCRReportUtils.programasHTML(rawSupervisions, currentYear);
+        const secResumo = (filteredPublications.length > 0 || programasHTML) ? `
+                    <div class="collapsible-section" id="sec-resumo">
+                        <div class="collapsible-header">
+                            <h3>Resumo dos indicadores</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${programasHTML ? `<div style="margin-bottom: 10px;">${programasHTML}</div>` : ''}
+                            ${filteredPublications.length > 0 ? `${executiveSummaryHTML}
+                            <div style="color: #888; font-size: 0.8em; margin-top: 8px;">${window.JCRReportUtils.textoFontes()}</div>` : ''}
+                        </div>
+                    </div>` : '';
+        const temAutoavaliacao = hasGroupCvs && cvData._fonte !== 'producoes' && (filteredPublications.length > 0 || rawSupervisions.length > 0);
+        const secAutoavaliacao = !temAutoavaliacao ? '' : `
+                    <div class="collapsible-section" id="sec-autoavaliacao">
+                        <div class="collapsible-header">
+                            <h3>Autoavaliação por quadriênio</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            <div id="autoavaliacao-container"><div style="color: #777; padding: 10px;">Calculando…</div></div>
+                        </div>
+                    </div>`;
+        // Ficha da área CAPES: capítulo próprio, logo depois da visão geral, para não
+        // ficar escondida no fim da autoavaliação.
+        const temFichaCapes = !!window.JCRReportUtils.fichasCapes() && cvData._fonte !== 'producoes'
+            && (filteredPublications.length > 0 || rawSupervisions.length > 0);
+        const secFichaCapes = !temFichaCapes ? '' : `
+                    <div class="collapsible-section" id="sec-ficha-capes">
+                        <div class="collapsible-header">
+                            <h3>Indicadores da ficha de avaliação CAPES</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            <div id="ficha-capes-container"><div style="color: #777; padding: 10px;">Calculando…</div></div>
+                        </div>
+                    </div>`;
+        const secPpg = !(cvData.grupoId && Array.isArray(cvData.groupMembers) && cvData.groupMembers.length) ? '' : `
+                    <div class="collapsible-section" id="sec-ppg">
+                        <div class="collapsible-header">
+                            <h3>Avaliação do programa (PPG)</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            <div id="ppg-container"><div style="color: #777; padding: 10px;">Calculando…</div></div>
+                        </div>
+                    </div>`;
+        // A seção existe sempre que o CV tem artigos, mesmo que os filtros escondam
+        // todos: os controles para desfazer o filtro moram nela.
+        const secPublicacoes = `${publications.length > 0 ? `
+                    <div class="collapsible-section" id="sec-publications">
+                        <div class="collapsible-header">
+                            <h3>Publicações por período</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content" style="display: flex; flex-direction: column; gap: 12px;">
+                            <div style="border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">${controlesPubHTML}</div>
+                            ${filteredPublications.length > 0 ? tableHTML + tabelasIndicadoresHTML
+                                : '<div style="padding: 16px; text-align: center; color: #777;">Nenhum artigo com os filtros acima.</div>'}
+                        </div>
+                    </div>` : ''}`;
+        const secCitacoes = `${(hasGroupCvs && (ridTableHTML !== '' || citationTableHTML !== '')) ? `
+                    <div class="collapsible-section" id="sec-citations">
+                        <div class="collapsible-header">
+                            <h3>Citações e Índices</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${ridTableHTML}
+                            ${!isGroup ? window.JCRReportUtils.generateHAbertosTableHTML(cvData.hAbertos) : ''}
+                            ${citationTableHTML}
+                        </div>
+                    </div>` : ''}`;
+        const secOrientacoes = `${(hasGroupCvs && supervisionTableHTML !== '') ? `
+                    <div class="collapsible-section" id="sec-supervisions">
+                        <div class="collapsible-header">
+                            <h3>Orientações</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${supervisionTableHTML}
+                            <div style="margin-top: 12px;">${supervisionsPerYearHTML}</div>
+                        </div>
+                    </div>` : ''}`;
+        const secPatentes = `${(hasGroupCvs && patentTableHTML !== '') ? `
+                    <div class="collapsible-section" id="sec-patents">
+                        <div class="collapsible-header">
+                            <h3>Patentes</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${patentTableHTML}
+                        </div>
+                    </div>` : ''}`;
+        const secEventos = `${(hasGroupCvs && eventTableHTML !== '') ? `
+                    <div class="collapsible-section" id="sec-events">
+                        <div class="collapsible-header">
+                            <h3>Participação em Eventos</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${eventTableHTML}
+                        </div>
+                    </div>` : ''}`;
+        const secDistribuicao = `${filteredPublications.length > 0 ? `
+                    <div class="collapsible-section" id="sec-graphs">
+                        <div class="collapsible-header">
+                            <h3>Distribuição e evolução</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                ${window.JCRReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
+                                ${window.JCRReportUtils.gradeHTML([histogramHTML, papersPerYearHTML, authorRankHistogramHTML], 300)}
+                            </div>
+                        </div>
+                    </div>` : ''}`;
+        const secListaPub = `${filteredPublications.length > 0 ? `
+                    <div class="collapsible-section" id="sec-pub-list">
+                        <div class="collapsible-header" id="header-pub-list">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <h3 style="margin: 0; white-space: nowrap;">Lista de Publicações</h3>
+                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                    ${this._seletorPeriodoHTML('inp-pub-list-years', state.pubListYears !== undefined ? state.pubListYears : 5, state.pubListCarreira === true, currentYear)}
+                                    <span class="no-print">Ordem: <select id="sel-pub-list-ordem" style="padding: 2px;" title="Sempre do maior para o menor">
+                                        <option value="ano" ${state.pubListOrdem !== 'jcr' && state.pubListOrdem !== 'citacoes' ? 'selected' : ''}>Ano</option>
+                                        <option value="jcr" ${state.pubListOrdem === 'jcr' ? 'selected' : ''}>JCR</option>
+                                        <option value="citacoes" ${state.pubListOrdem === 'citacoes' ? 'selected' : ''}>Citações</option>
+                                    </select></span>
+                                    <span class="no-print" style="display: flex; align-items: center; gap: 10px; color: #555;">
+                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-jcr" ${state.showPubListJcr !== false ? 'checked' : ''}> JCR</label>
+                                        <label style="cursor: pointer;" title="Qualis, SJR, OpenAlex, DOAJ e discente/egresso coautor, como no painel do CV Lattes (as métricas desligadas no ⚙ não aparecem)"><input type="checkbox" id="chk-pub-show-periodico" ${state.showPubListPeriodico !== false ? 'checked' : ''}> Qualis/SJR/OpenAlex</label>
+                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-doi" ${state.showPubListDoi !== false ? 'checked' : ''}> DOI</label>
+                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-cit" ${state.showPubListCitations !== false ? 'checked' : ''}> Citações</label>
+                                    </span>
+                                    ${this._opcoesDeCopiaHTML('pub', state.pubListNumerar === true, state.pubListReiniciar === true)}
+                                </div>
+                            </div>
+                            <span class="toggle-icon">▸</span>
+                        </div>
+                        <div class="collapsible-content" style="display: none;" id="content-pub-list">
+                            <div id="pub-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
+                                <div style="color: #777; text-align: center;">Carregando...</div>
+                            </div>
+                        </div>
+                    </div>` : ''}`;
+        const secListaSup = `${rawSupervisions.length > 0 ? `
+                    <div class="collapsible-section" id="sec-sup-list">
+                        <div class="collapsible-header" id="header-sup-list">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <h3 style="margin: 0; white-space: nowrap;">Lista de Orientações</h3>
+                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                    ${this._seletorPeriodoHTML('inp-sup-list-years', state.supListYears !== undefined ? state.supListYears : 5, state.supListCarreira === true, currentYear)}
+                                    <span class="no-print">Ordem: <select id="sel-sup-list-ordem" style="padding: 2px;">
+                                        <option value="ano" ${state.supListOrdem !== 'categoria' ? 'selected' : ''}>Ano / Categoria</option>
+                                        <option value="categoria" ${state.supListOrdem === 'categoria' ? 'selected' : ''}>Categoria / Ano</option>
+                                    </select></span>
+                                    ${this._opcoesDeCopiaHTML('sup', state.supListNumerar === true, state.supListReiniciar === true)}
+                                </div>
+                            </div>
+                            <span class="toggle-icon">▸</span>
+                        </div>
+                        <div class="collapsible-content" style="display: none;" id="content-sup-list">
+                            <div id="sup-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
+                                <div style="color: #777; text-align: center;">Carregando...</div>
+                            </div>
+                        </div>
+                    </div>` : ''}`;
+        const secPeriodicos = `${filteredPublications.length > 0 ? `
+                    <div class="collapsible-section" id="sec-journals">
+                        <div class="collapsible-header" id="header-journal-list">
+                            <div style="display: flex; align-items: center; gap: 15px;">
+                                <h3 style="margin: 0; white-space: nowrap;">Publicações por Periódico</h3>
+                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px;">
+                                    ${this._seletorPeriodoHTML('inp-journal-years', state.journalYears !== undefined ? state.journalYears : 5, state.journalCarreira === true, currentYear)}
+                                    &nbsp;Mín. artigos: <input type="number" id="inp-journal-min-papers" value="${state.minJournalPapers !== undefined ? state.minJournalPapers : 1}" min="1" style="width: 40px; padding: 2px;">
+                                </div>
+                            </div>
+                            <span class="toggle-icon">▸</span>
+                        </div>
+                        <div class="collapsible-content" style="display: none;" id="content-journal-list">
+                            <div id="journal-list-container" style="padding: 5px;">
+                                <div style="color: #777; text-align: center; padding: 20px;">Abra a seção para gerar a lista.</div>
+                            </div>
+                        </div>
+                    </div>` : ''}`;
+        const capitulos = [
+            { titulo: 'Visão geral', pergunta: 'Os números principais, num relance', html: secResumo },
+            { titulo: 'Ficha da área CAPES', pergunta: 'Como está diante dos indicadores da ficha de avaliação da sua área', html: secFichaCapes },
+            { titulo: 'Avaliação da proposta', pergunta: 'O que disseram os pareceristas', html: reviewsHtml },
+            { titulo: 'Autoavaliação', pergunta: 'Como está diante das metas, da área e dos pares, e em relação ao quadriênio anterior', html: secAutoavaliacao },
+            { titulo: 'Produção', pergunta: 'Quanto, onde e com que autoria publica', html: secPublicacoes + secDistribuicao },
+            { titulo: 'Impacto', pergunta: 'Quanto a produção é citada', html: secCitacoes },
+            { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível', html: secOrientacoes },
+            { titulo: 'Inovação e difusão', pergunta: 'Patentes, registros e participação em eventos', html: secPatentes + secEventos },
+            { titulo: 'Equipe e rede', pergunta: 'Quem faz parte, como a produção se distribui e quem colabora com quem', html: secPpg + membersTableHTML + matrizCoautoriaHTML },
+            { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com estes dados', html: publications.length || rawSupervisions.length ? '<div id="jcr-graficos-pessoais"></div>' : '' },
+            { titulo: 'Detalhes', pergunta: 'As listas completas, para conferir e copiar', html: secListaPub + secListaSup + secPeriodicos }
+        ].filter(c => c.html && String(c.html).trim());
+        const capitulosHTML = (capitulos.length > 1 ? `<nav class="jcr-sumario no-print">${capitulos.map((c, i) => `<a href="#cap-${i + 1}">${i + 1}. ${c.titulo}</a>`).join('')}</nav>` : '')
+            + capitulos.map((c, i) => `
+                    <section class="jcr-capitulo-bloco" id="cap-${i + 1}">
+                        <div class="jcr-capitulo"><span class="jcr-capitulo-num">${i + 1}</span><div><div class="jcr-capitulo-titulo">${c.titulo}</div><div class="jcr-capitulo-pergunta">${c.pergunta}</div></div></div>
+                        ${c.html}
+                    </section>`).join('');
+
         const fullHTML = `
             <!DOCTYPE html>
             <html lang="pt-BR">
             <head>
                 <meta charset="UTF-8">
                 <title>Relatório: ${this._esc(cvData.name)}</title>
+                ${window.JCRReportUtils.estiloPadraoHTML()}
+                ${window.JCRReportUtils.estiloInterfaceHTML()}
                 <style>
                     body { font-family: Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; line-height: 1.4; }
                     .container { max-width: 1200px; margin: auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
-                    .rodape-cv { margin-top: 15px; border: 1px solid #ddd; border-radius: 4px; overflow: hidden; }
                     input[type="number"] { padding: 4px; border: 1px solid #ccc; border-radius: 4px; }
                     input[type="checkbox"] { vertical-align: middle; }
                     
-                    .collapsible-header { 
-                        display: flex; 
-                        justify-content: space-between; 
-                        align-items: center; 
-                        background: #f8f9fa; 
-                        padding: 10px 15px; 
-                        border-left: 4px solid #3498db; 
-                        margin: 20px 0 0 0; 
-                        cursor: pointer; 
+                    /* Seções do relatório: só um título com linha; o conteúdo
+                       são os cartões comuns (estiloPadraoHTML / cartaoHTML). */
+                    .collapsible-header {
+                        display: flex;
+                        justify-content: space-between;
+                        align-items: center;
+                        padding: 6px 2px;
+                        border-bottom: 2px solid #ddd;
+                        margin: 24px 0 0 0;
+                        cursor: pointer;
                         user-select: none;
-                        border-radius: 4px 4px 0 0;
-                        transition: background 0.2s;
                     }
-                    .collapsible-header:hover { background: #eef1f4; }
-                    .collapsible-header h3 { margin: 0; font-size: 1.1em; color: #2c3e50; }
-                    .collapsible-content { 
-                        border: 1px solid #eee; 
-                        border-top: none; 
-                        padding: 15px; 
-                        border-radius: 0 0 4px 4px;
-                        margin-bottom: 20px;
-                    }
-                    .toggle-icon { font-weight: bold; color: #3498db; font-family: monospace; }
+                    .collapsible-header:hover h3 { color: #000; }
+                    .collapsible-header h3 { margin: 0; font-size: 1.15em; color: #333; }
+                    .collapsible-content { padding: 12px 0 0 0; margin-bottom: 8px; }
+                    .collapsible-content > .jcr-tabela:last-child { margin-bottom: 0 !important; }
+
+                    /* Capítulos: rótulo numerado com a pergunta que o capítulo responde */
+                    .jcr-sumario { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 16px 0 4px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 0.85em; }
+                    .jcr-sumario a { color: #555; text-decoration: none; white-space: nowrap; }
+                    .jcr-sumario a:hover { color: #1565C0; text-decoration: underline; }
+                    .jcr-capitulo { display: flex; align-items: center; gap: 12px; margin: 36px 0 2px; }
+                    .jcr-capitulo-num { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: #333; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 0.95em; }
+                    .jcr-item-exportar { display: block; width: 100%; border: none; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; color: #333; }
+                    .jcr-item-exportar:hover { background: #f4f5f7; }
+                    .jcr-item-exportar span { display: block; font-size: 11.5px; color: #777; margin-top: 1px; }
+                    .jcr-capitulo-titulo { font-size: 1.3em; font-weight: bold; color: #222; letter-spacing: 0.2px; }
+                    .jcr-capitulo-pergunta { color: #777; font-size: 0.9em; }
+                    .jcr-capitulo-bloco > .collapsible-section:first-of-type .collapsible-header { margin-top: 10px; }
+                    .jcr-capitulo-bloco { scroll-margin-top: 10px; }
 
                     @media print {
                         /* Preserva cores de fundo (barras dos gráficos, faixas JCR) */
@@ -5333,6 +6005,9 @@ window.JCRDBTools = {
 
                         /* Quebras de página: não parte linhas nem deixa títulos órfãos */
                         tr, .collapsible-header { break-inside: avoid; page-break-inside: avoid; }
+                        .jcr-capitulo { break-after: avoid; page-break-after: avoid; }
+                        .jcr-grade .jcr-cartao, .jcr-resumo { break-inside: avoid; page-break-inside: avoid; }
+                        .jcr-exportar, .jcr-sumario, .jcr-aval-barra { display: none !important; }
                         thead { display: table-header-group; }
 
                         /* Tabelas largas: fonte reduzida para caber na página */
@@ -5346,183 +6021,8 @@ window.JCRDBTools = {
                     ${projectHeaderHtml ? projectHeaderHtml : headerHTML}
                     ${fonteProducoesHtml}
                     ${(!projectHeaderHtml || hasGroupCvs) ? reportFiltersHTML : ''}
-                    
-                    ${filteredPublications.length > 0 ? `
-                    <div class="collapsible-section" id="sec-publications">
-                        <div class="collapsible-header">
-                            <h3>Estatísticas de Publicações</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            ${tableHTML}
-                        </div>
-                    </div>` : ''}
-                    
-                    ${(hasGroupCvs && (ridTableHTML !== '' || citationTableHTML !== '')) ? `
-                    <div class="collapsible-section" id="sec-citations">
-                        <div class="collapsible-header">
-                            <h3>Citações e Índices</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            ${ridTableHTML}
-                            ${!isGroup ? window.JCRReportUtils.generateHAbertosTableHTML(cvData.hAbertos) : ''}
-                            ${citationTableHTML}
-                        </div>
-                    </div>` : ''}
-                    
-                    ${(hasGroupCvs && supervisionTableHTML !== '') ? `
-                    <div class="collapsible-section" id="sec-supervisions">
-                        <div class="collapsible-header">
-                            <h3>Orientações</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            ${supervisionTableHTML}
-                        </div>
-                    </div>` : ''}
-                    
-                    ${(hasGroupCvs && patentTableHTML !== '') ? `
-                    <div class="collapsible-section" id="sec-patents">
-                        <div class="collapsible-header">
-                            <h3>Patentes</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            ${patentTableHTML}
-                        </div>
-                    </div>` : ''}
 
-                    ${(hasGroupCvs && eventTableHTML !== '') ? `
-                    <div class="collapsible-section" id="sec-events">
-                        <div class="collapsible-header">
-                            <h3>Participação em Eventos</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            ${eventTableHTML}
-                        </div>
-                    </div>` : ''}
-
-                    ${reviewsHtml}
-
-                    ${filteredPublications.length > 0 ? `
-                    <div class="collapsible-section" id="sec-graphs">
-                        <div class="collapsible-header">
-                            <h3>Gráficos e Distribuição</h3>
-                            <span class="toggle-icon">[-]</span>
-                        </div>
-                        <div class="collapsible-content">
-                            <div style="display: flex; flex-direction: column; gap: 20px;">
-                                ${executiveSummaryHTML}
-                                ${window.JCRReportUtils.generateFaixasTableHTML(filteredPublications, state.highJcr, state.lowJcr, currentYear, state.customYears)}
-                                ${window.JCRReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
-                                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                                    <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${qualisHistogramHTML}
-                                    </div>
-                                    <div class="jcr-metrica-sjr" style="flex: 1; min-width: 260px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${quartileHistogramHTML}
-                                    </div>
-                                    <div class="jcr-metrica-openalex" style="flex: 1; min-width: 260px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${openAlexHistogramHTML}
-                                    </div>
-                                </div>
-                                <div style="color: #888; font-size: 0.8em; margin-top: -10px;">${window.JCRReportUtils.textoFontes()}</div>
-                                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                                    <div style="flex: 1; min-width: 400px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${histogramHTML}
-                                    </div>
-                                    <div style="flex: 1; min-width: 400px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${papersPerYearHTML}
-                                    </div>
-                                </div>
-                                <div style="display: flex; gap: 20px; flex-wrap: wrap;">
-                                    <div style="flex: 1; min-width: 400px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${authorRankHistogramHTML}
-                                    </div>
-                                    <div style="flex: 1; min-width: 400px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
-                                        ${supervisionsPerYearHTML}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>` : ''}
-
-                    ${membersTableHTML}
-
-                    ${filteredPublications.length > 0 ? `
-                    <div class="collapsible-section" id="sec-pub-list">
-                        <div class="collapsible-header" id="header-pub-list">
-                            <div style="display: flex; align-items: center; gap: 15px;">
-                                <h3 style="margin: 0; white-space: nowrap;">Lista de Publicações</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                    ${this._seletorPeriodoHTML('inp-pub-list-years', state.pubListYears !== undefined ? state.pubListYears : 5, state.pubListCarreira === true, currentYear)}
-                                    <span class="no-print">Ordem: <select id="sel-pub-list-ordem" style="padding: 2px;" title="Sempre do maior para o menor">
-                                        <option value="ano" ${state.pubListOrdem !== 'jcr' && state.pubListOrdem !== 'citacoes' ? 'selected' : ''}>Ano</option>
-                                        <option value="jcr" ${state.pubListOrdem === 'jcr' ? 'selected' : ''}>JCR</option>
-                                        <option value="citacoes" ${state.pubListOrdem === 'citacoes' ? 'selected' : ''}>Citações</option>
-                                    </select></span>
-                                    <span class="no-print" style="display: flex; align-items: center; gap: 10px; color: #555;">
-                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-jcr" ${state.showPubListJcr !== false ? 'checked' : ''}> JCR</label>
-                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-doi" ${state.showPubListDoi !== false ? 'checked' : ''}> DOI</label>
-                                        <label style="cursor: pointer;"><input type="checkbox" id="chk-pub-show-cit" ${state.showPubListCitations !== false ? 'checked' : ''}> Citações</label>
-                                    </span>
-                                    ${this._opcoesDeCopiaHTML('pub', state.pubListNumerar === true, state.pubListReiniciar === true)}
-                                </div>
-                            </div>
-                            <span class="toggle-icon">[+]</span>
-                        </div>
-                        <div class="collapsible-content" style="display: none;" id="content-pub-list">
-                            <div id="pub-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 15px; border: 1px solid #eee; background: #fafafa; border-radius: 4px;">
-                                <div style="color: #777; text-align: center;">Carregando...</div>
-                            </div>
-                        </div>
-                    </div>` : ''}
-
-                    ${rawSupervisions.length > 0 ? `
-                    <div class="collapsible-section" id="sec-sup-list">
-                        <div class="collapsible-header" id="header-sup-list">
-                            <div style="display: flex; align-items: center; gap: 15px;">
-                                <h3 style="margin: 0; white-space: nowrap;">Lista de Orientações</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                                    ${this._seletorPeriodoHTML('inp-sup-list-years', state.supListYears !== undefined ? state.supListYears : 5, state.supListCarreira === true, currentYear)}
-                                    <span class="no-print">Ordem: <select id="sel-sup-list-ordem" style="padding: 2px;">
-                                        <option value="ano" ${state.supListOrdem !== 'categoria' ? 'selected' : ''}>Ano / Categoria</option>
-                                        <option value="categoria" ${state.supListOrdem === 'categoria' ? 'selected' : ''}>Categoria / Ano</option>
-                                    </select></span>
-                                    ${this._opcoesDeCopiaHTML('sup', state.supListNumerar === true, state.supListReiniciar === true)}
-                                </div>
-                            </div>
-                            <span class="toggle-icon">[+]</span>
-                        </div>
-                        <div class="collapsible-content" style="display: none;" id="content-sup-list">
-                            <div id="sup-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 15px; border: 1px solid #eee; background: #fafafa; border-radius: 4px;">
-                                <div style="color: #777; text-align: center;">Carregando...</div>
-                            </div>
-                        </div>
-                    </div>` : ''}
-
-                    ${filteredPublications.length > 0 ? `
-                    <div class="collapsible-section" id="sec-journals">
-                        <div class="collapsible-header" id="header-journal-list">
-                            <div style="display: flex; align-items: center; gap: 15px;">
-                                <h3 style="margin: 0; white-space: nowrap;">Publicações por Periódico</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px;">
-                                    ${this._seletorPeriodoHTML('inp-journal-years', state.journalYears !== undefined ? state.journalYears : 5, state.journalCarreira === true, currentYear)}
-                                    &nbsp;Mín. artigos: <input type="number" id="inp-journal-min-papers" value="${state.minJournalPapers !== undefined ? state.minJournalPapers : 1}" min="1" style="width: 40px; padding: 2px;">
-                                </div>
-                            </div>
-                            <span class="toggle-icon">[+]</span>
-                        </div>
-                        <div class="collapsible-content" style="display: none;" id="content-journal-list">
-                            <div id="journal-list-container" style="padding: 5px;">
-                                <div style="color: #777; text-align: center; padding: 20px;">Abra a seção para gerar a lista.</div>
-                            </div>
-                        </div>
-                    </div>` : ''}
-
-                    ${matrizCoautoriaHTML}
+                    ${capitulosHTML}
 
                     <div style="margin-top: 40px; text-align: center; color: #999; font-size: 0.85em; border-top: 1px solid #eee; padding-top: 15px;">
                         Gerado por JCR Lattes em ${new Date().toLocaleString()}
@@ -5538,6 +6038,8 @@ window.JCRDBTools = {
 
         // Re-attach all event listeners
         const doc = newTab.document;
+        if (filteredPublications.length > 0) {
+        }
         
         const btnPrint = doc.getElementById('btn-print-report');
         if (btnPrint) {
@@ -6249,8 +6751,10 @@ window.JCRDBTools = {
                 const p = periodoMembros();
                 state.membrosAnos = p.anos;
                 state.membrosCarreira = p.carreira;
+                const avaliados = this._membrosAvaliados(cvData);
                 membrosContainer.innerHTML = this._tabelaMembrosHTML(
-                    cvData.groupMembers, p.valor, currentYear, state.highJcr, state.lowJcr, state.membrosOrdem);
+                    avaliados, p.valor, currentYear, state.highJcr, state.lowJcr, state.membrosOrdem)
+                    + this._notaAtribuicaoHTML(avaliados);
             };
             gerarTabelaMembros();
 
@@ -6258,7 +6762,7 @@ window.JCRDBTools = {
             const btnMembrosXlsx = doc.getElementById('btn-membros-xlsx');
             if (btnMembrosXlsx) btnMembrosXlsx.addEventListener('click', () => {
                 const anos = anosMembros();
-                const linhas = this._planilhaMembros(cvData.groupMembers, anos, currentYear, state.highJcr, state.lowJcr, state.membrosOrdem);
+                const linhas = this._planilhaMembros(this._membrosAvaliados(cvData), anos, currentYear, state.highJcr, state.lowJcr, state.membrosOrdem);
                 const cols = this._colunasMembros(state.highJcr, state.lowJcr);
                 const col = (i) => String.fromCharCode(65 + i); // a tabela tem menos de 26 colunas
                 const bytes = window.JCRReportUtils.planilhaXlsx(linhas, {
@@ -6648,9 +7152,11 @@ window.JCRDBTools = {
 
         const reRender = () => {
             const ids = this.IDS_OPCOES_RELATORIO;
-            if (!doc.getElementById(ids.high)) return;
-            state.highJcr = parseFloat(doc.getElementById('inp-high-jcr').value) || 7.0;
-            state.lowJcr = parseFloat(doc.getElementById('inp-low-jcr').value) || 1.5;
+            if (!doc.getElementById(ids.dialogo)) return;
+            // Os limiares ficam no bloco Publicações, que some sem artigos: aí valem os atuais.
+            const inpHigh = doc.getElementById(ids.high), inpLow = doc.getElementById(ids.low);
+            if (inpHigh) state.highJcr = parseFloat(inpHigh.value) || 7.0;
+            if (inpLow) state.lowJcr = parseFloat(inpLow.value) || 1.5;
             const customYearsVal = parseInt(doc.getElementById('inp-custom-years').value, 10);
             state.customYears = isNaN(customYearsVal) ? 1 : customYearsVal;
             const targetRankVal = parseInt(doc.getElementById('inp-target-author-rank')?.value, 10);
@@ -6745,7 +7251,7 @@ window.JCRDBTools = {
                 const isHidden = content.style.display === 'none';
                 
                 content.style.display = isHidden ? '' : 'none';
-                icon.innerText = isHidden ? '[-]' : '[+]';
+                icon.innerText = isHidden ? '▾' : '▸';
 
                 if (chave) {
                     this.reportCollapsed[chave] = !isHidden;   // acabou de recolher?
@@ -6875,7 +7381,7 @@ window.JCRDBTools = {
             // realce do coordenador: linha e coluna dele, para o cruzamento ficar obvio
             const FUNDO_COORD = '#FFF8E1';
             const cabecalho = gente.map((g, i) => `
-                <th style="padding: 4px 6px; text-align: center; font-size: 0.8em; border-left: 1px solid #E3F2FD; color: #0D47A1;${g.coordenador ? ` background: ${FUNDO_COORD};` : ''}" title="${this._esc(g.nome)}${g.coordenador ? ' (coordenador)' : ''}">${i + 1}</th>`).join('');
+                <th style="padding: 4px 6px; text-align: center; font-size: 0.8em; border-left: 1px solid #eee; color: #444;${g.coordenador ? ` background: ${FUNDO_COORD};` : ''}" title="${this._esc(g.nome)}${g.coordenador ? ' (coordenador)' : ''}">${i + 1}</th>`).join('');
 
             const linhas = gente.map((g, i) => {
                 const total = m[i].reduce((s, v) => s + v, 0);
@@ -6896,7 +7402,7 @@ window.JCRDBTools = {
                     ? '<span style="background: #FFE082; color: #E65100; border: 1px solid #FFCC80; font-weight: bold; padding: 0 6px; border-radius: 10px; font-size: 0.72em; margin-right: 6px;" title="Proponente / coordenador da proposta">coord.</span>'
                     : '';
                 // traco grosso onde comeca outro grupo de colaboracao
-                const separaGrupo = g.primeiroDoGrupo ? ' border-top: 2px solid #90CAF9;' : '';
+                const separaGrupo = g.primeiroDoGrupo ? ' border-top: 2px solid #ddd;' : '';
                 const seta = (dir, simbolo, titulo, inativa) => inativa
                     ? `<span style="display: inline-block; width: 14px; color: #E0E0E0; text-align: center;">${simbolo}</span>`
                     : `<button type="button" data-coaut-mover="${i}" data-coaut-dir="${dir}" title="${titulo}" style="width: 14px; padding: 0; border: none; background: none; cursor: pointer; color: #1565C0; font-size: 0.9em; line-height: 1;">${simbolo}</button>`;
@@ -6907,7 +7413,7 @@ window.JCRDBTools = {
                         <td style="padding: 4px 8px; white-space: nowrap;${g.coordenador ? ' font-weight: bold;' : ''}">${setas}${selo}${this._esc(g.nome)}</td>
                         <td style="padding: 4px 8px; text-align: center; color: #666; font-size: 0.85em;" title="Artigos identificados no período">${g.artigos.size}</td>
                         ${celulas}
-                        <td style="padding: 4px 8px; text-align: center; border-left: 2px solid #90CAF9; font-weight: bold; color: #1B5E20;">${total}</td>
+                        <td style="padding: 4px 8px; text-align: center; border-left: 2px solid #ddd; font-weight: bold; color: #1B5E20;">${total}</td>
                         <td style="padding: 4px 10px; border-left: 1px solid #E3F2FD; color: #555; font-size: 0.85em; max-width: 0; width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${this._esc(g.instituicao || 'Instituição não registrada na equipe')}">${g.instituicao ? this._esc(g.instituicao) : '<span style="color:#BDBDBD;">—</span>'}</td>
                     </tr>`;
             }).join('');
@@ -6916,20 +7422,20 @@ window.JCRDBTools = {
                 <div style="font-size: 0.85em; color: #777; margin-bottom: 10px;">
                     ${n} pesquisadores — ${r.pares} de ${totalPares} pares com artigo em comum (${periodo})${r.grupos > 1 ? `, em <strong>${r.grupos}</strong> grupos de colaboração` : ''}.
                     ${manual
-                        ? 'As linhas estão na ordem definida à mão pelas setas; o traço horizontal separa vizinhos de grupos de colaboração diferentes. <button type="button" id="btn-coautoria-ordem-auto" class="no-print" style="padding: 0 6px; cursor: pointer; border-radius: 3px; border: 1px solid #ccc; background: #fff; font-size: 0.95em;">Restaurar ordem automática</button>'
+                        ? 'As linhas estão na ordem definida à mão pelas setas; o traço horizontal separa vizinhos de grupos de colaboração diferentes. <button type="button" id="btn-coautoria-ordem-auto" class="btn no-print" style="padding: 1px 8px; font-size: 0.95em;">Restaurar ordem automática</button>'
                         : 'As linhas estão agrupadas por colaboração, começando pelo coordenador; o traço horizontal separa um grupo do seguinte. Use as setas ao lado do nome para reorganizar.'}
                     Contados por DOI e, na falta dele, por título e ano. Técnicos e alunos ficam de fora.
                     ${r.pares === 0 ? '<strong style="color:#E65100;">Nenhuma coautoria encontrada entre os currículos disponíveis.</strong>' : ''}
                 </div>
                 <table style="border-collapse: collapse; font-size: 0.9em; width: 100%; table-layout: auto;">
                     <thead>
-                        <tr style="background: #E3F2FD; color: #0D47A1;">
+                        <tr style="border-bottom: 2px solid #ddd; color: #444;">
                             <th style="padding: 4px 8px;">#</th>
                             <th style="padding: 4px 8px; text-align: left;">Pesquisador</th>
                             <th style="padding: 4px 8px;" title="Artigos identificados no período">Artigos</th>
                             ${cabecalho}
-                            <th style="padding: 4px 8px; border-left: 2px solid #90CAF9;" title="Soma dos artigos em comum com os demais">Σ</th>
-                            <th style="padding: 4px 10px; text-align: left; border-left: 1px solid #E3F2FD;">Instituição</th>
+                            <th style="padding: 4px 8px; border-left: 2px solid #ddd;" title="Soma dos artigos em comum com os demais">Σ</th>
+                            <th style="padding: 4px 10px; text-align: left; border-left: 1px solid #eee;">Instituição</th>
                         </tr>
                     </thead>
                     <tbody>${linhas}</tbody>
@@ -7006,6 +7512,14 @@ window.JCRDBTools = {
                     extras.push(`<strong style="color: ${cor};">JCR: ${jif.toFixed(3)}</strong>`);
                 }
 
+                // As demais métricas do periódico, com as mesmas cores do painel do CV.
+                // A classe jcr-metrica-* deixa o ⚙ esconder uma métrica sem remontar.
+                if (state.showPubListPeriodico !== false) {
+                    const selos = window.JCRReportUtils.metricasDoArtigo(pub).map(s =>
+                        `<span class="${s.chave === 'discente' ? '' : 'jcr-metrica-' + s.chave}" title="${this._esc(s.dica)}" style="background-color: ${s.cor}; color: #fff; padding: 0 5px; border-radius: 3px; font-size: 0.9em; font-weight: 500; white-space: nowrap;">${this._esc(s.texto)}</span>`);
+                    if (selos.length) extras.push(selos.join(' '));
+                }
+
                 if (state.showPubListCitations !== false && ((pub.wosCitations || 0) > 0 || (pub.scopusCitations || 0) > 0)) {
                     const partes = [];
                     if (pub.wosCitations > 0) partes.push(`WoS: ${pub.wosCitations}`);
@@ -7041,7 +7555,7 @@ window.JCRDBTools = {
                 e.stopPropagation();
                 generatePubList();
                 contentPubList.style.display = 'block';
-                headerPubList.querySelector('.toggle-icon').textContent = '[-]';
+                headerPubList.querySelector('.toggle-icon').textContent = '▾';
             });
         }
 
@@ -7066,6 +7580,13 @@ window.JCRDBTools = {
                 if (!isPubListGenerated) generatePubList();
                 const texto = window.JCRReportUtils.publicacoesEmTexto(blocosPublicacoes, {
                     jcr: state.showPubListJcr !== false,
+                    periodico: state.showPubListPeriodico !== false,
+                    // O ⚙ esconde métricas por CSS (aplicarVisibilidadeMetricas); a cópia
+                    // lê o mesmo estilo, para levar só o que está à vista.
+                    metricas: (() => {
+                        const css = (doc.getElementById('jcr-metricas-css') || {}).textContent || '';
+                        return { qualis: !css.includes('jcr-metrica-qualis'), sjr: !css.includes('jcr-metrica-sjr'), openalex: !css.includes('jcr-metrica-openalex') };
+                    })(),
                     doi: state.showPubListDoi !== false,
                     citacoes: state.showPubListCitations !== false,
                     numerar: state.pubListNumerar === true,
@@ -7080,6 +7601,7 @@ window.JCRDBTools = {
         const chkPubShowCit = doc.getElementById('chk-pub-show-cit');
         [
             [chkPubShowJcr, 'showPubListJcr'],
+            [doc.getElementById('chk-pub-show-periodico'), 'showPubListPeriodico'],
             [chkPubShowDoi, 'showPubListDoi'],
             [chkPubShowCit, 'showPubListCitations']
         ].forEach(([chk, key]) => {
@@ -7150,7 +7672,7 @@ window.JCRDBTools = {
                 e.stopPropagation();
                 generateSupList();
                 contentSupList.style.display = 'block';
-                headerSupList.querySelector('.toggle-icon').textContent = '[-]';
+                headerSupList.querySelector('.toggle-icon').textContent = '▾';
             });
         }
 
@@ -7266,12 +7788,12 @@ window.JCRDBTools = {
                 if (!isPubListGenerated) generatePubList();
                 if (contentPubList) contentPubList.style.display = 'block';
                 const pubIcon = headerPubList && headerPubList.querySelector('.toggle-icon');
-                if (pubIcon) pubIcon.textContent = '[-]';
+                if (pubIcon) pubIcon.textContent = '▾';
 
                 if (!isJournalGenerated) generateJournalList();
                 if (contentJournalList) contentJournalList.style.display = 'block';
                 const journalIcon = headerJournalList && headerJournalList.querySelector('.toggle-icon');
-                if (journalIcon) journalIcon.textContent = '[-]';
+                if (journalIcon) journalIcon.textContent = '▾';
             });
         }
 
@@ -7295,8 +7817,194 @@ window.JCRDBTools = {
             }
             content.style.display = recolhido ? 'none' : '';
             const icon = header.querySelector('.toggle-icon');
-            if (icon) icon.innerText = recolhido ? '[+]' : '[-]';
+            if (icon) icon.innerText = recolhido ? '▸' : '▾';
         });
+
+        // ---- Exportação: botão ⤓ em cada cartão e seção; relatório inteiro em XLSX e HTML ----
+        const RUx = window.JCRReportUtils;
+        const containerRel = doc.querySelector('.container');
+        // seção recolhida (e as geradas só ao abrir): abre antes de exportar
+        const abrirParaExportar = async (alvo) => {
+            if (!alvo || !alvo.classList || !alvo.classList.contains('collapsible-content')) return;
+            if (alvo.style.display === 'none' && alvo.previousElementSibling) {
+                alvo.previousElementSibling.click();
+                await new Promise(r => setTimeout(r, 60));
+            }
+        };
+        const prepararTudo = () => {
+            if (headerPubList && !isPubListGenerated) generatePubList();
+            if (headerSupList && !isSupListGenerated) generateSupList();
+            if (headerJournalList && !isJournalGenerated) generateJournalList();
+            if (headerCoautoria && !coautoriaGerada) gerarMatrizCoautoria();
+        };
+        // Easter egg: o Lattinho (Konami, "lattes" ou 5 cliques no título).
+        RUx.ligarMascote(doc);
+        RUx.ligarAlternancias(doc);
+        // "Seus gráficos": os mesmos do painel do CV, com os dados filtrados do relatório.
+        RUx.ligarCriadorDeGraficos(doc.getElementById('jcr-graficos-pessoais'), {
+            publications: filteredPublications, supervisions: rawSupervisions, patents: rawPatents, events: rawEvents,
+            alto: state.highJcr, baixo: state.lowJcr, anoAtual: currentYear
+        });
+        if (containerRel) RUx.ligarExportacoes(containerRel, { prefixo: () => cvData.name || 'relatorio', antesDeExportar: abrirParaExportar });
+        const nomeBase = RUx.nomeDeArquivo('relatorio ' + (cvData.name || ''));
+        const sobreDoRelatorio = () => {
+            const textoFiltros = String(printFiltersSummary || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+            return [
+                ['Nome', cvData.name || ''],
+                ['Gerado em', new Date()],
+                ['Limiares de JCR', `Alto ≥ ${state.highJcr}; Médio ≥ ${state.lowJcr}; Baixo < ${state.lowJcr}`],
+                ['Filtros', textoFiltros || 'nenhum'],
+                ['Fontes', RUx.textoFontes().replace(/<[^>]*>/g, '')],
+                ['Gerado por', 'Lattes Metrics (JCR Lattes)']
+            ];
+        };
+        const extrasDoRelatorio = () => {
+            const extras = [];
+            if (filteredPublications.length) extras.push({ nomeAba: 'Lista de publicações', linhas: this._planilhaPublicacoes(filteredPublications), cabecalho: 1, larguras: [6, 60, 40, 11, 7, 7, 8, 9, 9, 9, 8, 10, 26, 80] });
+            if (rawSupervisions.length) extras.push({ nomeAba: 'Lista de orientações', linhas: this._planilhaOrientacoes(rawSupervisions), cabecalho: 1, larguras: [6, 12, 30, 30, 90] });
+            return extras;
+        };
+        const markdownDoRelatorio = () => RUx.markdownDoRelatorio(containerRel, {
+            titulo: 'Relatório: ' + (cvData.name || ''), sobre: sobreDoRelatorio().filter(([k]) => k !== 'Gerado por'),
+            extras: extrasDoRelatorio(),
+            rodape: 'Números calculados a partir do Currículo Lattes; aproximações e limites estão indicados nas tabelas.'
+        });
+        const exportar = (rotulo, fn) => () => {
+            const m = doc.getElementById('menu-export-relatorio');
+            if (m) m.style.display = 'none';
+            try { prepararTudo(); fn(); }
+            catch (e) { newTab.alert(`Não foi possível gerar ${rotulo}: ` + (e && e.message ? e.message : e)); }
+        };
+        const ligar = (id, fn) => { const b = doc.getElementById(id); if (b) b.addEventListener('click', fn); };
+        ligar('btn-export-menu', (e) => {
+            e.stopPropagation();
+            const m = doc.getElementById('menu-export-relatorio');
+            if (m) m.style.display = m.style.display === 'none' ? 'block' : 'none';
+        });
+        doc.addEventListener('click', (e) => {
+            const m = doc.getElementById('menu-export-relatorio');
+            if (m && m.style.display !== 'none' && !e.target.closest('.jcr-exportar-relatorio')) m.style.display = 'none';
+        });
+        ligar('btn-export-xlsx', exportar('a planilha', () => {
+            RUx.baixarArquivo(doc, nomeBase + '.xlsx', RUx.pastaDoRelatorio(containerRel, extrasDoRelatorio(), sobreDoRelatorio()), RUx.MIME_XLSX);
+        }));
+        ligar('btn-export-dados', exportar('os dados', () => {
+            RUx.baixarArquivo(doc, nomeBase + '_dados.zip', RUx.pacoteDeDados(containerRel, extrasDoRelatorio(), sobreDoRelatorio(), markdownDoRelatorio()), 'application/zip');
+        }));
+        ligar('btn-export-md', exportar('o Markdown', () => {
+            RUx.baixarArquivo(doc, nomeBase + '.md', markdownDoRelatorio(), 'text/markdown;charset=utf-8');
+        }));
+        ligar('btn-export-html', exportar('o HTML', () => {
+            RUx.baixarArquivo(doc, nomeBase + '.html', RUx.htmlAutonomo(doc), 'text/html;charset=utf-8');
+        }));
+
+        // ---- Autoavaliação por quadriênio ----
+        let dbParaPares = null;
+        let resultadoIA = '';   // a última análise da IA sobrevive às remontagens da autoavaliação
+        const avaliacaoAtual = () => RUx.avaliacaoEfetiva((this.opcoesGlobais || {}).avaliacao);
+        const desenharFichaCapes = () => {
+            const contF = doc.getElementById('ficha-capes-container');
+            if (!contF) return;
+            const aval = avaliacaoAtual();
+            try {
+                const fichaHTML = aval.areas.map(sl => RUx.indicadoresDaFichaHTML(Object.assign(
+                    this._cfgFicha(cvData, sl, state.highJcr, state.lowJcr), { metas: aval.metasFicha[sl] || {} })))
+                    .filter(Boolean).join('<div style="height: 12px"></div>');
+                contF.innerHTML = RUx.fichaCapesSecaoHTML({ areas: aval.areas, fichaHTML, grupo: !!cvData.groupMembers });
+            } catch (e) {
+                console.error('[JCRLattes] ficha CAPES', e);
+                contF.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular os indicadores da ficha: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
+            }
+        };
+        const desenharAutoavaliacao = async () => {
+            desenharFichaCapes();
+            const cont = doc.getElementById('autoavaliacao-container');
+            if (!cont) return;
+            const aval = avaliacaoAtual();
+            if (!dbParaPares && !cvData.groupMembers) {
+                try { dbParaPares = await this.getDB(); } catch (e) { dbParaPares = []; }
+            }
+            try {
+                const dados = this._dadosAutoavaliacao(cvData, dbParaPares || [], aval, state.highJcr, state.lowJcr);
+                cont.innerHTML = RUx.autoavaliacaoHTML(Object.assign({
+                    referencias: aval.referencias, refAtiva: aval.refAtiva, paresAtivo: aval.pares,
+                    areas: aval.areas, metricas: opcoesG.metricas
+                }, dados));
+                // Análise com IA (opt-in no ⚙): só o pacote de indicadores agregados.
+                const ia = RUx.iaEfetiva((await RUx.lerOpcoes()).ia);
+                const pacoteIA = RUx.pacoteParaIA({
+                    aval: dados, referenciaSugerida: RUx.ehReferenciaSugerida(dados.ref), metricas: opcoesG.metricas,
+                    grupo: !!cvData.groupMembers,
+                    fichas: aval.areas.map(sl => ({ slug: sl, cfg: this._cfgFicha(cvData, sl, state.highJcr, state.lowJcr) })),
+                    quadrienios: RUx.indicadoresPorQuadrienio(filteredPublications, supervisions, rawPatents, currentYear)
+                });
+                const caixaIA = doc.createElement('div');
+                caixaIA.style.marginTop = '12px';
+                caixaIA.innerHTML = RUx.analiseIAHTML(ia, pacoteIA, resultadoIA);
+                cont.appendChild(caixaIA);
+                RUx.ligarAnaliseIA(caixaIA, ia, pacoteIA, (texto) => { resultadoIA = texto; });
+            } catch (e) {
+                console.error('[JCRLattes] autoavaliação', e);
+                cont.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular a autoavaliação: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
+            }
+        };
+        const desenharPpg = () => {
+            const cont = doc.getElementById('ppg-container');
+            if (!cont) return;
+            try {
+                cont.innerHTML = this._ppgHTML(cvData, state.ppgQuad || 'atual', avaliacaoAtual(), state.highJcr, state.lowJcr);
+            } catch (e) {
+                console.error('[JCRLattes] PPG', e);
+                cont.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular a avaliação do programa: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
+            }
+        };
+        const salvarAvaliacao = async (nova) => {
+            this.opcoesGlobais = await RUx.salvarOpcoes({ avaliacao: nova });
+            await desenharAutoavaliacao();
+            desenharPpg();
+        };
+        doc.addEventListener('change', async (e) => {
+            const t = e.target;
+            if (t && t.hasAttribute && t.hasAttribute('data-ficha-meta')) {
+                await salvarAvaliacao(RUx.avaliacaoComMetaFicha(avaliacaoAtual(), t.getAttribute('data-ficha-meta'), t.value));
+                return;
+            }
+            if (!t || !t.id && !t.hasAttribute('data-ppg-cat')) return;
+            const aval = avaliacaoAtual();
+            if (t.id === 'aval-ref') await salvarAvaliacao(Object.assign({}, aval, { refAtiva: t.value }));
+            else if (t.id === 'aval-pares') await salvarAvaliacao(Object.assign({}, aval, { pares: t.value }));
+            else if (t.id === 'aval-area' || t.id === 'aval-area-inicial') { if (t.value) await salvarAvaliacao(Object.assign({}, aval, { areas: aval.areas.concat(t.value), area: undefined })); }
+            else if (t.id === 'ppg-quad') { state.ppgQuad = t.value; desenharPpg(); }
+            else if (t.hasAttribute('data-ppg-cat')) {
+                const membro = (cvData.groupMembers || [])[parseInt(t.getAttribute('data-ppg-cat'), 10)];
+                if (!membro) return;
+                t.disabled = true;
+                try {
+                    const ok = await this._gravarCategoriaNoGrupo(membro, cvData.grupoId, t.value);
+                    if (!ok) newTab.alert('O CV deste membro não foi encontrado no banco: a categoria vale só até fechar o relatório.');
+                } catch (err) {
+                    newTab.alert('Não foi possível gravar a categoria: ' + (err && err.message ? err.message : err));
+                }
+                desenharPpg();
+                await desenharAutoavaliacao();
+            }
+        });
+        doc.addEventListener('click', (e) => {
+            const tirar = e.target && e.target.closest && e.target.closest('[data-aval-tirar]');
+            if (tirar) {
+                const aval = avaliacaoAtual();
+                const sl = tirar.getAttribute('data-aval-tirar');
+                salvarAvaliacao(Object.assign({}, aval, { areas: aval.areas.filter(a => a !== sl), area: undefined }));
+                return;
+            }
+            const b = e.target && e.target.closest && e.target.closest('#aval-editar');
+            if (!b) return;
+            RUx.abrirEditorReferencias(doc, avaliacaoAtual(), salvarAvaliacao);
+        });
+        desenharPpg();
+        desenharAutoavaliacao();
+        // ligar/desligar a IA ou trocar a chave no ⚙ redesenha o cartão da análise
+        if (newTab && typeof newTab.addEventListener === 'function') newTab.addEventListener('jcr-ia-mudou', () => { desenharAutoavaliacao(); });
 
         const backBtn = doc.getElementById('btn-back-db');
         if (backBtn) {
@@ -7563,7 +8271,8 @@ window.JCRDBTools = {
         if ((this.isUnlocked && alreadyUnlocked && autoSaveMatches) || (!this.isUnlocked && alreadyLocked)) return;
 
         // Base styles for buttons
-        const btnStyle = 'cursor:pointer; font-size:0.85em; padding:3px 8px; border:1px solid #ccc; border-radius:4px; background:#fff; color:#333; display:inline-flex; align-items:center; height:24px; font-weight:500;';
+        // Mesmo visual dos botões de ícone do cabeçalho do painel (.jcr-icon-btn em content.js)
+        const btnStyle = 'cursor:pointer; font-size:13px; font-weight:600; padding:0 10px; border:1px solid #ccc; border-radius:6px; background:#fff; color:#333; display:inline-flex; align-items:center; gap:4px; height:30px; box-sizing:border-box; font-family:inherit;';
         
         // Remove any existing bottom unlock button (for cleanup during transition)
         let bottomUnlock = document.getElementById('jcr-bottom-unlock-btn');
@@ -7585,13 +8294,13 @@ window.JCRDBTools = {
             const autoSaveBorder = this.autoSave ? '#4CAF50' : '#ccc';
             
             mount.innerHTML = `
-                <div style="display:flex; gap:5px; align-items:center; background:#f0f7ff; padding:2px 5px; border-radius:6px; border:1px solid #bbdefb;">
+                <div style="display:flex; gap:8px; align-items:center;">
                     <button id="jcr-priv-autosave" style="${btnStyle} background:${autoSaveColor}; border-color:${autoSaveBorder};" title="Salvar automaticamente novos currículos">
                         ${this.autoSave ? '✅ Auto-Save: ON' : '⏸️ Auto-Save: OFF'}
                     </button>
                     <button id="jcr-priv-save" style="${btnStyle}" title="Salvar/Atualizar CV atual no Banco">💾 Salvar</button>
-                    <button id="jcr-priv-view" style="${btnStyle} border-color:#2196F3; color:#1976D2;" title="Visualizar Banco de CVs">👁️ View DB</button>
-                    <button id="jcr-priv-lock" style="${btnStyle} border-color:transparent; background:transparent;" title="Ocultar ferramentas">🗄️</button>
+                    <button id="jcr-priv-view" style="${btnStyle}" title="Visualizar Banco de CVs">👁️ View DB</button>
+                    <button id="jcr-priv-lock" style="${btnStyle} padding:0; width:30px; justify-content:center;" title="Ocultar ferramentas">🗄️</button>
                 </div>
             `;
 

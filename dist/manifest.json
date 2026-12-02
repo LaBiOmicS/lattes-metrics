@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Lattes Metrics",
-  "version": "1.11.0",
-  "description": "Fator de Impacto (JCR), Qualis CAPES 2021-2024, SJR (SCImago), impacto OpenAlex e autoria no Currículo Lattes e na Plataforma Carlos Chagas.",
+  "short_name": "Lattes Metrics",
+  "version": "1.14.0",
+  "description": "Fator de impacto (JCR), Qualis CAPES, SJR e OpenAlex no Currículo Lattes, com relatórios e autoavaliação CAPES.",
+  "homepage_url": "https://github.com/LaBiOmicS/lattes-metrics",
+  "minimum_chrome_version": "110",
   "permissions": [
     "storage",
     "unlimitedStorage",
-    "tabs",
     "scripting",
     "downloads"
   ],
@@ -44,6 +46,7 @@
       ],
       "js": [
         "scripts/bibliometrics.js",
+        "data/fichas_capes.js",
         "scripts/report_utils.js",
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
@@ -56,6 +59,7 @@
       ],
       "js": [
         "scripts/bibliometrics.js",
+        "data/fichas_capes.js",
         "scripts/report_utils.js",
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
@@ -86,13 +90,10 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "images/*.png",
-        "images/*.jpg",
-        "scripts/*.js"
+        "images/icon-32.png",
+        "scripts/pdf.worker.min.js"
       ],
       "matches": [
-        "http://buscatextual.cnpq.br/*",
-        "https://buscatextual.cnpq.br/*",
         "http://efomento.cnpq.br/*",
         "https://efomento.cnpq.br/*",
         "http://anexosform.cnpq.br/*",

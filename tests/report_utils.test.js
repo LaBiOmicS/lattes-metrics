@@ -435,9 +435,9 @@ describe('corpoTabelaPublicacoes', () => {
 
     test('os intervalos de cada linha saem dos anos recebidos', () => {
         const html = R.corpoTabelaPublicacoes(stats, anos, 'x');
-        assert.ok(html.includes('Total (2000 - 2026)'));
-        assert.ok(html.includes('10 anos (2016 - 2026)'));
-        assert.ok(html.includes('5 anos (2021 - 2026)'));
+        assert.ok(html.includes('Total (2000–2026)'));
+        assert.ok(html.includes('10 anos (2016–2026)'));
+        assert.ok(html.includes('5 anos (2021–2026)'));
     });
 
     // No CV o rotulo do periodo e um <input> editavel; no relatorio e so o numero.
@@ -477,13 +477,13 @@ describe('corpoTabelaContagens', () => {
     test('as colunas sao os quatro periodos, nesta ordem', () => {
         // Concedida: 2 no total, 1 em 10 anos, 0 em 5 anos, 0 no periodo escolhido
         const linha = html().split('<tr').find(l => l.includes('Concedida'));
-        const valores = (linha.match(/center;">(\d+)</g) || []).map(m => m.replace(/\D/g, ''));
+        const valores = (linha.match(/>(\d+)<\/td>/g) || []).map(m => m.replace(/\D/g, ''));
         assert.deepStrictEqual(valores, ['2', '1', '0', '0']);
     });
 
     test('a linha de Total usa os totais de cada periodo', () => {
         const linha = html().split('<tr').find(l => l.includes('>Total<'));
-        const valores = (linha.match(/center;">(\d+)</g) || []).map(m => m.replace(/\D/g, ''));
+        const valores = (linha.match(/>(\d+)<\/td>/g) || []).map(m => m.replace(/\D/g, ''));
         assert.deepStrictEqual(valores, ['5', '3', '1', '0']);
     });
 
@@ -1455,14 +1455,19 @@ describe('opcoesEfetivas / mesclarOpcoes', () => {
         assert.strictEqual(salvo.highJcr, 7);   // o original nao e alterado
     });
 
-    test('o dialogo traz os ids pedidos e o periodo so quando pedido', () => {
+    test('⚙ só com o essencial; limiares, filtros e período no bloco Publicações', () => {
         const ids = { dialogo: 'd', abrir: 'a', high: 'h', low: 'l', custom: 'c', rank: 'r', rotuloRank: 'rr',
             jcr: { high: 'jh', mid: 'jm', low: 'jl', none: 'jn' }, cor: { high: 'ch', mid: 'cm', low: 'cl', none: 'cn' },
             autor: { first: 'af', last: 'al', others: 'ao', gc: 'ag' }, periodo: 'p', restaurar: 'rs', lembrar: 'lb' };
         const o = R.opcoesEfetivas({ highJcr: 6 });
-        const sem = R.dialogoOpcoesHTML({ ids, o, comPeriodo: false });
-        const com = R.dialogoOpcoesHTML({ ids, o, comPeriodo: true });
-        ['id="h" value="6"', 'id="ch"', 'id="rs"', 'id="lb" checked', 'id="rr">1º Autor'].forEach(t => assert.ok(sem.includes(t), t));
+        // ⚙: só o que vale para a extensão inteira (métricas, consulta online, cores, lembrar filtros)
+        const dlg = R.dialogoOpcoesHTML({ ids, o });
+        ['id="ch"', 'id="rs"', 'id="lb" checked', 'data-metrica="qualis"', 'data-consulta-online'].forEach(t => assert.ok(dlg.includes(t), t));
+        ['id="h"', 'id="l"', 'id="c"', 'id="r"', 'id="jh"', 'id="af"', 'name="p"'].forEach(t => assert.ok(!dlg.includes(t), 'fora do ⚙: ' + t));
+        // bloco Publicações: limiares, faixas, autoria, rank e período, com os mesmos ids
+        const sem = R.controlesPublicacoesHTML({ ids, o, comPeriodo: false });
+        const com = R.controlesPublicacoesHTML({ ids, o, comPeriodo: true });
+        ['id="h" value="6"', 'id="l" value="1.5"', 'id="c"', 'id="r" value="1"', 'id="jh" checked', 'id="af" checked', 'id="rr">1º autor'].forEach(t => assert.ok(sem.includes(t), t));
         assert.ok(!sem.includes('name="p"'));
         assert.ok(com.includes('name="p" value="all" checked'));
     });
@@ -1509,15 +1514,27 @@ describe('producao com discentes e egressos', () => {
     ];
     const art = (ano, autores, rank = 1) => ({ year: ano, authors: autores, authorRank: rank });
 
-    test('janela: discente ate a conclusao, egresso ate 5 anos depois', () => {
-        const o = R.orientandosDe(sups, 2026);
+    test('vinculo pelo quadrienio CAPES do artigo: dentro = discente, defendeu antes = egresso', () => {
+        const o = R.orientandosDe(sups, 2026);   // Rafael defendeu em 2020
         const v = (ano) => (R.discentesDoArtigo(art(ano, ['SILVA, J. A.', 'COSTA, R. M.']), o).discentes[0] || {}).vinculo;
-        assert.strictEqual(v(2019), 'discente');
-        assert.strictEqual(v(2020), 'discente');
-        assert.strictEqual(v(2023), 'egresso');
-        assert.strictEqual(v(2025), 'egresso');
-        assert.strictEqual(v(2026), undefined, 'mais de 5 anos depois');
+        assert.strictEqual(v(2018), 'discente', 'quadriênio 2017–2020: estava no curso');
+        assert.strictEqual(v(2020), 'discente', 'defendeu dentro do quadriênio do artigo');
+        assert.strictEqual(v(2021), 'egresso', 'quadriênio 2021–2024: já tinha defendido');
+        assert.strictEqual(v(2026), 'egresso', 'sem limite de anos');
         assert.strictEqual(v(2015), undefined, 'antes do curso');
+    });
+
+    test('defendeu depois do inicio do quadrienio do artigo: discente', () => {
+        const o = R.orientandosDe([{ category: 'Tese de doutorado', status: 'Concluída', year: 2026, reference: 'Rafael Moura Costa. T. 2026.' }], 2026);
+        assert.strictEqual(R.discentesDoArtigo(art(2024, ['SILVA, J. A.', 'COSTA, R. M.']), o).discentes[0].vinculo, 'discente');
+    });
+
+    test('so mestrado e doutorado contam', () => {
+        const o = R.orientandosDe([
+            { category: 'Iniciação científica', status: 'Concluída', year: 2025, reference: 'Rafael Moura Costa. T. 2025.' },
+            { category: 'Supervisão de pós-doutorado', status: 'Em andamento', reference: 'Paulo Roberto Lima. T. Início: 2024.' }
+        ], 2026);
+        assert.deepStrictEqual(o, []);
     });
 
     test('em andamento conta a partir do Inicio', () => {
@@ -1548,9 +1565,12 @@ describe('producao com discentes e egressos', () => {
             { year: 2024, authorCount: 2 }
         ], sups, 2026);
         const st = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2);
-        assert.deepStrictEqual(st.all.discentes, { avaliados: 3, com: 2, discente: 1, egresso: 1, niveis: { mestrado: 2 } });
+        assert.deepStrictEqual(st.all.discentes, { avaliados: 3, com: 2, discente: 1, egresso: 1, ambos: 0, niveis: { mestrado: 2 } });
         const html = R.generateExecutiveSummaryHTML(st, 4);
         assert.ok(html.includes('Com discentes'));
+        assert.ok(html.includes('Com egressos'));
+        assert.ok(html.includes('Com discentes ou egressos'));
+        assert.ok(html.includes('com os dois no mesmo artigo'));
         assert.ok(html.includes('66.7%'));
         const vazio = R.generateExecutiveSummaryHTML(R.calculateReportStats([], [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2), 0);
         assert.ok(vazio.includes('requer autores e orientações do CV Lattes'));
@@ -1691,5 +1711,491 @@ describe('faixas (JCR, Qualis, quartis)', () => {
         assert.match(tab, /3 anos \(2023–2026\)/);
         assert.match(tab, /jcr-metrica-qualis/);
         assert.strictEqual(R.generateFaixasTableHTML([], 7, 1.5), '');
+    });
+
+    test('período escolhido pelo usuário', () => {
+        const anos = pubs.map(p => parseInt(p.year, 10)).filter(a => !isNaN(a));
+        const min = Math.min(...anos), max = Math.max(2026, ...anos);
+        // sem escolha: seletores presentes, nenhuma linha "Selecionado"
+        const semSel = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3);
+        assert.match(semSel, /jcr-faixas-de/);
+        assert.match(semSel, /jcr-faixas-ate/);
+        assert.doesNotMatch(semSel, /escolhido/);
+        // escolha que cobre tudo equivale ao Total
+        assert.strictEqual(R._faixaAnosValida({ de: min, ate: max }, min, max), null);
+        // invertida e fora dos limites: corrigida
+        assert.strictEqual(R._faixaAnosValida({ de: max + 5, ate: min }, min, max), null); // limitada e invertida = tudo
+        assert.deepStrictEqual(R._faixaAnosValida({ de: 2024, ate: 2020 }, 2010, 2026), { de: 2020, ate: 2024 });
+        assert.deepStrictEqual(R._faixaAnosValida({ de: 1990, ate: 2015 }, 2010, 2026), { de: 2010, ate: 2015 });
+        // a linha selecionada conta só os artigos do intervalo
+        const ano = anos[0];
+        const html = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3, { de: ano, ate: ano });
+        const n = anos.filter(a => a === ano).length;
+        assert.match(html, new RegExp(`<b>${ano}</b><div[^>]*>escolhido · ${n} artigos?<`));
+    });
+
+    test('JCR fora por padrão (já está na tabela de publicações), sob pedido dentro', () => {
+        const padrao = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3);
+        assert.match(padrao, /Artigos por faixa: Qualis e quartis/);
+        assert.doesNotMatch(padrao, /Alto \(≥ 7\)/);
+        const comJcr = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3, null, ['jcr', 'qualis']);
+        assert.match(comJcr, /Alto \(≥ 7\)/);
+        assert.match(comJcr, /data-metricas="jcr,qualis"/);
+        assert.doesNotMatch(comJcr, /Quartil SJR/);
+    });
+});
+
+describe('componentes visuais compartilhados', () => {
+    test('cartão: título escapado, classe, recolhível', () => {
+        const c = R.cartaoHTML({ titulo: 'A <b>', corpo: '<p>x</p>', classe: 'k', direita: '3 artigos' });
+        assert.match(c, /class="jcr-cartao k"/);
+        assert.match(c, /A &lt;b&gt;/);
+        assert.match(c, /<p>x<\/p>/);
+        assert.match(c, /3 artigos/);
+        assert.match(R.cartaoHTML({ titulo: 't', recolhivel: true }), /^<details[^>]* open/);
+        assert.doesNotMatch(R.cartaoHTML({ titulo: 't', recolhivel: true, aberto: false }), / open/);
+    });
+
+    test('gráficos e tabelas usam o mesmo cartão', () => {
+        const p = [{ year: '2020', jif: '3', authorRank: 1, totalAuthors: 2 }];
+        [R.generateHistogramHTML(p, 7, 1.5), R.generatePapersPerYearGraphHTML(p, 7, 1.5),
+         R.generateAuthorRankHistogramHTML(p, 7, 1.5), R.generateSupervisionsPerYearGraphHTML([]),
+         R.generateQuadrienioTableHTML(p, {}, [], 2026), R.generateFaixasTableHTML(p, 7, 1.5, 2026)]
+            .forEach(h => assert.match(h, /class="jcr-cartao/));
+    });
+
+    test('tabelas originais no mesmo cartão, com cabeçalho de uma linha', () => {
+        const st = (n) => ({ total: { count: n, sum: 2 * n, countWithJcr: n, firstAuthorCount: 1, lastAuthorCount: 0, sumAuthorsNonGc: 3 * n, countNonGc: n, gcCount: 0 },
+            high: { count: 1, sum: 8 }, mid: { count: n - 1, sum: 2 }, low: { count: 0, sum: 0 }, noJcr: 0,
+            citations: { wos: { sum: 5, hIndex: 2 }, scopus: { sum: 6, hIndex: 3 } } });
+        const stats = { all: st(4), last10: st(3), recent: st(2), custom: st(1), minYear: 2010, maxYear: 2026, customYears: 3 };
+        const anos = { min: 2010, max: 2026, last10: 2016, recent: 2021 };
+        const pub = R.tabelaPublicacoesHTML(stats, anos, '3 anos (2023 - 2026)', { alto: 7, baixo: 1.5, chave: 'publicacoes' });
+        assert.match(pub, /class="jcr-cartao rodape-cv jcr-tabela/);
+        assert.match(pub, /id="tbody-publicacoes"/);
+        assert.match(pub, /id="cartao-corpo-publicacoes"/);
+        assert.match(pub, /data-target="publicacoes">▾</);
+        assert.strictEqual((pub.match(/<thead><tr>/g) || []).length, 1);
+        assert.match(pub, /Alto \(≥ 7\)/);
+        const cit = R.generateCitationTableHTML(stats);
+        assert.match(cit, /class="jcr-cartao rodape-cv jcr-tabela/);
+        assert.match(cit, /Índice H Scopus/);
+        const recolhida = R.tabelaCartaoHTML({ titulo: 'X', chave: 'x', recolhida: true });
+        assert.match(recolhida, /data-target="x">▸</);
+        assert.match(recolhida, /id="cartao-corpo-x"[^>]*display: none/);
+    });
+
+    test('grade com ids para redesenho', () => {
+        const g = R.gradeHTML([{ id: 'a', html: 'X' }, 'Y', null], 400);
+        assert.match(g, /id="a"[^>]*min-width: 300px|id="a"[^>]*min-width: 400px/);
+        assert.strictEqual((g.match(/flex: 1;/g) || []).length, 2);
+    });
+});
+
+describe('metricasDoArtigo e a linha copiada', () => {
+    const P = { year: 2024, jif: 4.51, reference: 'SILVA, A. Titulo.', qualis: 'A1', sjr: 1.234, quartilSjr: 'Q1',
+                oaImpacto: 3.2, oaQuartil: 'Q2', doaj: true };
+
+    test('leva Qualis, SJR, OpenAlex e DOAJ, como o painel do CV', () => {
+        assert.deepStrictEqual(R.metricasDoArtigo(P).map(s => s.texto),
+            ['Qualis A1', 'SJR 1,234 · Q1', 'OpenAlex 3,2 · Q2', 'DOAJ']);
+    });
+
+    test('métrica desligada no ⚙ não aparece; sem valor não há selo', () => {
+        assert.deepStrictEqual(R.metricasDoArtigo(P, { qualis: false, openalex: false }).map(s => s.texto), ['SJR 1,234 · Q1']);
+        assert.deepStrictEqual(R.metricasDoArtigo({ qualis: 'NC', sjr: null }), []);
+    });
+
+    test('a cópia em texto inclui as métricas e respeita a caixa Periódico', () => {
+        assert.strictEqual(R.publicacaoEmLinha(P, {}),
+            'SILVA, A. Titulo. | JCR: 4.510 | Qualis A1 | SJR 1,234 · Q1 | OpenAlex 3,2 · Q2 | DOAJ');
+        assert.strictEqual(R.publicacaoEmLinha(P, { periodico: false }), 'SILVA, A. Titulo. | JCR: 4.510');
+    });
+});
+
+describe('orientacoesConcluidasPorAno', () => {
+    test('cada concluída no seu ano e nível; em andamento só contadas à parte', () => {
+        const r = R.orientacoesConcluidasPorAno([
+            { category: 'Dissertação de mestrado', status: 'Concluída', year: 2020 },
+            { category: 'Iniciação científica', status: 'Concluída', year: 2020 },
+            { category: 'Tese de doutorado', status: 'Em andamento', year: NaN },
+            { category: 'Trabalho de conclusão de curso de graduação', status: 'Concluída', year: 2021 }
+        ], 2024);
+        assert.strictEqual(r.emAndamento, 1);
+        assert.strictEqual(r.porAno[2020].mestrado, 1);
+        assert.strictEqual(r.porAno[2020].ic, 1);
+        assert.strictEqual(r.porAno[2020].total, 2);
+        assert.strictEqual(r.porAno[2021].outras, 1);
+    });
+});
+
+describe('tabelasPorIndicadorHTML', () => {
+    const anos = { min: 2015, max: 2026, last10: 2016, recent: 2021, custom: 2025 };
+    const pubs = [
+        { year: 2024, qualis: 'A1', qualisPontos: 100, sjr: 2.0, quartil: 'Q1', oaImpacto: 4, oaQuartil: 'Q1' },
+        { year: 2018, qualis: 'B1', qualisPontos: 40, sjr: 0.5, quartil: 'Q3' },
+        { year: 2015, qualis: 'NC', qualisPontos: 0 }
+    ];
+    const html = R.tabelasPorIndicadorHTML(pubs, anos, '1 ano (2025 - 2026)', 7, 1.5);
+
+    test('um cartão por indicador, escondível pelo ⚙', () => {
+        ['jcr-metrica-qualis', 'jcr-metrica-sjr', 'jcr-metrica-openalex'].forEach(c => assert.ok(html.includes(c), c));
+        ['Qualis CAPES 2021–2024', 'SJR (SCImago) e quartil', 'Impacto OpenAlex e quartil'].forEach(t => assert.ok(html.includes(t), t));
+    });
+
+    test('mesmos quatro períodos da tabela do JCR', () => {
+        ['Total (2015–2026)', '10 anos (2016–2026)', '5 anos (2021–2026)', '1 ano (2025–2026)'].forEach(t => assert.ok(html.includes(t), t));
+    });
+
+    test('soma e média: pontos Qualis por artigo; SJR só entre os que têm valor', () => {
+        assert.ok(html.includes('>140<'), 'Σ pontos no total');
+        assert.ok(html.includes('>46.7<'), 'μ pontos = 140/3');
+        assert.ok(html.includes('>2.50<') && html.includes('>1.25<'), 'Σ e μ SJR');
+    });
+
+    test('sem publicações, nada', () => {
+        assert.strictEqual(R.tabelasPorIndicadorHTML([], anos, '', 7, 1.5), '');
+    });
+});
+
+describe('autoavaliacao: sem leitura interpretativa (SWOT retirada)', () => {
+    const sugerida = { id: 'metas', nome: 'Minhas metas', tipo: 'metas', valores: Object.assign({}, R.METAS_SUGERIDAS) };
+    const area = { id: 'a', nome: 'Área X', tipo: 'area', valores: { artigosAno: 2, mediaJcr: 3, doutoradosAno: 1, patentesAno: 1 } };
+    const cfg = (ref, pares) => ({
+        anterior: { rotulo: '2021–2024', valores: { artigosAno: 1, mediaJcr: 2, doutoradosAno: 2, patentesAno: 0.5 } },
+        atual: { rotulo: '2025–2028', valores: { artigosAno: 3, mediaJcr: 1.5, doutoradosAno: 0.8, patentesAno: 0.5 } },
+        ref, referencias: [ref], refAtiva: ref.id, pares
+    });
+
+    test('sem quadrantes nem textos de avaliação', () => {
+        const h = R.autoavaliacaoHTML(cfg(area, null));
+        ['Forças', 'Fraquezas', 'Oportunidades', 'Ameaças', 'SWOT'].forEach(t => assert.ok(!h.includes(t), t));
+        assert.strictEqual(R.swotDaAutoavaliacao, undefined);
+        assert.ok(!h.includes('jcr-aval-leitura'), 'sem aviso nem pares, sem bloco');
+    });
+
+    test('metas sugeridas não editadas: aviso', () => {
+        assert.ok(R.ehReferenciaSugerida(sugerida));
+        assert.ok(!R.ehReferenciaSugerida(area));
+        assert.ok(!R.ehReferenciaSugerida(Object.assign({}, sugerida, { valores: Object.assign({}, sugerida.valores, { artigosAno: 5 }) })));
+        assert.match(R.autoavaliacaoHTML(cfg(sugerida, null)), /ainda não editadas/);
+    });
+
+    test('pares identificados na nota', () => {
+        const pares = { rotulo: 'banco · 4 CVs', listas: { artigosAno: [1, 1, 2, 2], mediaJcr: [3, 4, 5, 6] } };
+        assert.match(R.autoavaliacaoHTML(cfg(area, pares)), /banco · 4 CVs: os CVs salvos neste navegador/);
+    });
+});
+
+describe('Seus gráficos (serieDoGrafico)', () => {
+    const fontes = {
+        publications: [
+            { year: 2022, jif: 8, qualis: 'A1', authorRank: 1, wosCitations: 5 },
+            { year: 2022, jif: 2, qualis: 'B1', isLastAuthor: true },
+            { year: 2024, jif: 0, qualis: 'NC' }
+        ],
+        supervisions: { raw: [{ category: 'Dissertação de mestrado', status: 'Concluída', year: 2023 }] },
+        patents: [{ year: 2021 }], events: [], alto: 7, baixo: 1.5, anoAtual: 2025
+    };
+
+    test('contagem por ano, preenchendo anos vazios até o ano atual', () => {
+        const s = R.serieDoGrafico(fontes, { indicador: 'artigos' });
+        assert.deepStrictEqual(s.anos, [2022, 2023, 2024, 2025]);
+        assert.deepStrictEqual(s.series[0].valores, [2, 0, 1, 0]);
+    });
+
+    test('divisão por faixa de JCR empilha só as faixas com dados', () => {
+        const s = R.serieDoGrafico(fontes, { indicador: 'artigos', divisao: 'jcr' });
+        assert.deepStrictEqual(s.series.map(x => x.rotulo), ['Alto', 'Médio', 'Sem']);
+    });
+
+    test('média ignora artigos sem valor; acumulado não vale para média', () => {
+        const s = R.serieDoGrafico(fontes, { indicador: 'jcrMedia', acumulado: true });
+        assert.strictEqual(s.cfg.acumulado, false);
+        assert.deepStrictEqual(s.series[0].valores, [5, null, null, null]);
+    });
+
+    test('acumulado, intervalo de anos e outras fontes', () => {
+        assert.deepStrictEqual(R.serieDoGrafico(fontes, { indicador: 'artigos', acumulado: true }).series[0].valores, [2, 2, 3, 3]);
+        assert.deepStrictEqual(R.serieDoGrafico(fontes, { indicador: 'artigos', de: 2023, ate: 2024 }).anos, [2023, 2024]);
+        assert.deepStrictEqual(R.serieDoGrafico(fontes, { indicador: 'orientacoes', de: 2023, ate: 2023 }).series[0].valores, [1]);
+        assert.deepStrictEqual(R.serieDoGrafico(fontes, { indicador: 'patentes', de: 2021, ate: 2021 }).series[0].valores, [1]);
+    });
+
+    test('configuração inválida é descartada; o cartão exporta os dados', () => {
+        assert.strictEqual(R.graficoValido({ indicador: 'nao-existe' }), null);
+        assert.strictEqual(R.graficoValido({ indicador: 'patentes', divisao: 'jcr' }).divisao, '');
+        const html = R.graficoPersonalizadoHTML(fontes, { indicador: 'artigos', tipo: 'linha' }, 0);
+        assert.match(html, /<svg/);
+        assert.match(html, /data-dados=/);
+        assert.match(html, /data-grafico-remover="0"/);
+    });
+});
+
+describe('Análise com IA: só indicadores', () => {
+    const aval = {
+        ref: { id: 'a', nome: 'Área X', tipo: 'area', valores: { artigosAno: 2 } },
+        anterior: { rotulo: '2021–2024', valores: { artigosAno: 1 } },
+        atual: { rotulo: '2025–2028', valores: { artigosAno: 3 }, parcial: 1.9 },
+        pares: null
+    };
+    const pubs = [{ year: 2025, paperTitle: 'TITULO SECRETO', journalName: 'Revista Secreta', authors: 'FULANO, A.', qualis: 'A1' }];
+
+    test('o pacote não leva nomes, títulos nem periódicos', () => {
+        const p = R.pacoteParaIA({ aval, quadrienios: R.indicadoresPorQuadrienio(pubs, {}, [], 2026) });
+        const txt = JSON.stringify(p);
+        ['TITULO SECRETO', 'Revista Secreta', 'FULANO'].forEach(t => assert.ok(!txt.includes(t), t));
+        const art = p.indicadores_de_autoavaliacao.find(i => i.indicador === 'Artigos por ano');
+        assert.deepStrictEqual([art.quadrienio_anterior, art.quadrienio_atual, art.referencia], [1, 3, 2]);
+        assert.ok(p.producao_por_quadrienio.length >= 1);
+    });
+
+    test('metas sugeridas não vão como referência', () => {
+        const p = R.pacoteParaIA({ aval, referenciaSugerida: true });
+        assert.match(p.referencia, /nenhuma válida/);
+        assert.ok(p.indicadores_de_autoavaliacao.every(i => i.referencia === null));
+    });
+
+    test('o prompt proíbe inventar e embute o JSON', () => {
+        const pr = R.promptParaIA({ a: 1 });
+        assert.match(pr, /Não invente/);
+        assert.match(pr, /"a": 1/);
+    });
+
+    test('markdown da resposta é escapado', () => {
+        const h = R.markdownSimplesHTML('## Título\n- **forte** <script>x</script>\n1. um');
+        assert.ok(!h.includes('<script>'));
+        assert.match(h, /<h4[^>]*>Título<\/h4>/);
+        assert.match(h, /<li><strong>forte<\/strong> &lt;script&gt;/);
+        assert.match(h, /<ol/);
+    });
+
+    test('desligada ou sem chave: só a explicação, sem botão', () => {
+        assert.ok(!R.analiseIAHTML(R.iaEfetiva({ ativa: true }), {}).includes('data-ia-gerar'));
+        assert.ok(R.analiseIAHTML(R.iaEfetiva({ ativa: true, chave: 'k' }), {}).includes('data-ia-gerar'));
+        assert.strictEqual(R.iaEfetiva({ modelo: 'x/../y' }).modelo, R.IA_MODELO_PADRAO);
+    });
+});
+
+describe('Lembrete de atualização do Lattes', () => {
+    test('lê a data do texto do currículo', () => {
+        assert.strictEqual(R.dataDeAtualizacaoLattes('Última atualização do currículo em 4/03/2025'), '2025-03-04');
+        assert.strictEqual(R.dataDeAtualizacaoLattes('nada aqui'), '');
+    });
+
+    test('vence pelo número de meses, e o adiamento segura', () => {
+        const base = { meses: 6, id: '1234567890123456', ultimaAtualizacao: '2025-01-10' };
+        assert.strictEqual(R.situacaoDoLembrete(base, new Date(2025, 6, 9)).vencido, false);   // 5 meses e pouco
+        const s = R.situacaoDoLembrete(base, new Date(2025, 6, 10));
+        assert.strictEqual(s.vencido, true);
+        assert.strictEqual(s.mesesDesde, 6);
+        assert.strictEqual(R.situacaoDoLembrete(Object.assign({ adiadoAte: '2025-08-01' }, base), new Date(2025, 6, 10)).vencido, false);
+        assert.strictEqual(R.situacaoDoLembrete(Object.assign({}, base, { meses: 0 }), new Date(2030, 0, 1)).vencido, false);
+    });
+});
+
+describe('Easter egg: Lattinho', () => {
+    test('personagem próprio em SVG e dicas só sobre a extensão', () => {
+        const svg = R._mascoteSVG();
+        assert.match(svg, /^<svg/);
+        assert.ok(!/clipp/i.test(svg));
+        assert.ok(R.DICAS_MASCOTE.length >= 8);
+        assert.match(R.DICAS_MASCOTE[0], /Lattinho/);
+    });
+});
+
+describe('Destaques de publicações', () => {
+    test('no máximo 2 por ano: mais critérios, depois JCR', () => {
+        const muitos = [1, 2, 3, 4].map(i => ({ year: 2025, paperTitle: 'T' + i, reference: 'T' + i, impactFactor: 5 + i, qualis: i === 1 ? 'A1' : 'B1' }));
+        const d = R.destaquesDePublicacoes(muitos, { alto: 5, anoAtual: 2026 });
+        assert.strictEqual(d.porAno[2025].qualificados, 4);
+        assert.deepStrictEqual(d.porAno[2025].itens.map(i => i.pub.paperTitle), ['T1', 'T4'], 'T1 tem 2 critérios; depois o maior JCR');
+        assert.strictEqual(R.destaquesDePublicacoes(muitos, { alto: 5, anoAtual: 2026, limitePorAno: 0 }).porAno[2025].itens.length, 4);
+    });
+
+    const pubs = [
+        { year: 2025, paperTitle: 'A', reference: 'A. Rev, 2025.', impactFactor: 6, qualis: 'A1', quartil: 'Q1' },
+        { year: 2025, paperTitle: 'B', reference: 'B. Rev, 2025.', impactFactor: 1, qualis: 'B2' },
+        { year: 2026, paperTitle: 'C', reference: 'C. Rev, 2026.', impactFactor: 2, qualis: 'A3', oaQuartil: 'Q1' },
+        { year: 2019, paperTitle: 'D', reference: 'D. Rev, 2019.', impactFactor: 9 }
+    ];
+
+    test('critérios por artigo e ordem por número de critérios', () => {
+        const d = R.destaquesDePublicacoes(pubs, { alto: 5, anoAtual: 2026 });
+        assert.deepStrictEqual(d.quadrienio, { ini: 2025, fim: 2028 });
+        assert.deepStrictEqual(d.anos, [2026, 2025, 2019]);
+        assert.strictEqual(d.porAno[2025].total, 2);
+        assert.deepStrictEqual(d.porAno[2025].itens.map(i => i.criterios), [['jcr', 'qualis', 'sjr']]);
+        assert.deepStrictEqual(d.porAno[2026].itens[0].criterios, ['qualis', 'oa']);
+        assert.deepStrictEqual(d.porAno[2019].itens[0].criterios, ['jcr']);
+    });
+
+    test('métrica desligada sai dos critérios', () => {
+        const d = R.destaquesDePublicacoes(pubs, { alto: 5, anoAtual: 2026, metricas: { qualis: false } });
+        assert.ok(!d.criterios.some(c => c.chave === 'qualis'));
+        assert.strictEqual(d.porAno[2025].itens[0].criterios.indexOf('qualis'), -1);
+    });
+
+    test('HTML: quadriênio atual primeiro, anos ocultos e fora da exportação', () => {
+        const h = R.destaquesHTML(pubs, { alto: 5, anoAtual: 2026 });
+        assert.match(h, /Destaques de publicações/);
+        assert.match(h, /Quadriênio atual \(2025–2028\)/);
+        assert.match(h, /<strong>2<\/strong> destaque\(s\) \(até 2 por ano\) entre 2 artigo\(s\) que atendem algum critério, de 3 no período/);
+        assert.match(h, /data-alternativa="2019" class="jcr-nao-exportar" style="display: none;"/);
+        assert.match(h, /JCR ≥ 5/);
+    });
+});
+
+describe('Resumo por período', () => {
+    test('seletor com os quatro períodos; o escolhido visível', () => {
+        const pubs = [{ year: 2010, impactFactor: 3 }, { year: 2024, impactFactor: 6 }];
+        const st = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2021, 2016, 2021, 5, 2);
+        const h = R.generateExecutiveSummaryHTML(st, 2, { periodo: 'recent', rotulos: { all: 'Toda a carreira', last10: '10 anos', recent: '5 anos', custom: 'Custom' } });
+        assert.match(h, /data-jcr-alternar/);
+        assert.match(h, /<option value="recent" selected>5 anos/);
+        assert.match(h, /data-alternativa="recent" class="" style=""/);
+        assert.match(h, /data-titulo="Visão geral: 5 anos"/);
+        assert.ok(!/data-jcr-alternar/.test(R.generateExecutiveSummaryHTML(st, 2)), 'sem rótulos, sem seletor');
+    });
+
+    test('discentes, egressos e os dois no mesmo artigo', () => {
+        const sups = [
+            { category: 'Dissertação de mestrado', status: 'Concluída', year: 2020, reference: 'Rafael Moura Costa. T. 2020.' },
+            { category: 'Tese de doutorado', status: 'Em andamento', reference: 'Paulo Roberto Lima. T. Início: 2023.' }
+        ];
+        const pubs = R.marcarDiscentes([{ year: 2024, authors: ['SILVA, J.', 'COSTA, R. M.', 'LIMA, P. R.'], authorRank: 1 }], sups, 2026);
+        const st = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2022, 2016, 2021, 5, 2);
+        assert.deepStrictEqual([st.all.discentes.discente, st.all.discentes.egresso, st.all.discentes.ambos], [1, 1, 1]);
+    });
+});
+
+describe('Autoavaliação: JCR ≥ valor e orientações por nível', () => {
+    test('rótulo do JCR leva o valor escolhido', () => {
+        const ind = R.INDICADORES_AVALIACAO.find(i => i.chave === 'altoAno');
+        assert.strictEqual(R.rotuloAval(ind, 4.5), 'Artigos com JCR ≥ 4,5 por ano');
+        assert.match(R.autoavaliacaoHTML({ alto: 7, ref: { valores: {} }, atual: { valores: {} }, anterior: { valores: {} } }), /Artigos com JCR ≥ 7 por ano/);
+    });
+
+    test('mestrado, doutorado e IC separados', () => {
+        const chaves = R.INDICADORES_AVALIACAO.map(i => i.chave);
+        ['mestradosAno', 'doutoradosAno', 'icAno'].forEach(k => assert.ok(chaves.includes(k), k));
+        assert.ok(!chaves.includes('orientacoesAno'));
+        const c = R.indicadoresDoIntervalo({ supervisions: { concluded: {
+            'Dissertação de mestrado': [2025, 2026], 'Tese de doutorado': [2025], 'Iniciação científica': [2025, 2025, 2019],
+            'Iniciação científica (Coorientador)': [2025] } } }, 2025, 2028, 5, 2);
+        assert.deepStrictEqual([c.mestrados, c.doutorados, c.ics], [2, 1, 2]);
+    });
+
+    test('CSV antigo com o nome anterior ainda é lido', () => {
+        const [r] = R.lerReferencias('nome,indicador,valor\nX,Artigos em JCR alto por ano,0.5\nX,Doutorados concluídos por ano,0.3\n');
+        assert.strictEqual(Number(r.valores.altoAno), 0.5);
+        assert.strictEqual(Number(r.valores.doutoradosAno), 0.3);
+    });
+});
+
+describe('Orientações por ano: paleta própria', () => {
+    test('não usa as cores das faixas de JCR', () => {
+        const h = R.generateSupervisionsPerYearGraphHTML([{ category: 'Tese de doutorado', status: 'Concluída', year: 2024, reference: 'x' }]);
+        assert.ok(h.includes(R.CORES_ORIENTACAO.doutorado));
+        assert.ok(!h.includes(R.GRAPH_COLORS.highJcr));
+        assert.strictEqual(R.tipoDeOrientacao({ category: 'Trabalho de conclusão de curso de graduação' }), 'outras');
+    });
+});
+
+describe('Programas de pós-graduação (pelas orientações)', () => {
+    const sups = [
+        { category: 'Tese de doutorado', status: 'Em andamento', reference: 'Bruno Lima. T. Início: 2024. Tese (Doutorado em Física) - Universidade Federal do Ceará, CAPES. (Orientador).' },
+        { category: 'Dissertação de mestrado', status: 'Concluída', year: 2025, reference: 'Ana Souza. T. 2025. Dissertação (Mestrado em Física) - Universidade Federal do Ceará, CNPq.' },
+        { category: 'Dissertação de mestrado', status: 'Concluída', year: 2015, reference: 'Caio Reis. T. 2015. Dissertação (Mestrado Profissional em Ensino de Física) - UFRN.' },
+        { category: 'Dissertação de mestrado (Coorientador)', status: 'Concluída', year: 2025, reference: 'Dora Paz. T. 2025. Dissertação (Mestrado em Química) - UFPE, CAPES.' },
+        { category: 'Iniciação científica', status: 'Concluída', year: 2025, reference: 'Eva Luz. T. 2025. Iniciação Científica (Graduando em Física) - UFC.' },
+        { category: 'Dissertação de mestrado', status: 'Em andamento', area: 'Programa de Pós-Graduação em Engenharia Biomédica', institution: 'UMC', reference: 'x' }
+    ];
+
+    test('agrupa por programa e instituição; em andamento = atual', () => {
+        const l = R.programasDePosGraduacao(sups, 2026);
+        assert.deepStrictEqual(l.map(r => [r.programa, r.instituicao, r.situacao]), [
+            ['Física', 'Universidade Federal do Ceará', 'atual'],
+            ['Engenharia Biomédica', 'UMC', 'atual'],
+            ['Química', 'UFPE', 'recente'],
+            ['Ensino de Física', 'UFRN', 'anterior']
+        ]);
+        const fis = l[0];
+        assert.deepStrictEqual([fis.andamento.doutorado, fis.concluidas.mestrado, fis.ultimoAno], [1, 1, 2025]);
+        assert.strictEqual(l[2].coorientacao, 1);
+    });
+
+    test('cartão só quando existe', () => {
+        assert.strictEqual(R.programasHTML([sups[4]], 2026), '');
+        const h = R.programasHTML(sups, 2026);
+        assert.match(h, /Programas de pós-graduação/);
+        assert.match(h, /2 com orientação em andamento/);
+        assert.match(h, /1 doutorado em andamento/);
+        assert.match(h, /não informa o credenciamento/);
+    });
+});
+
+describe('Easter egg: gatilhos do Lattinho', () => {
+    const docFalso = () => {
+        const ouv = {}, attrs = {};
+        return {
+            ouv, body: {}, defaultView: {},
+            documentElement: { hasAttribute: k => k in attrs, setAttribute: (k, v) => { attrs[k] = v; } },
+            addEventListener: (t, f) => { (ouv[t] = ouv[t] || []).push(f); }
+        };
+    };
+    const comStubs = (fn) => {
+        const orig = { m: R.mostrarMascote, s: R.salvarOpcoes, l: R.lerOpcoes };
+        let acordou = 0;
+        R.mostrarMascote = () => { acordou++; };
+        R.salvarOpcoes = async () => ({});
+        R.lerOpcoes = async () => ({});
+        try { fn(() => acordou); } finally { R.mostrarMascote = orig.m; R.salvarOpcoes = orig.s; R.lerOpcoes = orig.l; }
+    };
+
+    test('digitar "lattes" acorda; dentro de campo de texto não', () => comStubs(acordou => {
+        const d = docFalso();
+        R.ligarMascote(d);
+        const tecla = (key, tagName = 'DIV') => d.ouv.keydown.forEach(f => f({ key, target: { tagName } }));
+        'lattes'.split('').forEach(k => tecla(k, 'INPUT'));
+        assert.strictEqual(acordou(), 0);
+        'lattes'.split('').forEach(k => tecla(k));
+        assert.strictEqual(acordou(), 1);
+    }));
+
+    test('código Konami e 5 cliques no título acordam; liga uma vez só', () => comStubs(acordou => {
+        const d = docFalso();
+        R.ligarMascote(d);
+        R.ligarMascote(d);
+        assert.strictEqual(d.ouv.keydown.length, 1);
+        ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']
+            .forEach(key => d.ouv.keydown.forEach(f => f({ key, target: { tagName: 'DIV' } })));
+        assert.strictEqual(acordou(), 1);
+        const titulo = { closest: () => ({}) };
+        for (let i = 0; i < 5; i++) d.ouv.click.forEach(f => f({ target: titulo }));
+        assert.strictEqual(acordou(), 2);
+    }));
+});
+
+describe('Orientações concluídas por ano: leitura', () => {
+    const sups = [
+        { category: 'Tese de doutorado', status: 'Concluída', year: 2024, reference: 'a' },
+        { category: 'Dissertação de mestrado', status: 'Concluída', year: 2024, reference: 'b' },
+        { category: 'Iniciação científica', status: 'Concluída', year: 2024, reference: 'c' },
+        { category: 'Iniciação científica', status: 'Concluída', year: 2025, reference: 'd' },
+        { category: 'Tese de doutorado', status: 'Em andamento', reference: 'e' }
+    ];
+    test('seletor só pós-graduação / graduação; legenda com totais e sentido da pilha', () => {
+        const h = R.generateSupervisionsPerYearGraphHTML(sups, 2026);
+        assert.match(h, /Só pós-graduação/);
+        assert.match(h, /data-alternativa="pos" class="jcr-nao-exportar" style="display: none;"/);
+        assert.match(h, /Doutorado <strong>1<\/strong>/);
+        assert.match(h, /Iniciação científica <strong>2<\/strong>/);
+        assert.match(h, /de baixo para cima na barra/);
+        assert.match(h, /1 em andamento/);
+    });
+    test('só um grupo de níveis: sem seletor', () => {
+        const h = R.generateSupervisionsPerYearGraphHTML(sups.slice(0, 2), 2026);
+        assert.ok(!/data-jcr-alternar/.test(h));
     });
 });

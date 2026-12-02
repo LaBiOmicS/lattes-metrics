@@ -11,6 +11,10 @@
 * piccTools continua **desabilitado por padrão** e fora de todo texto público.
 * Versão do `dist/manifest.json` incrementada em relação à publicada.
 * `chrome_store_description.md` (e a versão no topo dele e no README) atualizados com o que muda para o usuário.
+* `node --test` passa e `tools/build_release.sh` gera o zip (manifest na raiz, sem arquivos ocultos).
+* Descrição do `manifest.json` com até 132 caracteres; nenhuma permissão sem uso no código.
+* Política de privacidade publicada (`PRIVACY.md` no GitHub) e o link dela no campo "Privacy policy" do Developer Console.
+* Capturas de tela 1280×800 ou 640×400 (pasta `store_screenshots/`) e ícone 128×128.
 
 --------------------------------------------------
 
@@ -32,7 +36,8 @@
 > * `plsql1.cnpq.br` — frozen (archived) Lattes CVs linked from the proposals.
 >
 > The extension only reads pages the signed-in user can already open by hand; it never
-> creates sessions, never sends data to third parties, and stores everything locally.
+> creates sessions and stores everything locally. It sends nothing to third parties unless the
+> user turns on one of the optional online features described below.
 
 **Português (para conferência do desenvolvedor):**
 > * `busca-cv-lattes.cnpq.br` — o novo site do currículo Lattes (2026). Mesmo propósito; os
@@ -48,7 +53,38 @@
 > * `plsql1.cnpq.br` — currículos Lattes congelados vinculados às propostas.
 >
 > A extensão só lê páginas que o usuário autenticado já consegue abrir manualmente; não
-> cria sessões, não envia dados a terceiros e guarda tudo localmente.
+> cria sessões e guarda tudo localmente. Só fala com terceiros se o usuário ligar um dos
+> recursos online opcionais descritos abaixo.
+
+--------------------------------------------------
+
+### 📝 COMUNICAÇÃO COM SERVIÇOS EXTERNOS (SÓ QUANDO O USUÁRIO LIGA — PRÁTICAS DE PRIVACIDADE)
+
+**English (for the Privacy practices / data usage form):**
+> By default everything stays in the browser. Two optional features, both off by default and
+> turned on by the user in the ⚙ settings, contact third-party services directly from the
+> user's browser (no server of ours in between):
+> * **Online lookup (OpenAlex / Crossref)** — sends the DOIs of the articles in the CV being
+>   viewed to compute open citation counts and h-index.
+> * **AI analysis (Google Gemini)** — uses the user's own Gemini API key and sends **only
+>   aggregated indicators** (counts, rates and averages per CAPES quadrennium, and the
+>   indicators of the chosen CAPES evaluation form). No names, article titles, journals,
+>   co-authors or the CV itself are sent. The request goes from the report page straight to
+>   generativelanguage.googleapis.com; the key is stored locally and never leaves the
+>   browser except in that request.
+> No data is sold, shared or used for any purpose other than the feature the user turned on.
+
+**Português (para conferência do desenvolvedor):**
+> Por padrão tudo fica no navegador. Dois recursos opcionais, desligados por padrão e ligados
+> pelo próprio usuário no ⚙, falam direto do navegador com serviços de terceiros (sem servidor
+> nosso no meio):
+> * **Consulta online (OpenAlex / Crossref)** — envia os DOIs dos artigos do currículo aberto
+>   para calcular citações e índice H em fontes abertas.
+> * **Análise com IA (Google Gemini)** — usa a chave de API do próprio usuário e envia **só
+>   indicadores agregados** (contagens, taxas e médias por quadriênio CAPES e os indicadores da
+>   ficha da área escolhida). Não vão nomes, títulos, periódicos, coautores nem o currículo.
+>   A chave fica guardada localmente.
+> Nenhum dado é vendido, compartilhado ou usado para outra finalidade.
 
 --------------------------------------------------
 
@@ -57,8 +93,19 @@
 > * `storage` / `unlimitedStorage` — o banco de dados de currículos e propostas fica no
 >   navegador do usuário; `unlimitedStorage` é necessário porque cópias de currículos e
 >   documentos ultrapassam a cota padrão.
-> * `tabs` — abrir a página do banco de dados e os relatórios em novas abas.
-> * `scripting` — anotar o currículo aberto e montar os relatórios na própria página.
+> * `scripting` — ler, numa aba em segundo plano que é fechada em seguida, o índice H e as
+>   citações públicas do perfil ResearcherID / Web of Science do pesquisador (só nesses dois
+>   hosts, que estão em `host_permissions`).
+> * (sem `tabs`) — abrir o banco e os relatórios em novas abas não precisa dessa permissão,
+>   que mostraria ao usuário o aviso "ler o histórico de navegação". Ela foi retirada na 1.14.0.
+
+**English:**
+> * `storage` / `unlimitedStorage` — the CV and proposal database lives in the user's browser;
+>   unlimited storage is needed because CV and document copies exceed the default quota.
+> * `scripting` — reads, in a background tab that is closed right after, the public h-index and
+>   citation figures of the researcher's ResearcherID / Web of Science profile (only on those
+>   two hosts, listed in `host_permissions`).
+> * `downloads` — see below.
 
 --------------------------------------------------
 

@@ -465,3 +465,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
 });
+
+// ---------------------------------------------------------------------------
+// Lembrete de atualização do Lattes: "!" no ícone da extensão quando o currículo
+// marcado como do pesquisador passou do prazo escolhido no ⚙. Mesma regra de
+// JCRReportUtils.situacaoDoLembrete (report_utils.js não é carregado aqui).
+// Sem alarmes nem notificações: recalcula ao abrir o navegador, ao instalar e
+// quando o painel/⚙ avisam (ação lembrete_badge).
+// ---------------------------------------------------------------------------
+function atualizarBadgeDoLembrete() {
+    chrome.storage.local.get('jcr_lattes_settings', (r) => {
+        if (chrome.runtime.lastError || !chrome.action) return;
+        const l = ((r && r.jcr_lattes_settings) || {}).lembrete || {};
+        const meses = [3, 6, 12, 24].includes(parseInt(l.meses, 10)) ? parseInt(l.meses, 10) : 0;
+        let vencido = false, desde = 0;
+        if (meses && /^\d{16}$/.test(l.id || '') && /^\d{4}-\d{2}-\d{2}$/.test(l.ultimaAtualizacao || '')) {
+            const [a, m, d] = l.ultimaAtualizacao.split('-').map(Number);
+            const hoje = new Date();
+            desde = (hoje.getFullYear() - a) * 12 + (hoje.getMonth() + 1 - m) - (hoje.getDate() < d ? 1 : 0);
+            const hojeIso = hoje.toISOString().slice(0, 10);
+            vencido = desde >= meses && !(l.adiadoAte && l.adiadoAte > hojeIso);
+        }
+        chrome.action.setBadgeText({ text: vencido ? '!' : '' });
+        if (vencido) chrome.action.setBadgeBackgroundColor({ color: '#B26A00' });
+        chrome.action.setTitle({ title: vencido ? `Seu Lattes está há ${desde} meses sem atualização` : 'Lattes Metrics' });
+    });
+}
+chrome.runtime.onStartup.addListener(atualizarBadgeDoLembrete);
+chrome.runtime.onInstalled.addListener(atualizarBadgeDoLembrete);
+chrome.runtime.onMessage.addListener((request) => {
+    if (request && request.action === 'lembrete_badge') atualizarBadgeDoLembrete();
+});
