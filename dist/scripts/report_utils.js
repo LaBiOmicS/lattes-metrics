@@ -44,7 +44,11 @@ window.JCRReportUtils = {
         author: { first: a.first !== false, last: a.last !== false, others: a.others !== false, gc: a.gc !== false },
         period: ['all', 'recent', 'last10', 'custom'].includes(t.period) ? t.period : 'all'
       },
-      metricas: this.metricasEfetivas(s.metricas)
+      metricas: this.metricasEfetivas(s.metricas),
+      // Índice H em fontes abertas (OpenAlex, Crossref): envia os DOIs do CV, por
+      // isso só com o consentimento explícito do usuário. Padrão: desligado.
+      consultaOnline: s.consultaOnline === true,
+      openAlexChave: typeof s.openAlexChave === 'string' ? s.openAlexChave.trim() : ''
     };
   },
 
@@ -193,6 +197,14 @@ window.JCRReportUtils = {
         </div>
         <div style="color: #777; font-size: 0.85em; margin-top: 6px;">${this.textoFontes()}</div>
       </fieldset>
+      <fieldset style="${caixa}">
+        <legend style="${leg}">Índice H em fontes abertas</legend>
+        <label style="display: block; cursor: pointer; margin: 3px 0;"><input type="checkbox" data-consulta-online${marc(o.consultaOnline)}> Consultar OpenAlex e Crossref</label>
+        <div style="color: #777; font-size: 0.85em; margin: 4px 0;">Envia a esses serviços os DOIs dos artigos do currículo (e o ORCID, se houver) para contar as citações. São dados públicos, mas a consulta sai do seu computador. Desligado, nada é enviado.</div>
+        <label style="display: block; margin-top: 6px; font-size: 0.9em;" title="Opcional. Sem chave, o OpenAlex divide uma cota diária gratuita entre todos da mesma rede. Crie a sua, grátis, em openalex.org/settings/api.">Chave da API OpenAlex (opcional)
+          <input type="text" data-openalex-chave value="${this._esc(o.openAlexChave || '')}" autocomplete="off" spellcheck="false" style="width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; margin-top: 2px;">
+        </label>
+      </fieldset>
     </div>
     <label style="display: block; cursor: pointer; margin-top: 12px;" title="Ligado: os filtros de exibição valem para o CV Lattes e para os relatórios e continuam na próxima vez. Desligado: cada tela começa mostrando tudo.">
       <input type="checkbox" id="${ids.lembrar}"${marc(o.lembrarFiltros)}> Lembrar os filtros de exibição entre telas e sessões
@@ -265,6 +277,12 @@ window.JCRReportUtils = {
       this.aplicarVisibilidadeMetricas(doc, metricas);
       await this.salvarOpcoes({ metricas });
     }));
+
+    const online = dlg.querySelector('[data-consulta-online]');
+    const avisar = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('jcr-consulta-online')); } catch (e) { /* sem janela */ } };
+    if (online) online.addEventListener('change', async () => { await this.salvarOpcoes({ consultaOnline: online.checked }); avisar(); });
+    const chave = dlg.querySelector('[data-openalex-chave]');
+    if (chave) chave.addEventListener('change', async () => { await this.salvarOpcoes({ openAlexChave: chave.value.trim() }); avisar(); });
 
     const arquivo = dlg.querySelector('[data-importar-metricas]');
     if (arquivo && bio) arquivo.addEventListener('change', () => {
@@ -1012,6 +1030,97 @@ window.JCRReportUtils = {
         ${card('Scopus', `${scopusCit} cit.`, `Índice H: ${scopusH}`, '#ffffff', '#CC3311')}
       </div>
     `;
+  },
+
+  // ---------------------------------------------------------------------------
+  // Índice H em fontes abertas, a partir dos DOIs do próprio CV (opt-in: ver
+  // opcoesEfetivas().consultaOnline). O service worker busca as citações por DOI no
+  // OpenAlex e no Crossref (e o perfil OpenAlex do ORCID); aqui só se calcula.
+  // Como os artigos são os do CV, não há risco de homônimo — mas artigo sem DOI
+  // fica de fora, então o H tende a ser menor que o de um perfil completo.
+  // ---------------------------------------------------------------------------
+  H_ABERTOS_VALIDADE_DIAS: 30,
+
+  normalizarDoi: function(doi) {
+    const d = String(doi || '').trim().toLowerCase()
+      .replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/^doi:\s*/, '');
+    try { return /^10\.\d{4,9}\/\S+$/.test(decodeURIComponent(d)) ? decodeURIComponent(d) : ''; }
+    catch (e) { return /^10\.\d{4,9}\/\S+$/.test(d) ? d : ''; }
+  },
+
+  indiceH: function(contagens) {
+    const v = (contagens || []).map(n => parseInt(n, 10) || 0).sort((a, b) => b - a);
+    let h = 0;
+    while (h < v.length && v[h] >= h + 1) h++;
+    return h;
+  },
+
+  doisDasPublicacoes: function(publications) {
+    const set = new Set();
+    (publications || []).forEach(p => { const d = this.normalizarDoi(p && p.doi); if (d) set.add(d); });
+    return [...set].sort();
+  },
+
+  // mapa: { doi: citações } devolvido pelo service worker, ou null se a fonte falhou.
+  resumoCitacoes: function(dois, mapa) {
+    if (!mapa) return null;
+    const achadas = dois.filter(d => mapa[d] !== undefined).map(d => mapa[d]);
+    return { h: this.indiceH(achadas), citacoes: achadas.reduce((a, b) => a + (parseInt(b, 10) || 0), 0),
+             encontrados: achadas.length, total: dois.length };
+  },
+
+  montarHAbertos: function(dois, resp, agora) {
+    return {
+      data: agora || new Date().toISOString(),
+      dois: dois.length,
+      openalex: this.resumoCitacoes(dois, resp && resp.openalex),
+      crossref: this.resumoCitacoes(dois, resp && resp.crossref),
+      autor: (resp && resp.autor) || null,
+      erros: (resp && resp.erros) || []
+    };
+  },
+
+  hAbertosValido: function(cache, dois, agora) {
+    if (!cache || !cache.data || cache.dois !== dois.length) return false;
+    const idade = ((agora ? new Date(agora) : new Date()) - new Date(cache.data)) / 86400000;
+    return idade >= 0 && idade < this.H_ABERTOS_VALIDADE_DIAS;
+  },
+
+  generateHAbertosTableHTML: function(h) {
+    if (!h) return '';
+    const linha = (fonte, dica, r, extra = '') => `
+            <tr style="border-bottom: 1px solid #ddd;">
+              <td style="padding: 8px; text-align: left;" title="${this._esc(dica)}">${fonte}</td>
+              <td style="padding: 8px; text-align: center;"><strong>${r ? r.h : '—'}</strong></td>
+              <td style="padding: 8px; text-align: center;">${r ? r.citacoes : '—'}</td>
+              <td style="padding: 8px; text-align: center;">${r ? (r.encontrados !== undefined ? `${r.encontrados} de ${r.total}` : r.trabalhos) : '—'}</td>
+              <td style="padding: 8px; text-align: left; color: #777; font-size: 0.9em;">${extra}</td>
+            </tr>`;
+    const falhou = (r) => r ? '' : 'consulta falhou — tente de novo mais tarde';
+    const a = h.autor;
+    const autorUrl = a && a.id ? this._safeUrl(a.id) : '';
+    const data = h.data ? new Date(h.data).toLocaleDateString('pt-BR') : '';
+    return `
+      <div id="h-abertos-table" class="rodape-cv" style="margin-top: 10px; color: ${this.COLORS.footerText}; font-size: 1.1em;">
+        <table style="width: 100%; border-collapse: collapse; text-align: center; font-family: inherit; font-size: 0.9em;">
+          <thead>
+            <tr style="background-color: ${this.COLORS.backgroundHeader}; border-bottom: 1px solid ${this.COLORS.border};">
+              <th style="padding: 8px; text-align: left;" title="Consulta online opcional (⚙). Artigos sem DOI no Lattes ficam de fora.">Índice H — fontes abertas</th>
+              <th style="padding: 8px; text-align: center;">H</th>
+              <th style="padding: 8px; text-align: center;">Citações</th>
+              <th style="padding: 8px; text-align: center;" title="Artigos do CV com DOI encontrados na fonte (ou trabalhos no perfil)">Artigos</th>
+              <th style="padding: 8px; text-align: left;">${data ? 'Consultado em ' + data : ''}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${linha('OpenAlex (DOIs do CV)', 'Citações de cada artigo do CV com DOI, segundo o OpenAlex', h.openalex, falhou(h.openalex))}
+            ${linha('Crossref (DOIs do CV)', 'Citações registradas no Crossref (is-referenced-by-count) para cada DOI do CV', h.crossref, falhou(h.crossref))}
+            ${a ? linha(`OpenAlex — perfil ORCID${autorUrl ? ` <a href="${autorUrl}" target="_blank" rel="noopener" style="color: #1565C0; text-decoration: none;">↗</a>` : ''}`,
+              'Perfil de autor do OpenAlex identificado pelo ORCID do CV: inclui trabalhos que não estão no Lattes',
+              { h: a.h, citacoes: a.citacoes, trabalhos: `${a.trabalhos} trabalhos` }, `i10: ${a.i10 != null ? a.i10 : '—'} · ${this._esc(a.nome || '')}`) : ''}
+          </tbody>
+        </table>
+      </div>`;
   },
 
   // ---------------------------------------------------------------------------

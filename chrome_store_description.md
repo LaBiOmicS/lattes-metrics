@@ -16,6 +16,7 @@ Principais Funcionalidades:
 1. Métricas de Impacto e Anotação em Tempo Real:
 * Anotação de Fator de Impacto (JCR): Exibe o Fator de Impacto (JCR) mais recente e a contagem de autores logo abaixo de cada artigo no próprio currículo Lattes. Cores dinâmicas facilitam a triagem visual (Alto, Médio, Baixo, Sem JCR), numa paleta padrão legível por daltônicos e personalizável.
 * Métricas Além do JCR: Cada artigo recebe também o Qualis CAPES do quadriênio 2021–2024, o SJR (SCImago) com seu quartil, o impacto OpenAlex (média de citações em 2 anos, com quartil no campo) e a marca DOAJ para periódicos de acesso aberto. Os dados vêm de fontes oficiais e abertas embutidas na extensão; nada é estimado — periódico sem classificação aparece como "Sem Qualis".
+* Índice H em Fontes Abertas (opcional): Com a sua autorização na engrenagem, a extensão calcula o índice H pelas citações dos DOIs do currículo no OpenAlex e no Crossref e mostra o H, o i10 e as citações do perfil OpenAlex do ORCID, ao lado do índice H WoS e Scopus.
 * Indicadores por Quadriênio CAPES: Uma tabela resume cada quadriênio da avaliação (o em curso e os anteriores) — artigos, Qualis A, pontuação Qualis, Q1 do SJR e do OpenAlex, artigos com discentes, média do JCR, orientações de doutorado e mestrado concluídas e patentes —, no currículo e nos relatórios.
 * Produção com Discentes e Egressos: A extensão cruza os coautores de cada artigo com os orientandos do currículo e marca com 🎓 os artigos com discente (até a conclusão do curso) ou egresso (até 5 anos depois), um dos indicadores mais cobrados nas fichas de avaliação da CAPES. O card "Com discentes" mostra a % desses artigos, e a tabela de membros do grupo traz a coluna por pesquisador.
 * Resumo e Gráficos das Métricas: Cards com % de artigos Qualis A, pontuação Qualis, % no Q1 do SJR e do OpenAlex e % em acesso aberto, além de histogramas de Qualis, quartis SJR e quartis OpenAlex, no currículo e nos relatórios individuais e de grupo.
@@ -62,7 +63,7 @@ Principais Funcionalidades:
 * Design Premium: Interface moderna, limpa e responsiva que se integra de maneira nativa e elegante ao layout da Plataforma Lattes.
 
 Privacidade e Segurança Absoluta:
-* Processamento 100% Local: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando chrome.storage. Nenhum dado é enviado para servidores externos, garantindo total privacidade e conformidade com políticas de proteção de dados. As bases de Qualis, SJR e OpenAlex vêm dentro da própria extensão: a consulta é feita no seu computador.
+* Processamento 100% Local: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando chrome.storage. Nenhum dado é enviado para servidores externos, garantindo total privacidade e conformidade com políticas de proteção de dados. As bases de Qualis, SJR e OpenAlex vêm dentro da própria extensão: a consulta é feita no seu computador. Só o índice H em fontes abertas, que você liga se quiser, consulta OpenAlex e Crossref com os DOIs públicos dos artigos.
 
 Como Usar:
 1. Instale a extensão JCRLattes no seu navegador Google Chrome.

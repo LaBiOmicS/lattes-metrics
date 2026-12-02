@@ -556,7 +556,13 @@
         const ancoraRid = d.querySelector('a[href*="researcherid.com/rid/"]');
         if (ancoraRid) researcherIdLink = ancoraRid.href;
 
-        return { name, link, researcherIdLink, fellowshipText, fellowshipString };
+        // ORCID: link para orcid.org no cabeçalho ou em "Identificação"
+        let orcid = '';
+        const ancoraOrcid = d.querySelector('a[href*="orcid.org/"]');
+        const mOrcid = ancoraOrcid && String(ancoraOrcid.getAttribute('href')).match(/\d{4}-\d{4}-\d{4}-\d{3}[\dXx]/);
+        if (mOrcid) orcid = mOrcid[0].toUpperCase();
+
+        return { name, link, researcherIdLink, fellowshipText, fellowshipString, orcid };
     }
 
     // Nomes pelos quais o pesquisador assina, usados para achar sua posição na lista

@@ -546,6 +546,16 @@ def main():
             
             wos_h = cv.raw_data.get('wosHIndex')
             rid_h = cv.raw_data.get('ridHIndex')
+            # hAbertos (v1.10+, opcional): {data, dois, openalex: {h, citacoes, encontrados, total},
+            # crossref: {...}, autor: {h, i10, citacoes, trabalhos, nome, id} | null}
+            h_ab = cv.raw_data.get('hAbertos') or {}
+            for fonte in ('openalex', 'crossref'):
+                r = h_ab.get(fonte)
+                if r:
+                    print(f"  H {fonte} (DOIs do CV): {r.get('h')} | citações {r.get('citacoes')} | {r.get('encontrados')} de {r.get('total')} artigos")
+            if h_ab.get('autor'):
+                a = h_ab['autor']
+                print(f"  H OpenAlex (perfil ORCID): {a.get('h')} | i10 {a.get('i10')} | citações {a.get('citacoes')}")
             if wos_h is not None or rid_h:
                 print(f"  H-Index -> Lattes (WoS): {wos_h} | RID: {rid_h}")
 

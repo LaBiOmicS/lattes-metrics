@@ -1736,6 +1736,10 @@ window.JCRDBTools = {
             fellowshipString: nameLink.fellowshipString || '',
             titulacao: nameLink.titulacao || null,
             researcherIdLink: nameLink.researcherIdLink || '',
+            orcid: nameLink.orcid || '',
+            // Índice H em fontes abertas (OpenAlex/Crossref), quando o usuário liga a
+            // consulta online — ver JCRReportUtils.montarHAbertos
+            hAbertos: nameLink.hAbertos || null,
             ridHIndex: ridStats?.hIndex !== undefined && ridStats.hIndex !== null ? ridStats.hIndex : '',
             ridPublications: ridStats?.publications !== undefined && ridStats.publications !== null ? ridStats.publications : '',
             ridWosPublications: ridStats?.wosPublications !== undefined && ridStats.wosPublications !== null ? ridStats.wosPublications : '',
@@ -5329,6 +5333,7 @@ window.JCRDBTools = {
                         </div>
                         <div class="collapsible-content">
                             ${ridTableHTML}
+                            ${!isGroup ? window.JCRReportUtils.generateHAbertosTableHTML(cvData.hAbertos) : ''}
                             ${citationTableHTML}
                         </div>
                     </div>` : ''}

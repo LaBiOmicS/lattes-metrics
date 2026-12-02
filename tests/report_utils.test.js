@@ -1594,3 +1594,56 @@ describe('indicadores por quadrienio CAPES', () => {
         assert.ok(html.includes('2025–2028'));
     });
 });
+
+describe('indice H em fontes abertas', () => {
+    test('indiceH', () => {
+        assert.strictEqual(R.indiceH([10, 8, 5, 4, 3]), 4);
+        assert.strictEqual(R.indiceH([25, 8, 5, 3, 3]), 3);
+        assert.strictEqual(R.indiceH([0, 0]), 0);
+        assert.strictEqual(R.indiceH([]), 0);
+        assert.strictEqual(R.indiceH([1]), 1);
+    });
+
+    test('normalizarDoi', () => {
+        assert.strictEqual(R.normalizarDoi('https://doi.org/10.1038/Nature14539'), '10.1038/nature14539');
+        assert.strictEqual(R.normalizarDoi('doi: 10.1590/S0100-736X2014'), '10.1590/s0100-736x2014');
+        assert.strictEqual(R.normalizarDoi('10.1000%2Fabc'), '10.1000/abc');
+        assert.strictEqual(R.normalizarDoi('nao e doi'), '');
+        assert.strictEqual(R.normalizarDoi(null), '');
+    });
+
+    test('DOIs unicos das publicacoes', () => {
+        const pubs = [{ doi: '10.1234/A' }, { doi: 'https://doi.org/10.1234/a' }, { doi: '' }, {}, { doi: '10.5678/b' }, { doi: '10.1/curto' }];
+        assert.deepStrictEqual(R.doisDasPublicacoes(pubs), ['10.1234/a', '10.5678/b']);
+    });
+
+    test('montarHAbertos: H por fonte, so com os DOIs do CV', () => {
+        const dois = ['10.1/a', '10.1/b', '10.1/c', '10.1/d'];
+        const resp = { openalex: { '10.1/a': 10, '10.1/b': 3, '10.1/c': 2, '10.9/outro': 99 }, crossref: null,
+                       autor: { h: 12, i10: 15, citacoes: 900, trabalhos: 40, nome: 'X', id: 'https://openalex.org/A1' }, erros: ['x'] };
+        const h = R.montarHAbertos(dois, resp, '2026-12-01T00:00:00Z');
+        assert.deepStrictEqual(h.openalex, { h: 2, citacoes: 15, encontrados: 3, total: 4 });
+        assert.strictEqual(h.crossref, null, 'fonte que falhou');
+        assert.strictEqual(h.autor.h, 12);
+        assert.strictEqual(h.dois, 4);
+        const html = R.generateHAbertosTableHTML(h);
+        assert.ok(html.includes('OpenAlex (DOIs do CV)'));
+        assert.ok(html.includes('3 de 4'));
+        assert.ok(html.includes('consulta falhou'));
+        assert.ok(html.includes('perfil ORCID'));
+        assert.strictEqual(R.generateHAbertosTableHTML(null), '');
+    });
+
+    test('cache: vale 30 dias e enquanto o numero de DOIs nao mudar', () => {
+        const c = { data: '2026-12-01T00:00:00Z', dois: 2 };
+        assert.strictEqual(R.hAbertosValido(c, ['a', 'b'], '2026-12-20T00:00:00Z'), true);
+        assert.strictEqual(R.hAbertosValido(c, ['a', 'b'], '2027-01-05T00:00:00Z'), false);
+        assert.strictEqual(R.hAbertosValido(c, ['a', 'b', 'c'], '2026-12-02T00:00:00Z'), false);
+        assert.strictEqual(R.hAbertosValido(null, [], '2026-12-02T00:00:00Z'), false);
+    });
+
+    test('opcao desligada por padrao', () => {
+        assert.strictEqual(R.opcoesEfetivas({}).consultaOnline, false);
+        assert.strictEqual(R.opcoesEfetivas({ consultaOnline: true, openAlexChave: ' k ' }).openAlexChave, 'k');
+    });
+});

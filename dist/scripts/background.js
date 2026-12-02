@@ -403,3 +403,65 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
 });
+
+// ---------------------------------------------------------------------------
+// Índice H em fontes abertas (opt-in do usuário na ⚙: consultaOnline). Recebe os
+// DOIs do CV (e o ORCID, se houver) e devolve as citações por DOI no OpenAlex e
+// no Crossref, mais o perfil OpenAlex do ORCID. Só dados públicos saem daqui;
+// nenhum dado do usuário (nome, e-mail) é enviado. A conta do H fica na página
+// (JCRReportUtils.montarHAbertos). Uma fonte que falhar volta null, sem derrubar
+// as outras.
+// ---------------------------------------------------------------------------
+async function hFontesAbertas(req) {
+    const normalizar = (d) => String(d || '').trim().toLowerCase()
+        .replace(/^https?:\/\/(dx\.)?doi\.org\//, '').replace(/^doi:\s*/, '');
+    // vírgula e barra vertical são separadores nos filtros das duas APIs
+    const dois = [...new Set((req.dois || []).map(normalizar))]
+        .filter(d => /^10\.\d{4,9}\/\S+$/.test(d) && !/[|,]/.test(d)).slice(0, 3000);
+    const chave = req.chave ? '&api_key=' + encodeURIComponent(req.chave) : '';
+    const erros = [];
+    const lotes = (arr, n) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
+    const pegar = async (url) => {
+        const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!r.ok) throw new Error(`${new URL(url).host}: HTTP ${r.status}`);
+        return r.json();
+    };
+
+    let openalex = {};
+    try {
+        for (const lote of lotes(dois, 50)) {
+            const j = await pegar('https://api.openalex.org/works?filter=doi:' + lote.map(encodeURIComponent).join('|')
+                + '&select=doi,cited_by_count&per-page=50' + chave);
+            (j.results || []).forEach(w => { const d = normalizar(w.doi); if (d) openalex[d] = w.cited_by_count || 0; });
+        }
+    } catch (e) { openalex = null; erros.push(String(e.message || e)); }
+
+    let crossref = {};
+    try {
+        for (const lote of lotes(dois, 50)) {
+            const j = await pegar('https://api.crossref.org/works?filter=' + lote.map(d => 'doi:' + encodeURIComponent(d)).join(',')
+                + '&select=DOI,is-referenced-by-count&rows=50');
+            ((j.message && j.message.items) || []).forEach(w => { const d = normalizar(w.DOI); if (d) crossref[d] = w['is-referenced-by-count'] || 0; });
+        }
+    } catch (e) { crossref = null; erros.push(String(e.message || e)); }
+
+    let autor = null;
+    const orcid = String(req.orcid || '').match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/i);
+    if (orcid) {
+        try {
+            const a = await pegar(`https://api.openalex.org/authors/orcid:${orcid[0]}?select=id,display_name,cited_by_count,works_count,summary_stats` + chave);
+            const st = a.summary_stats || {};
+            autor = { id: a.id || '', nome: a.display_name || '', h: st.h_index != null ? st.h_index : null,
+                      i10: st.i10_index != null ? st.i10_index : null, citacoes: a.cited_by_count || 0, trabalhos: a.works_count || 0 };
+        } catch (e) { if (!/HTTP 404/.test(String(e.message))) erros.push(String(e.message || e)); }
+    }
+    return { ok: true, openalex, crossref, autor, erros };
+}
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || request.action !== 'h_fontes_abertas') return false;
+    hFontesAbertas(request)
+        .then(sendResponse)
+        .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+});

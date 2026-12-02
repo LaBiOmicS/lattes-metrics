@@ -148,6 +148,11 @@ async function main() {
   await precarregarPeriodicosDaPagina();
   processLattesPage(nameLink);
 
+  // Consulta online ligada/desligada na ⚙: refaz a tabela do índice H sem recarregar.
+  window.addEventListener('jcr-consulta-online', () => {
+    if (window.ultimoLattesInfo) atualizarHAbertos(nameLink, window.ultimoLattesInfo);
+  });
+
   // Debounced processor
   const processDebounced = debounce(async () => {
     await precarregarPeriodicosDaPagina();
@@ -295,6 +300,8 @@ async function processLattesPage(nameLink) {
         const maxYear = finalStats.maxYear;
 
         await injectReportTable(finalStats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank);
+        window.ultimoLattesInfo = lattesInfo;
+        atualizarHAbertos(nameLink, lattesInfo);
         await checkAndUpdateProponenteLattesId(nameLink, finalStats, supervisions, patents, lattesInfo);
       } else {
         await checkAndUpdateProponenteLattesId(nameLink, null, supervisions, patents, []);
@@ -441,6 +448,64 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
     console.log(`[JCRLattes] CV completo de ${targetName} salvo com sucesso na base de CVs do piccTools!`, piccCvData);
   } catch (e) {
     console.warn('[JCRLattes] Erro ao atualizar CV do piccTools na DB:', e);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Índice H em fontes abertas (OpenAlex, Crossref). Só com a consulta online ligada
+// na ⚙ (padrão: desligada). Resultado guardado por CV em chrome.storage e reusado
+// por H_ABERTOS_VALIDADE_DIAS enquanto o número de DOIs não mudar. Como o painel é
+// redesenhado a cada processamento, a tabela é reinjetada a partir do cache.
+// ---------------------------------------------------------------------------
+const H_ABERTOS_CHAVE = 'jcr_h_abertos';
+
+function injetarHAbertos(h) {
+  const antiga = document.getElementById('h-abertos-table');
+  if (antiga) antiga.remove();
+  if (!h) return;
+  const ancora = document.getElementById('rid-stats-table') || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
+  if (ancora) ancora.insertAdjacentHTML('afterend', window.JCRReportUtils.generateHAbertosTableHTML(h));
+}
+
+async function atualizarHAbertos(nameLink, lattesInfo) {
+  const RU = window.JCRReportUtils;
+  const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
+  if (!opcoes.consultaOnline) { nameLink.hAbertos = null; injetarHAbertos(null); return; }
+
+  const dois = RU.doisDasPublicacoes(lattesInfo);
+  const chaveCv = nameLink.link || nameLink.name;
+  if (window.cachedHAbertos && window.cachedHAbertos.chaveCv === chaveCv && RU.hAbertosValido(window.cachedHAbertos.h, dois)) {
+    nameLink.hAbertos = window.cachedHAbertos.h;
+    injetarHAbertos(nameLink.hAbertos);
+    return;
+  }
+  const guardado = await new Promise(r => chrome.storage.local.get(H_ABERTOS_CHAVE, x => r((x && x[H_ABERTOS_CHAVE]) || {})));
+  if (RU.hAbertosValido(guardado[chaveCv], dois)) {
+    window.cachedHAbertos = { chaveCv, h: guardado[chaveCv] };
+    nameLink.hAbertos = guardado[chaveCv];
+    injetarHAbertos(nameLink.hAbertos);
+    return;
+  }
+  if (!dois.length && !nameLink.orcid) return;
+  if (window.buscandoHAbertos) return;
+  window.buscandoHAbertos = true;
+  try {
+    const resp = await new Promise(r => chrome.runtime.sendMessage(
+      { action: 'h_fontes_abertas', dois, orcid: nameLink.orcid || '', chave: opcoes.openAlexChave },
+      x => r(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : (x || { ok: false }))));
+    if (!resp.ok) { console.warn('[JCRLattes] Índice H em fontes abertas indisponível:', resp.error); return; }
+    const h = RU.montarHAbertos(dois, resp);
+    if (resp.erros && resp.erros.length) console.warn('[JCRLattes] Fontes abertas com erro:', resp.erros);
+    // só guarda quando as duas fontes responderam; senão tenta de novo na próxima visita
+    if (h.openalex && h.crossref) {
+      guardado[chaveCv] = h;
+      chrome.storage.local.set({ [H_ABERTOS_CHAVE]: guardado });
+    }
+    window.cachedHAbertos = { chaveCv, h };
+    nameLink.hAbertos = h;
+    injetarHAbertos(h);
+  } finally {
+    window.buscandoHAbertos = false;
   }
 }
 
