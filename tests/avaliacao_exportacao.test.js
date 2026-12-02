@@ -31,9 +31,10 @@ describe('quadriênios e estatística da autoavaliação', () => {
 });
 
 describe('avaliacaoEfetiva', () => {
-    test('sempre tem "Minhas metas" e cai nela quando a ativa não existe', () => {
+    test('sempre tem "Minhas metas"; o padrão é o histórico', () => {
         const a = R.avaliacaoEfetiva({ refAtiva: 'x' });
-        assert.strictEqual(a.refAtiva, 'metas');
+        assert.strictEqual(a.refAtiva, 'historico');
+        assert.ok(!a.referencias.some(r => r.id === 'historico'), 'o histórico não é gravado');
         assert.ok(a.referencias.some(r => r.id === 'metas'));
         assert.deepStrictEqual(a.areas, []);
     });
@@ -45,6 +46,44 @@ describe('avaliacaoEfetiva', () => {
     });
     test('lista vazia vence a área antiga', () => {
         assert.deepStrictEqual(R.avaliacaoEfetiva({ area: 'x', areas: [] }).areas, []);
+    });
+});
+
+describe('metas do histórico', () => {
+    test('metas sugeridas não editadas como ativa passam para o histórico; editadas ficam', () => {
+        assert.strictEqual(R.avaliacaoEfetiva({ refAtiva: 'metas' }).refAtiva, 'historico');
+        const editadas = { refAtiva: 'metas', referencias: [{ id: 'metas', nome: 'Minhas metas', tipo: 'metas', valores: Object.assign({}, R.METAS_SUGERIDAS, { artigosAno: 4 }) }] };
+        assert.strictEqual(R.avaliacaoEfetiva(editadas).refAtiva, 'metas');
+        assert.strictEqual(R.avaliacaoEfetiva({ refAtiva: 'historico' }).refAtiva, 'historico');
+    });
+    test('taxa: anterior + 10%; percentual: + 5 pontos até 100; JCR médio mantido', () => {
+        const m = R.metasDoHistorico({ artigosAno: 3, pctQualisA: 98, mediaJcr: 2.5, doutoradosAno: 0.25 }, null, null);
+        assert.strictEqual(m.valores.artigosAno, 3.3);
+        assert.strictEqual(m.valores.pctQualisA, 100);
+        assert.strictEqual(m.valores.mediaJcr, 2.5);
+        assert.strictEqual(m.valores.doutoradosAno, 0.3);
+        assert.strictEqual(m.origem.artigosAno, 'anterior');
+    });
+    test('queda em relação ao penúltimo: parte da média dos dois', () => {
+        const m = R.metasDoHistorico({ artigosAno: 2 }, { artigosAno: 4 }, null);
+        assert.strictEqual(m.valores.artigosAno, 3.3);
+        assert.strictEqual(m.origem.artigosAno, 'media');
+    });
+    test('sem histórico: mediana dos pares (≥ 3); senão sem meta; H só pelos pares', () => {
+        const m = R.metasDoHistorico({ artigosAno: 0, mestradosAno: 0, hWos: 12 }, null,
+            { artigosAno: [1, 2, 3], mestradosAno: [1, 1], hWos: [5, 10, 20] });
+        assert.strictEqual(m.valores.artigosAno, 2);
+        assert.strictEqual(m.origem.artigosAno, 'pares');
+        assert.strictEqual(m.valores.mestradosAno, null);
+        assert.strictEqual(m.valores.hWos, 10);
+    });
+    test('cartão com o histórico: nota do cálculo e origem no título, sem aviso de metas', () => {
+        const ref = R.referenciaDoHistorico({ artigosAno: 2 }, null, null, false);
+        const h = R.autoavaliacaoHTML({ ref, referencias: [ref], refAtiva: 'historico',
+            anterior: { valores: { artigosAno: 2 } }, atual: { valores: { artigosAno: 2.5 } } });
+        assert.match(h, /Como a referência foi calculada/);
+        assert.match(h, /title="Quadriênio anterior \+ 10%"/);
+        assert.ok(!h.includes('ainda não editadas'));
     });
 });
 
@@ -290,5 +329,54 @@ describe('ficha CAPES no grupo: só docentes permanentes', () => {
         assert.strictEqual(R._avisoDocentesFichaHTML({ grupo: false }), '');
         assert.match(R._avisoDocentesFichaHTML({ grupo: true, soPermanentes: false, nMembros: 7, podeMarcar: true }), /Calculado com todos os 7 membros.*Avaliação do programa/s);
         assert.match(R._avisoDocentesFichaHTML({ grupo: true, soPermanentes: true, nDocentes: 5, nMembros: 7 }), /5 docente\(s\) permanente\(s\)/);
+    });
+});
+
+describe('autoavaliação usa "Meu histórico" do próprio CV', () => {
+    const DB = require('./helpers/load.js').banco();
+    const pub = (y, i) => ({ title: 'Artigo ' + y + '-' + i, year: String(y), journal: 'Revista', authors: 'SILVA, A.' });
+    const cv = { name: 'Pesquisadora Teste', id: '1', publications: [], supervisions: { concluded: {} } };
+    for (let i = 0; i < 8; i++) cv.publications.push(pub(2022, i));   // 2021–2024: 2 por ano
+    for (let i = 0; i < 12; i++) cv.publications.push(pub(2018, i));  // 2017–2020: 3 por ano
+    const hoje = new Date(2026, 11, 2);
+
+    test('individual: referência ativa é o histórico, com a média dos dois quadriênios após a queda', () => {
+        const d = DB._dadosAutoavaliacao(cv, [], R.avaliacaoEfetiva({}), 5, 1, hoje);
+        assert.strictEqual(d.refAtiva, 'historico');
+        assert.strictEqual(d.ref.nome, 'Meu histórico');
+        assert.strictEqual(d.ref.valores.artigosAno, 2.8);   // (2 + 3) / 2 × 1,1 = 2,75
+        assert.strictEqual(d.ref.origem.artigosAno, 'media');
+        assert.ok(d.referencias.some(r => r.id === 'metas'));
+    });
+    test('escolha gravada de uma referência da área é respeitada', () => {
+        const aval = R.avaliacaoEfetiva({ refAtiva: 'a1', referencias: [{ id: 'a1', nome: 'Área', tipo: 'area', valores: { artigosAno: 4 } }] });
+        const d = DB._dadosAutoavaliacao(cv, [], aval, 5, 1, hoje);
+        assert.strictEqual(d.ref.id, 'a1');
+    });
+});
+
+describe('configurações: chave nova e migração da antiga', () => {
+    const comStorage = (inicial) => {
+        const store = Object.assign({}, inicial);
+        globalThis.chrome = { runtime: { lastError: null }, storage: { local: {
+            get: (ks, cb) => { const r = {}; (Array.isArray(ks) ? ks : [ks]).forEach(k => { if (k in store) r[k] = store[k]; }); cb(r); },
+            set: (o, cb) => { Object.assign(store, o); cb && cb(); },
+            remove: (k, cb) => { (Array.isArray(k) ? k : [k]).forEach(x => delete store[x]); cb && cb(); }
+        } } };
+        return store;
+    };
+    test('as configurações antigas passam para a chave nova e a antiga sai', async () => {
+        const store = comStorage({ [R.OPCOES_CHAVE_ANTIGA]: { highJcr: 7 } });
+        assert.deepStrictEqual(await R.lerOpcoes(), { highJcr: 7 });
+        assert.deepStrictEqual(store[R.OPCOES_CHAVE], { highJcr: 7 });
+        assert.ok(!(R.OPCOES_CHAVE_ANTIGA in store));
+        assert.strictEqual(R.OPCOES_CHAVE, 'lattes_metrics_settings');
+    });
+    test('a chave nova vence; gravar usa a nova', async () => {
+        const store = comStorage({ [R.OPCOES_CHAVE]: { highJcr: 5 }, [R.OPCOES_CHAVE_ANTIGA]: { highJcr: 7 } });
+        assert.strictEqual((await R.lerOpcoes()).highJcr, 5);
+        await R.salvarOpcoes({ lowJcr: 1 });
+        assert.strictEqual(store[R.OPCOES_CHAVE].lowJcr, 1);
+        delete globalThis.chrome;
     });
 });

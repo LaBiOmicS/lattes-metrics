@@ -41,9 +41,10 @@ module.exports = {
     // db_tools depende de report_utils em tempo de execucao (faixaDeJcr, valorJcr,
     // calculateReportStats). No manifest ele vem antes; aqui tambem.
     banco: () => { carregar('bibliometrics.js'); carregar('report_utils.js'); return carregar('db_tools.js').JCRDBTools; },
-    lattes: () => { carregar('bibliometrics.js'); return carregar('lattes_parser.js').JCRLattesParser; },
+    lattes: () => { carregar('bibliometrics.js'); return carregar('lattes_parser.js').LattesMetricsParser; },
     picc: () => carregar('picc_parser.js').JCRPiccParser,
     // novo Lattes: o leitor da API usa o de lattes_parser.js (apelidos, ordem, entidades)
-    api: () => { carregar('bibliometrics.js'); carregar('lattes_parser.js'); return carregar('lattes_api.js').JCRLattesApi; },
+    api: () => { carregar('bibliometrics.js'); carregar('lattes_parser.js'); return carregar('lattes_api.js').LattesMetricsApi; },
+    lattesXml: () => carregar('lattes_xml.js').LattesMetricsXml,
     BASE_TESTE: BASE_TESTE
 };

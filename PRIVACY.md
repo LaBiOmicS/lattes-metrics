@@ -1,6 +1,6 @@
 # Política de Privacidade — Lattes Metrics
 
-*Última atualização: dezembro de 2026 (versão 1.14.0)*
+*Última atualização: dezembro de 2026 (versão 1.14.1)*
 
 ## Resumo
 
@@ -12,6 +12,9 @@ nenhum dado é coletado, vendido ou compartilhado pelos desenvolvedores.
 * As páginas de currículo Lattes (buscatextual.cnpq.br e busca-cv-lattes.cnpq.br) que **você abre**,
   para anotar as métricas dos periódicos e montar os relatórios.
 * Os perfis públicos ResearcherID / Web of Science ligados ao currículo, para o índice H e as citações.
+* A API pública do currículo Lattes (busca-cv-lattes-api.cnpq.br, do próprio CNPq): o novo Lattes
+  é lido por ela, e o botão 🧾 (painel e banco) baixa por ela o currículo completo em XML/JSON.
+  Só vai o ID Lattes, que é público; os arquivos ficam no seu computador.
 * Para avaliadores do CNPq já autorizados: as páginas do sistema de fomento (efomento.cnpq.br,
   anexosform.cnpq.br, plsql1.cnpq.br) que **você já tem acesso**.
 
@@ -37,8 +40,8 @@ não envia nada para fora do navegador.
 ## Permissões
 
 * `storage` / `unlimitedStorage`: guardar o banco local.
-* `downloads`: salvar as exportações e backups que **você** pedir.
-* `scripting`: ler o índice H público do ResearcherID/Web of Science numa aba que é fechada em seguida.
+* `downloads`: quando **você** clica em salvar, gravar a cópia em HTML do currículo e o currículo completo em XML e JSON (Downloads/lattesData/) e os PDFs e anexos das propostas, numa pasta por proposta, e abrir essa pasta no gerenciador de arquivos.
+* `scripting`: quando o currículo aberto tem o link do perfil ResearcherID/Web of Science, abrir esse perfil numa aba inativa em segundo plano, ler o índice H e as citações públicas e fechar a aba em seguida.
 * Acesso aos sites listados acima, e a nenhum outro.
 
 ## Contato

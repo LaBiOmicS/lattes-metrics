@@ -487,8 +487,8 @@ describe('normalizeName', () => {
     });
 
     test('formas Unicode diferentes do mesmo nome dao o mesmo resultado', () => {
-        const composto = 'Ayala';                                   // NFC
-        const decomposto = 'Ayala'.normalize('NFD');                // NFD
+        const composto = 'Conceição';                               // NFC
+        const decomposto = 'Conceição'.normalize('NFD');            // NFD
         assert.strictEqual(B.normalizeName(composto), B.normalizeName(decomposto));
     });
 
@@ -1362,7 +1362,7 @@ describe('clearDB apaga tambem os blobs das propostas', () => {
             'jcr_picc_cv:id:2222222222222222': { name: 'CV de membro', lattesId: '2222222222222222' },
             'jcr_proc:proc:404040': { name: 'Proposta', isProcesso: true, processId: '404040' },
             'jcr_proc_blob:404040': { cvHtml: '<html>pesado</html>', pdfData: 'JVBERi0...' },
-            'jcr_lattes_settings': { highJcr: 7 }
+            'lattes_metrics_settings': { highJcr: 7 }
         };
         globalThis.chrome = {
             runtime: { id: 'teste', lastError: null },
@@ -1397,10 +1397,10 @@ describe('clearDB apaga tambem os blobs das propostas', () => {
     test('as configuracoes sobrevivem aos dois botoes', async () => {
         const a = comStorage();
         await B.clearDB(true, true);
-        assert.ok(a['jcr_lattes_settings']);
+        assert.ok(a['lattes_metrics_settings']);
         const b = comStorage();
         await B.clearDB(true, false);
-        assert.ok(b['jcr_lattes_settings']);
+        assert.ok(b['lattes_metrics_settings']);
     });
 });
 

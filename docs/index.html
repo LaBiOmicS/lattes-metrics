@@ -102,8 +102,8 @@ kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 .painel-ext .cab .icones b { width: 30px; height: 30px; border: 1px solid #ccc; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: normal; background: #fff; }
 .artigo-cv { padding: 8px 0 10px; border-bottom: 1px dashed #e3e3e3; line-height: 1.45; }
 .artigo-cv .ano { font-weight: bold; color: #555; margin-right: 6px; }
-.jcr-lattes-annotation { display: block; margin-top: 3px; font-size: 11px; line-height: 1.2; }
-.jcr-lattes-annotation > span > * { animation: pinga .45s cubic-bezier(.3,1.6,.5,1) both; }
+.lattes-metrics-annotation { display: block; margin-top: 3px; font-size: 11px; line-height: 1.2; }
+.lattes-metrics-annotation > span > * { animation: pinga .45s cubic-bezier(.3,1.6,.5,1) both; }
 @keyframes pinga { from { transform: scale(.3) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 /* ---------- faixa rolante ---------- */
@@ -128,7 +128,7 @@ kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 .chave button[aria-pressed="true"] { background: #fff; color: var(--azul-esc); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
 .cv-lista { padding: 16px 18px; font: 13px Arial, Helvetica, sans-serif; color: #333; }
 .cv-lista h4 { margin: 0 0 6px; font-size: 13px; color: #234d80; border-bottom: 1px solid #ccd6e3; padding-bottom: 4px; }
-.sem-ext .jcr-lattes-annotation { display: none; }
+.sem-ext .lattes-metrics-annotation { display: none; }
 .legenda-selos { margin-top: 14px; font-size: .92rem; color: var(--suave); }
 
 /* ---------- como funciona ---------- */
@@ -648,7 +648,7 @@ footer a:hover { color: var(--azul); }
     <div>
       <div class="marca"><img src="img/icone.png" alt="" width="26" height="26"> Lattes Metrics</div>
       <p>Desenvolvido no LaBiOmicS — Laboratório de Bioinformática e Ciências Ômicas, Universidade de Mogi das Cruzes.</p>
-      <p>Baseado no JCRLattes, de Alejandro Pedro Ayala. Licença MIT.</p>
+      <p>Código aberto, licença MIT.</p>
       <p class="miudo">Versão alfa. Projeto independente, sem vínculo com o CNPq ou a CAPES.</p>
     </div>
     <div>
@@ -681,7 +681,7 @@ footer a:hover { color: var(--azul); }
   function artigosHTML(lista) {
     return (lista || []).map(function (a) {
       return '<div class="artigo-cv"><span class="ano">' + a.ano + '</span>' + a.referencia
-        + '<span class="jcr-lattes-annotation">' + a.selos + '</span></div>';
+        + '<span class="lattes-metrics-annotation">' + a.selos + '</span></div>';
     }).join('');
   }
   if (V.estilo) document.head.insertAdjacentHTML('beforeend', V.estilo);
@@ -756,7 +756,7 @@ footer a:hover { color: var(--azul); }
         $$('.chave button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
         var com = b.getAttribute('data-modo') === 'com';
         cvLista.classList.toggle('sem-ext', !com);
-        if (com) $$('.jcr-lattes-annotation > span > *', cvLista).forEach(function (s, i) {
+        if (com) $$('.lattes-metrics-annotation > span > *', cvLista).forEach(function (s, i) {
           s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; s.style.animationDelay = (i * 0.06) + 's';
         });
       });

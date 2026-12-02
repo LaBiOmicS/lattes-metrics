@@ -13,7 +13,7 @@ venv/
 release/
 node_modules/
 network_graph.png
-jcr_lattes_database_backup.json
+lattes_metrics_backup.json
 # CVs e paginas de teste salvos localmente (nao versionar)
 *.html
 # ...mas os HTML da propria extensao fazem parte do pacote:

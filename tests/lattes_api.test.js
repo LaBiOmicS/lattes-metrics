@@ -22,7 +22,7 @@ const artigo = (extra) => Object.assign({
     complementos: { issnIsbn: '00448486' }
 }, extra || {});
 
-describe('JCRLattesApi.idDaUrl', () => {
+describe('LattesMetricsApi.idDaUrl', () => {
     test('lê o ID do endereço do novo Lattes', () => {
         assert.strictEqual(A.idDaUrl('/curriculo/2745899638505571'), '2745899638505571');
         assert.strictEqual(A.idDaUrl('/curriculo/2745899638505571?lang=en'), '2745899638505571');
@@ -30,7 +30,7 @@ describe('JCRLattesApi.idDaUrl', () => {
     });
 });
 
-describe('JCRLattesApi.artigos', () => {
+describe('LattesMetricsApi.artigos', () => {
     test('converte para o formato de lerPublicacao', () => {
         const [p] = A.artigos([artigo()], { idLattes: ID });
         assert.strictEqual(p.year, 2026);
@@ -85,7 +85,7 @@ describe('JCRLattesApi.artigos', () => {
     });
 });
 
-describe('JCRLattesApi.orientacoes', () => {
+describe('LattesMetricsApi.orientacoes', () => {
     const lista = [
         { tipoProducao: 'Tese de doutorado', tipoOrientacao: 'Concluída', anoProducao: '2026', tpoOrientacao: 'ORIENTADOR_PRINCIPAL',
           nomeOrientado: 'Pedro Alves Teixeira', idOrientado: '1212121212121212', tituloProducao: 'Projeto B', curso: 'Engenharia Biomédica', nomeInstituicaoTese: 'UMC' },
@@ -118,7 +118,7 @@ describe('JCRLattesApi.orientacoes', () => {
     });
 });
 
-describe('JCRLattesApi: demais seções', () => {
+describe('LattesMetricsApi: demais seções', () => {
     test('patentes e registros', () => {
         const [p] = A.patentes([{ tituloProducao: 'Metagenome Cleaner', tpoProducao: 'Programa de computador',
             anoProducao: '2024', dataRegistro: '2024-08-01T03:00:00.000+00:00', numeroRegistro: 'BR512024002955-9',

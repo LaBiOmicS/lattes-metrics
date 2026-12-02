@@ -3,7 +3,7 @@
  *
  * Busca os dados do CV na API pública do CNPq (a mesma que a própria página usa;
  * o CORS dela aceita a origem busca-cv-lattes.cnpq.br, onde este content script
- * roda), converte com JCRLattesApi e entrega a content.js no formato do Lattes
+ * roda), converte com LattesMetricsApi e entrega a content.js no formato do Lattes
  * antigo. Também sabe onde ficam, na página Angular, a área principal e os artigos
  * (cada <li> de artigo tem id "...-artigos-completos-publicados-em-periodicos-<seq>").
  *
@@ -21,11 +21,11 @@
     }
 
     function idAtual() {
-        return raiz.JCRLattesApi.idDaUrl(location.pathname);
+        return raiz.LattesMetricsApi.idDaUrl(location.pathname);
     }
 
     async function pedir(id, caminho, comoTexto) {
-        const url = raiz.JCRLattesApi.API + id + '/' + caminho;
+        const url = raiz.LattesMetricsApi.API + id + '/' + caminho;
         const r = await fetch(url, {
             credentials: 'omit',
             headers: { Accept: comoTexto ? 'application/xml' : 'application/json' }
@@ -54,7 +54,7 @@
                 try { fora[nome] = await pedir(id, caminho, texto); }
                 catch (e) { fora[nome] = padrao; fora.erros.push(String(e.message || e)); }
             }));
-            if (fora.erros.length) console.warn('[JCRLattes] Novo Lattes: partes indisponíveis', fora.erros);
+            if (fora.erros.length) console.warn('[Lattes Metrics] Novo Lattes: partes indisponíveis', fora.erros);
             return fora;
         })();
         cache.set(id, p);
@@ -66,7 +66,7 @@
     // Bruto da API -> tudo que content.js lê do Lattes antigo. Os artigos são objetos
     // novos a cada chamada (o processamento grava neles).
     function dados(bruto) {
-        const A = raiz.JCRLattesApi;
+        const A = raiz.LattesMetricsApi;
         const nameLink = A.identificacao(bruto.estrutura, bruto.uris, bruto.id);
         nameLink.titulacao = A.titulacao(bruto.formacao);
         const artigos = A.artigos(bruto.producoes, { idLattes: bruto.id, apelidos: nameLink.apelidos });
@@ -85,7 +85,7 @@
     }
 
     function itensParaMetricas(bruto) {
-        return raiz.JCRLattesApi.artigos(bruto.producoes, {}).map(p => ({ issn: p.issn, journalName: p.journalName }));
+        return raiz.LattesMetricsApi.artigos(bruto.producoes, {}).map(p => ({ issn: p.issn, journalName: p.journalName }));
     }
 
     function areaPrincipal() {
@@ -115,7 +115,7 @@
         return false;
     }
 
-    raiz.JCRLattesNovo = {
+    raiz.LattesMetricsNovo = {
         HOST,
         PREFIXO_ARTIGO,
         ativo,

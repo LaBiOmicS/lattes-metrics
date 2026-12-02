@@ -1240,7 +1240,7 @@
     function gerarRelatorioDaPaginaDeProducoes(botao) {
         const DB = (typeof window !== 'undefined') ? window.JCRDBTools : null;
         if (!DB || typeof DB._cvDataDeProducoes !== 'function' || typeof DB.renderCVReport !== 'function') {
-            alert('As ferramentas do JCRLattes não foram carregadas nesta página.');
+            alert('As ferramentas do Lattes Metrics não foram carregadas nesta página.');
             return;
         }
 
@@ -1640,7 +1640,7 @@
             toolbar.appendChild(viewDbBtn);
             toolbar.appendChild(statusLabel);
 
-            // Add jcrLattes icon button at far right
+            // Add Lattes Metrics icon button at far right
             const iconToggle = createJcrToggleIcon(false, (newDisabledState) => {
                 if (typeof chrome !== 'undefined' && chrome.storage?.local) {
                     chrome.storage.local.set({ jcr_picctools_disabled: newDisabledState }, () => {

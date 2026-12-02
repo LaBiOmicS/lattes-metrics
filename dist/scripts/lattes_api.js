@@ -32,7 +32,7 @@
     };
 
     function parser() {
-        return raiz.JCRLattesParser || null;
+        return raiz.LattesMetricsParser || null;
     }
 
     function semAcento(t) {
@@ -84,7 +84,7 @@
     }
 
     /**
-     * Artigos completos -> formato de JCRLattesParser.lerPublicacao.
+     * Artigos completos -> formato de LattesMetricsParser.lerPublicacao.
      * opcoes.idLattes: o pesquisador (acha a própria posição pelo nroIdCnpq)
      * opcoes.apelidos: nomes em citações, para quando o coautor não traz o ID
      * opcoes.jcrAlto / opcoes.jcrBaixo: limiares (não usados aqui; a faixa é da página)
@@ -147,7 +147,7 @@
     }
 
     // Orientações -> { inCourse: {cat: n}, concluded: {cat: [anos]}, raw: [...] }
-    // (formato de JCRLattesParser.lerOrientacoes; raw ganha student/studentId).
+    // (formato de LattesMetricsParser.lerOrientacoes; raw ganha student/studentId).
     function orientacoes(lista) {
         const fora = { inCourse: {}, concluded: {}, raw: [] };
         (Array.isArray(lista) ? lista : []).forEach(o => {
@@ -184,7 +184,7 @@
         return fora;
     }
 
-    // Patentes e registros -> formato de JCRLattesParser.lerPatentes
+    // Patentes e registros -> formato de LattesMetricsParser.lerPatentes
     function patentes(lista) {
         return (Array.isArray(lista) ? lista : []).filter(Boolean).map(p => {
             const data = p.dataRegistro ? new Date(p.dataRegistro) : null;
@@ -201,7 +201,7 @@
         });
     }
 
-    // Eventos -> formato de JCRLattesParser.lerEventos
+    // Eventos -> formato de LattesMetricsParser.lerEventos
     function eventos(lista) {
         return (Array.isArray(lista) ? lista : []).filter(Boolean).map(e => ({
             year: inteiro(e.anoProducao),
@@ -270,7 +270,7 @@
         return null;
     }
 
-    raiz.JCRLattesApi = {
+    raiz.LattesMetricsApi = {
         API: API,
         CATEGORIAS: CATEGORIAS,
         idDaUrl: idDaUrl,
@@ -286,5 +286,5 @@
         _doiDe: doiDe,
         _limpar: limpar
     };
-    if (typeof module !== 'undefined' && module.exports) module.exports = raiz.JCRLattesApi;
+    if (typeof module !== 'undefined' && module.exports) module.exports = raiz.LattesMetricsApi;
 })(typeof window !== 'undefined' ? window : globalThis);

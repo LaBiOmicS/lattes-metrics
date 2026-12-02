@@ -50,6 +50,7 @@
         "scripts/report_utils.js",
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
+        "scripts/lattes_xml.js",
         "scripts/content.js"
       ]
     },
@@ -64,6 +65,7 @@
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
         "scripts/lattes_api.js",
+        "scripts/lattes_xml.js",
         "scripts/lattes_novo.js",
         "scripts/content.js"
       ]

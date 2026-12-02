@@ -23,7 +23,7 @@ JCR, Qualis CAPES, SJR, OpenAlex, discentes e a ficha de avaliação da CAPES di
 > [!WARNING]
 > **Versão alfa.** A extensão funciona, mas ainda está em testes e pode errar na leitura do currículo ou nos cálculos. Use os números como ponto de partida, confira na fonte antes de colocá-los num relatório oficial e [conte para nós](https://github.com/LaBiOmicS/lattes-metrics/issues) o que encontrar.
 
-O **Lattes Metrics** (antigo JCRLattes) é uma extensão gratuita e de código aberto para o Google Chrome. Ela escreve em cada artigo do Currículo Lattes o fator de impacto (JCR), o Qualis CAPES 2021–2024, os quartis do SJR e do OpenAlex, o acesso aberto (DOAJ) e se há discente ou egresso entre os autores. No topo do currículo, monta um painel com a visão geral da produção, os critérios da ficha de avaliação da sua área, a formação de pessoas e os indicadores por quadriênio CAPES.
+O **Lattes Metrics** é uma extensão gratuita e de código aberto para o Google Chrome. Ela escreve em cada artigo do Currículo Lattes o fator de impacto (JCR), o Qualis CAPES 2021–2024, os quartis do SJR e do OpenAlex, o acesso aberto (DOAJ) e se há discente ou egresso entre os autores. No topo do currículo, monta um painel com a visão geral da produção, os critérios da ficha de avaliação da sua área, a formação de pessoas e os indicadores por quadriênio CAPES.
 
 Com um banco local de currículos, a mesma extensão vira uma ferramenta de coordenação: agrupa os docentes de um laboratório ou programa, conta cada produção uma vez só e gera relatórios de grupo com a autoavaliação e a ficha da CAPES. Tudo é calculado no seu navegador, sem conta, cadastro ou servidor.
 
@@ -130,7 +130,7 @@ Os limiares do JCR, as faixas, a posição de autoria e o período ficam no pró
 ### 4. Salve no banco e gere relatórios
 
 - No grupo de botões do banco, no topo do painel (ligado pelo 🗄️), **💾 Salvar** guarda ou atualiza o currículo no banco local; a chave **Auto-Save** salva sozinha os currículos novos que você abrir e **👁️ View DB** abre o banco.
-- O botão **📊** abre o relatório individual, em capítulos, com autoavaliação e exportação. O **💾** ao lado dos ícones do painel salva uma cópia do currículo num arquivo HTML.
+- O botão **📊** abre o relatório individual, em capítulos, com autoavaliação e exportação. O **💾** ao lado dos ícones do painel salva uma cópia do currículo num arquivo HTML, e o **🧾** baixa o **Lattes completo em XML** (no esquema do XML do CNPq) **e em JSON**, para Downloads/lattesData/.
 - O **ícone da extensão** abre o **Banco de Dados Geral de CVs**: lista, comparação, backup e grupos.
 
 ### 5. Trabalhe com grupos e programas
@@ -140,6 +140,8 @@ No banco, dê o mesmo **ID** aos membros (por exemplo, `PPG-BIO`), com o períod
 ### 6. Exporte
 
 Cada tabela e gráfico tem o botão ⤓ (Excel, CSV, Markdown, PNG). O relatório inteiro sai em Excel, em CSV "arrumado" para análise (pandas, R, Colab), em Markdown, em HTML autônomo ou em PDF.
+
+Para o currículo inteiro, sem os cálculos da extensão: **🧾** no painel do Lattes (um pesquisador) ou no **Resumo do Grupo** do banco (todos os do grupo ou os selecionados, num .zip com uma pasta `xml/` e outra `json/`). O XML segue o esquema do CNPq (raiz `CURRICULO-VITAE`) e é montado com as seções da API pública do Lattes; dados que o CNPq não publica, como CPF e endereço residencial, vêm vazios. No JSON, atributos viram campos e cada elemento filho vira uma lista.
 
 ### 7. Ache o Lattinho 🥚
 
@@ -173,7 +175,8 @@ O Lattinho é o mascote escondido da extensão: uma folha de currículo de capel
 ### Autoavaliação
 
 - Compara o quadriênio em curso (2025–2028) com o anterior (2021–2024), indicador a indicador: artigos, artigos com JCR ≥ valor escolhido, Qualis A, Q1, JCR médio, % com discentes, orientações concluídas de mestrado, de doutorado e de iniciação científica, patentes e índice H.
-- As referências podem ser metas pessoais, referências da área ou metas do programa, criadas no relatório ou importadas e exportadas em CSV/JSON.
+- A referência padrão é **"Meu histórico"**, calculada do seu próprio Lattes: o quadriênio anterior com +10% nas taxas por ano e +5 pontos nos percentuais (se ele caiu em relação ao penúltimo, a média dos dois); o JCR médio é mantido; onde não há histórico, vale a mediana dos pares. Passe o mouse sobre cada valor para ver de onde ele veio. No grupo, o mesmo cálculo vale sobre a média por docente.
+- Também dá para comparar com metas pessoais (o editor tem "Preencher com o meu histórico" como ponto de partida), referências da área ou metas do programa, criadas no relatório ou importadas e exportadas em CSV/JSON.
 - A comparação com os pares do banco ou do grupo mostra o percentil e a mediana.
 
 ### Banco de dados, grupos e programas
@@ -185,6 +188,7 @@ O Lattinho é o mascote escondido da extensão: uma folha de currículo de capel
 - **Grupo como programa (PPG)**: categoria CAPES de cada membro e indicadores do programa por docente permanente no quadriênio, concentração da produção e colaboração interna.
 - **Tabela de membros** com indicadores no período escolhido, exportável para Excel.
 - **Backup e restauração** do banco inteiro em JSON.
+- **Lattes completo em XML e JSON** de cada pesquisador do grupo ou da seleção, num .zip.
 
 ### Relatórios e exportação
 
@@ -247,11 +251,11 @@ pip install networkx matplotlib
 ```
 
 ### Usando o leitor nas suas análises
-Exporte o backup JSON pelo painel da extensão (o arquivo baixado será algo como `jcr_lattes_database_backup.json`) e, de dentro da pasta `tools/`:
+Exporte o backup JSON pelo painel da extensão (o arquivo baixado será algo como `lattes_metrics_backup.json`) e, de dentro da pasta `tools/`:
 ```python
 from parse_jcr_backup import load_backup, find_researcher, get_pub_id
 
-dados = load_backup('jcr_lattes_database_backup.json')
+dados = load_backup('lattes_metrics_backup.json')
 for cv in dados.cvs:                     # CVData: nome, ID Lattes, ID customizado, publicações,
     print(cv.name, len(cv.publications)) # patentes, eventos, orientações e o registro bruto (raw_data)
 
@@ -264,7 +268,7 @@ artigos = {get_pub_id(p) for p in ana.publications}  # chave do artigo (DOI ou t
 Pela linha de comando, o script imprime um resumo de cada currículo e, com `--graph`, desenha a rede de artigos em comum:
 ```bash
 cd tools
-python parse_jcr_backup.py jcr_lattes_database_backup.json --graph
+python parse_jcr_backup.py lattes_metrics_backup.json --graph
 ```
 
 Isso irá:
@@ -328,6 +332,6 @@ Enquanto não há artigo publicado sobre a ferramenta, cite a versão que você 
 
 Desenvolvido no **LaBiOmicS — Laboratório de Bioinformática e Ciências Ômicas, Universidade de Mogi das Cruzes**.
 
-Baseado no **JCRLattes**, de Alejandro Pedro Ayala. Distribuído sob a [licença MIT](LICENSE).
+Distribuído sob a [licença MIT](LICENSE).
 
 O Lattes Metrics é um projeto acadêmico independente, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha da CAPES são aproximações feitas a partir do Lattes; a referência é sempre a ficha original da área.

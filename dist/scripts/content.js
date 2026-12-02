@@ -11,7 +11,6 @@ const observerConfig = {
   attributeFilter: ['original-title', 'cvuri']
 };
 
-const SETTINGS_KEY = 'jcr_lattes_settings';
 // "Opções e Filtros" abre recolhido; os demais blocos, abertos. O clique grava a escolha.
 let jcrTablesState = { publicacoes: false, citacoes: false, orientacoes: false, patentes: false, eventos: false, graficos: false };
 // Secoes do CV recolhidas pelo usuario (clique no titulo). Chave = id da ancora da secao,
@@ -61,47 +60,40 @@ async function saveSettings() {
   try {
     await window.JCRReportUtils.salvarOpcoes(settings);
   } catch (e) {
-    console.warn('JCRLattes: Exception saving settings', e);
+    console.warn('[Lattes Metrics] Exception saving settings', e);
   }
 }
 
 async function loadSettings() {
-  return new Promise((resolve) => {
-    try {
-      chrome.storage.local.get(SETTINGS_KEY, (result) => {
-        if (chrome.runtime.lastError) {
-          console.warn('JCRLattes: Error loading settings', chrome.runtime.lastError);
-          resolve(null);
-        } else {
-          resolve(result ? result[SETTINGS_KEY] : null);
-        }
-      });
-    } catch (e) {
-      console.warn('JCRLattes: Exception loading settings', e);
-      resolve(null);
-    }
-  });
+  // JCRReportUtils.lerOpcoes lê a chave e migra a das versões antigas
+  try {
+    const s = await window.JCRReportUtils.lerOpcoes();
+    return s && Object.keys(s).length ? s : null;
+  } catch (e) {
+    console.warn('[Lattes Metrics] Exception loading settings', e);
+    return null;
+  }
 }
 
 (async () => await main())();
 
 async function main() {
   // Novo Lattes (busca-cv-lattes.cnpq.br): os dados vêm da API, não do HTML
-  if (window.JCRLattesNovo && window.JCRLattesNovo.ativo()) return mainNovo();
+  if (window.LattesMetricsNovo && window.LattesMetricsNovo.ativo()) return mainNovo();
 
   // attempt to get CV name and link from Lattes page
-  const nameLink = window.JCRLattesParser.lerIdentificacao(document);
+  const nameLink = window.LattesMetricsParser.lerIdentificacao(document);
 
   // check whether name and link were not found (if not this is not a CV Lattes!)
   if (!nameLink['name']) return;
 
   // maior titulacao concluida e o ano ({ nivel: 'D'|'M'|'E'|'G', ano }), para a
   // tabela de membros da equipe
-  nameLink.titulacao = window.JCRLattesParser.lerTitulacao(document);
+  nameLink.titulacao = window.LattesMetricsParser.lerTitulacao(document);
 
   // Abort if this is the Capitcha page
   if (document.querySelector('.tituloCaptcha') || document.getElementById('idSecaoCaptcha')) {
-    console.log('JCR Lattes: Captcha page detected. Aborting.');
+    console.log('[Lattes Metrics] Captcha page detected. Aborting.');
     hideLoading(true); // Ensure it's hidden if somehow it was shown
 
     if (window.JCRDBTools) {
@@ -109,7 +101,7 @@ async function main() {
       if (window.JCRDBTools.isUnlocked) {
         const btn = document.createElement('div');
         btn.innerHTML = '🗄️';
-        btn.title = 'Abrir Banco de Dados JCRLattes';
+        btn.title = 'Abrir Banco de Dados do Lattes Metrics';
         btn.style.cssText = `
           position: fixed;
           top: 20px;
@@ -161,7 +153,7 @@ async function main() {
   observer = new MutationObserver((mutations) => {
     // Only trigger if mutation is relevant (child list changes or JCR/CVURI attributes)
     const isRelevant = mutations.some(m => {
-      if (m.target && m.target.closest && m.target.closest('.jcr-lattes-year-separator')) return false;
+      if (m.target && m.target.closest && m.target.closest('.lattes-metrics-year-separator')) return false;
       return m.type === 'childList' ||
       (m.type === 'attributes' && (
         m.target.classList.contains('ajaxJCR') ||
@@ -188,7 +180,7 @@ async function main() {
 // Novo Lattes (busca-cv-lattes.cnpq.br/curriculo/<id>, 2026)
 //
 // A página é um aplicativo Angular: chega vazia e busca o CV na API pública do
-// CNPq. Aqui buscamos os mesmos dados (JCRLattesNovo / JCRLattesApi) e os entregamos
+// CNPq. Aqui buscamos os mesmos dados (LattesMetricsNovo / LattesMetricsApi) e os entregamos
 // a processLattesPage no formato do Lattes antigo; daí em diante o painel, os
 // relatórios e o banco são os mesmos. Os artigos são TODOS contados, mesmo os que
 // a página ainda não desenhou; as marcações entram nos que já estão na tela e nos
@@ -198,7 +190,7 @@ async function main() {
 var cvNovo = null;
 
 async function mainNovo() {
-  const N = window.JCRLattesNovo;
+  const N = window.LattesMetricsNovo;
   let idEmUso = '';
 
   const esperarArea = async () => {
@@ -228,7 +220,7 @@ async function mainNovo() {
       cvNovo = { id, bruto, nameLink: d.nameLink };
       await processLattesPage(d.nameLink);
     } catch (e) {
-      console.warn('[JCRLattes] Novo Lattes: não foi possível ler o CV pela API.', e);
+      console.warn('[Lattes Metrics] Novo Lattes: não foi possível ler o CV pela API.', e);
       hideLoading(true);
     }
   };
@@ -249,7 +241,7 @@ async function mainNovo() {
 
 // Marca na página nova os artigos já desenhados e devolve TODOS os artigos do CV.
 function anotarPaginaNova(artigos, highJcr, lowJcr, orientandos) {
-  const elementos = window.JCRLattesNovo.elementosDosArtigos();
+  const elementos = window.LattesMetricsNovo.elementosDosArtigos();
   const fora = [];
   artigos.forEach(pubInfo => {
     if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
@@ -364,19 +356,19 @@ async function processLattesPage(nameLink) {
       // artigo e marcado com os discentes/egressos que tem entre os coautores.
       let supervisions, lattesInfo, patents, events, declared;
       if (cvNovo) {
-        const d = window.JCRLattesNovo.dados(cvNovo.bruto);
+        const d = window.LattesMetricsNovo.dados(cvNovo.bruto);
         supervisions = d.supervisions;
         lattesInfo = anotarPaginaNova(d.artigos, highJcr, lowJcr, window.JCRReportUtils.orientandosDe(supervisions.raw));
         patents = d.patents;
         events = d.events;
         declared = d.declared;
       } else {
-        const authorNames = window.JCRLattesParser.lerApelidos(document);
-        supervisions = window.JCRLattesParser.lerOrientacoes(document);
+        const authorNames = window.LattesMetricsParser.lerApelidos(document);
+        supervisions = window.LattesMetricsParser.lerOrientacoes(document);
         const orientandos = window.JCRReportUtils.orientandosDe(supervisions.raw);
         lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames, orientandos);
-        patents = window.JCRLattesParser.lerPatentes(document);
-        events = window.JCRLattesParser.lerEventos(document);
+        patents = window.LattesMetricsParser.lerPatentes(document);
+        events = window.LattesMetricsParser.lerEventos(document);
         declared = extractDeclaredCitations();
       }
 
@@ -537,12 +529,12 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
 
     if (updatedEntries.length > 0) {
       await window.JCRDBTools.saveCVs(updatedEntries);
-      console.log(`[JCRLattes] Processos do piccTools atualizados no Banco de Dados para: ${targetName}`);
+      console.log(`[Lattes Metrics] Processos do piccTools atualizados no Banco de Dados para: ${targetName}`);
     }
 
-    console.log(`[JCRLattes] CV completo de ${targetName} salvo com sucesso na base de CVs do piccTools!`, piccCvData);
+    console.log(`[Lattes Metrics] CV completo de ${targetName} salvo com sucesso na base de CVs do piccTools!`, piccCvData);
   } catch (e) {
-    console.warn('[JCRLattes] Erro ao atualizar CV do piccTools na DB:', e);
+    console.warn('[Lattes Metrics] Erro ao atualizar CV do piccTools na DB:', e);
   }
 }
 
@@ -588,9 +580,9 @@ async function atualizarHAbertos(nameLink, lattesInfo) {
     const resp = await new Promise(r => chrome.runtime.sendMessage(
       { action: 'h_fontes_abertas', dois, orcid: nameLink.orcid || '', chave: opcoes.openAlexChave },
       x => r(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : (x || { ok: false }))));
-    if (!resp.ok) { console.warn('[JCRLattes] Índice H em fontes abertas indisponível:', resp.error); return; }
+    if (!resp.ok) { console.warn('[Lattes Metrics] Índice H em fontes abertas indisponível:', resp.error); return; }
     const h = RU.montarHAbertos(dois, resp);
-    if (resp.erros && resp.erros.length) console.warn('[JCRLattes] Fontes abertas com erro:', resp.erros);
+    if (resp.erros && resp.erros.length) console.warn('[Lattes Metrics] Fontes abertas com erro:', resp.erros);
     // só guarda quando as duas fontes responderam; senão tenta de novo na próxima visita
     if (h.openalex && h.crossref) {
       guardado[chaveCv] = h;
@@ -605,7 +597,7 @@ async function atualizarHAbertos(nameLink, lattesInfo) {
 }
 
 // ISSNs e nomes de periódico dos artigos desta página, lidos dos mesmos lugares que
-// JCRLattesParser.lerPublicacao usa (o cvuri e o balão do JCR), para
+// LattesMetricsParser.lerPublicacao usa (o cvuri e o balão do JCR), para
 // JCRBibliometrics.precarregar. Só o que ainda não foi pedido vai ao service worker.
 function precarregarPeriodicosDaPagina() {
   const bio = window.JCRBibliometrics;
@@ -615,8 +607,8 @@ function precarregarPeriodicosDaPagina() {
     const item = { issn: '', journalName: '' };
     const cvuri = el.querySelector('[cvuri]');
     if (cvuri) {
-      const t = window.JCRLattesParser && window.JCRLattesParser.decodificarEntidades
-        ? window.JCRLattesParser.decodificarEntidades(cvuri.getAttribute('cvuri'))
+      const t = window.LattesMetricsParser && window.LattesMetricsParser.decodificarEntidades
+        ? window.LattesMetricsParser.decodificarEntidades(cvuri.getAttribute('cvuri'))
         : String(cvuri.getAttribute('cvuri') || '');
       const mi = t.match(/[?&]issn=([0-9Xx-]{8,9})/);
       if (mi) item.issn = mi[1];
@@ -638,7 +630,7 @@ function precarregarPeriodicosDaPagina() {
 // estao ali — varrer a pagina inteira contava esses repetidos (e o JCR deles) de novo.
 // So se o container nao existir a busca cai para o documento todo.
 function articlesRoot() {
-  if (cvNovo) return window.JCRLattesNovo.raizArtigos();
+  if (cvNovo) return window.LattesMetricsNovo.raizArtigos();
   return document.getElementById('artigos-completos') || document;
 }
 
@@ -652,7 +644,7 @@ function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
 
   // Save existing year separators states before removing
   window.jcrCollapsedYears = window.jcrCollapsedYears || {};
-  document.querySelectorAll('.jcr-lattes-year-separator').forEach(el => {
+  document.querySelectorAll('.lattes-metrics-year-separator').forEach(el => {
     const y = el.getAttribute('data-year');
     if (y) window.jcrCollapsedYears[y] = el.getAttribute('data-collapsed') === 'true';
     el.remove();
@@ -670,11 +662,11 @@ function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
 
     // A LEITURA mora em lattes_parser.js; aqui fica só o que desenha a página.
     // Quando o Lattes mudar de formato, e a mudanca esta anunciada, o ajuste e la.
-    const pubInfo = window.JCRLattesParser
-      ? window.JCRLattesParser.lerPublicacao(pubElem, { apelidos: authorNames })
+    const pubInfo = window.LattesMetricsParser
+      ? window.LattesMetricsParser.lerPublicacao(pubElem, { apelidos: authorNames })
       : null;
     if (!pubInfo) {
-      console.warn('[JCRLattes] Leitor de publicações indisponível (lattes_parser.js).');
+      console.warn('[Lattes Metrics] Leitor de publicações indisponível (lattes_parser.js).');
       continue;
     }
     if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
@@ -732,7 +724,7 @@ function rotuloDeAutoria(pubInfo) {
 function marcarElementoDoArtigo(el, pubInfo, highJcr, lowJcr) {
   el.classList.add('artigo-completo');
   el.style.display = '';
-  el.setAttribute('data-jcr-level', window.JCRLattesParser.faixaJcr(pubInfo.impactFactor, highJcr, lowJcr));
+  el.setAttribute('data-jcr-level', window.LattesMetricsParser.faixaJcr(pubInfo.impactFactor, highJcr, lowJcr));
   el.setAttribute('data-year', pubInfo.year);
   el.setAttribute('data-is-first', pubInfo.isFirstAuthor);
   el.setAttribute('data-is-last', pubInfo.isLastAuthor);
@@ -837,13 +829,13 @@ function injectJournalAnnotation(
 
   annotElem.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">${badges.join(' ')}</span>`;
 
-  const existingAnnot = elem.parentNode.querySelector('.jcr-lattes-annotation');
+  const existingAnnot = elem.parentNode.querySelector('.lattes-metrics-annotation');
   if (existingAnnot) {
     existingAnnot.remove();
   }
 
   setAttributes(annotElem, {
-    class: 'jcr-lattes-annotation',
+    class: 'lattes-metrics-annotation',
     style: 'font-size: 11px; line-height: 1.2; margin-top: 2px; display: block;'
   });
 
@@ -854,7 +846,7 @@ function injectYearSeparator(pubElem, year) {
   const isPreviouslyCollapsed = window.jcrCollapsedYears && window.jcrCollapsedYears[year] === true;
   const separator = document.createElement('div');
   setAttributes(separator, {
-    class: 'jcr-lattes-year-separator',
+    class: 'lattes-metrics-year-separator',
     'data-year': year,
     'data-collapsed': isPreviouslyCollapsed ? 'true' : 'false',
     style: 'margin-top: 25px; margin-bottom: 15px; clear: both; cursor: pointer;'
@@ -897,7 +889,7 @@ function injectYearSeparator(pubElem, year) {
     }
 
     let nextNode = separator.nextElementSibling;
-    while(nextNode && !nextNode.classList.contains('jcr-lattes-year-separator') && nextNode.tagName !== 'H1' && nextNode.tagName !== 'H2' && !nextNode.classList.contains('layout-cell-pad-5')) {
+    while(nextNode && !nextNode.classList.contains('lattes-metrics-year-separator') && nextNode.tagName !== 'H1' && nextNode.tagName !== 'H2' && !nextNode.classList.contains('layout-cell-pad-5')) {
         // Toggle visibility
         if (newState) {
             // collapsing
@@ -1140,6 +1132,7 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
         </label>
         <button id="btn-view-cv-report" class="jcr-icon-btn" title="Abrir relatório individual deste CV">📊</button>
         <button id="btn-save-cv-html" class="jcr-icon-btn" title="Salvar este CV completo num arquivo HTML (Downloads/lattesData/)">💾</button>
+        <button id="btn-save-cv-xml" class="jcr-icon-btn" title="Baixar o Lattes completo em XML (esquema do CNPq) e em JSON (Downloads/lattesData/)">🧾</button>
         <button id="btn-jcr-opcoes" class="jcr-icon-btn" title="Configurações: métricas de periódicos, consulta online, cores e lembrar filtros (limiares, faixas, autoria e período ficam no cartão Publicações)">⚙️</button>
       </div>
     </div>
@@ -1188,9 +1181,9 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
 
 async function injectReportTable(stats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank = 1) {
   // get main content div (absent na versão impressa do CV)
-  const mainContentDiv = cvNovo ? window.JCRLattesNovo.areaPrincipal() : document.getElementsByClassName('main-content')[0];
+  const mainContentDiv = cvNovo ? window.LattesMetricsNovo.areaPrincipal() : document.getElementsByClassName('main-content')[0];
   if (!mainContentDiv) {
-    console.log('JCR Lattes: div .main-content não encontrada. Relatório não será injetado.');
+    console.log('[Lattes Metrics] div .main-content não encontrada. Relatório não será injetado.');
     return;
   }
 
@@ -1267,7 +1260,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     publications: lattesInfo, supervisions: stats.supervisions, rawPatents: Array.isArray(stats.patents) ? stats.patents : [],
     wosHIndex: stats.declaredCitations ? stats.declaredCitations.wosHIndex : undefined,
     wosCitations: stats.declaredCitations ? stats.declaredCitations.wosCitations : undefined
-  }, highJcr, lowJcr).catch(e => console.error('[JCRLattes] ficha CAPES', e));
+  }, highJcr, lowJcr).catch(e => console.error('[Lattes Metrics] ficha CAPES', e));
 
   // "Seus gráficos": o pesquisador escolhe indicador, divisão, tipo e anos.
   window.JCRReportUtils.ligarCriadorDeGraficos(reportContent.querySelector('#jcr-graficos-pessoais'), {
@@ -1316,13 +1309,13 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     if (disableExtraInfoCb && saved.toggles.disableExtraInfo !== undefined) {
       disableExtraInfoCb.checked = saved.toggles.disableExtraInfo;
       // Apply style to hide annotations
-      let style = document.getElementById('jcr-lattes-extra-info-style');
+      let style = document.getElementById('lattes-metrics-extra-info-style');
       if (!style) {
         style = document.createElement('style');
-        style.id = 'jcr-lattes-extra-info-style';
+        style.id = 'lattes-metrics-extra-info-style';
         document.head.appendChild(style);
       }
-      style.innerHTML = disableExtraInfoCb.checked ? '.jcr-lattes-annotation { display: none !important; }' : '';
+      style.innerHTML = disableExtraInfoCb.checked ? '.lattes-metrics-annotation { display: none !important; }' : '';
     }
 
 
@@ -1438,13 +1431,13 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   const disableExtraInfoCb = document.getElementById('toggle-disable-extra-info');
   if (disableExtraInfoCb) {
     disableExtraInfoCb.addEventListener('change', () => {
-      let style = document.getElementById('jcr-lattes-extra-info-style');
+      let style = document.getElementById('lattes-metrics-extra-info-style');
       if (!style) {
         style = document.createElement('style');
-        style.id = 'jcr-lattes-extra-info-style';
+        style.id = 'lattes-metrics-extra-info-style';
         document.head.appendChild(style);
       }
-      style.innerHTML = disableExtraInfoCb.checked ? '.jcr-lattes-annotation { display: none !important; }' : '';
+      style.innerHTML = disableExtraInfoCb.checked ? '.lattes-metrics-annotation { display: none !important; }' : '';
       saveSettings();
     });
   }
@@ -1460,6 +1453,10 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   }
 
   // Botão de salvar o CV em HTML: sob demanda, nunca automático
+  const saveCvXmlBtn = document.getElementById('btn-save-cv-xml');
+  if (saveCvXmlBtn) {
+    saveCvXmlBtn.addEventListener('click', () => saveCvXmlJson(nameLink, saveCvXmlBtn));
+  }
   const saveCvHtmlBtn = document.getElementById('btn-save-cv-html');
   if (saveCvHtmlBtn) {
     saveCvHtmlBtn.addEventListener('click', () => saveCvHtmlFile(nameLink, saveCvHtmlBtn));
@@ -1561,7 +1558,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     });
 
     // Update year separators visibility
-    document.querySelectorAll('.jcr-lattes-year-separator').forEach(sep => {
+    document.querySelectorAll('.lattes-metrics-year-separator').forEach(sep => {
       const year = parseInt(sep.getAttribute('data-year'));
       if (isReportHidden) {
         sep.style.display = '';
@@ -1572,7 +1569,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       // Re-apply collapse state if collapsed
       if (sep.getAttribute('data-collapsed') === 'true') {
         let nextNode = sep.nextElementSibling;
-        while(nextNode && !nextNode.classList.contains('jcr-lattes-year-separator') && nextNode.tagName !== 'H1' && nextNode.tagName !== 'H2' && !nextNode.classList.contains('layout-cell-pad-5')) {
+        while(nextNode && !nextNode.classList.contains('lattes-metrics-year-separator') && nextNode.tagName !== 'H1' && nextNode.tagName !== 'H2' && !nextNode.classList.contains('layout-cell-pad-5')) {
           if (nextNode.style.display !== 'none') {
             nextNode.setAttribute('data-original-display', nextNode.style.display);
             nextNode.style.display = 'none';
@@ -1793,14 +1790,14 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 async function buildStandaloneCvHtml() {
   const clone = document.documentElement.cloneNode(true);
   clone.querySelectorAll(
-    '#annotation-alert-div, #jcr-lattes-loader, #jcr-db-tools-mount, #jcr-lattes-extra-info-style, #jcr-private-toast'
+    '#annotation-alert-div, #lattes-metrics-loader, #jcr-db-tools-mount, #lattes-metrics-extra-info-style, #jcr-private-toast'
   ).forEach(el => el.remove());
 
   // A copia salva deve conter o CV COMPLETO: desfaz na copia (nunca na pagina) tudo o
   // que os filtros da extensao ocultaram — secoes, publicacoes filtradas por JCR/periodo/
   // autoria e blocos recolhidos pelos separadores de ano.
   clone.querySelectorAll(
-    'div.title-wrapper, br.clear, .artigo-completo, .jcr-lattes-year-separator, [data-original-display]'
+    'div.title-wrapper, br.clear, .artigo-completo, .lattes-metrics-year-separator, [data-original-display]'
   ).forEach(el => {
     if (el.style && el.style.display === 'none') {
       el.style.display = el.getAttribute('data-original-display') || '';
@@ -1829,7 +1826,7 @@ async function buildStandaloneCvHtml() {
   });
 
   // Separadores de ano recolhidos passam a aparecer expandidos na copia
-  clone.querySelectorAll('.jcr-lattes-year-separator[data-collapsed="true"]').forEach(sep => {
+  clone.querySelectorAll('.lattes-metrics-year-separator[data-collapsed="true"]').forEach(sep => {
     sep.setAttribute('data-collapsed', 'false');
     const icone = sep.querySelector('.jcr-collapse-icon');
     if (icone) icone.textContent = '▾';
@@ -1931,7 +1928,7 @@ async function saveCvToProposalFolders(nameLink, tentativa = 0) {
     if (!cvDadosProntos() && tentativa < MAX_TENTATIVAS) {
       if (window.__jcrCvProposalSaveTimer) return;   // ja existe uma espera em curso
       if (tentativa === 0) {
-        console.log(`[JCRLattes] Aguardando ${contarJcrPendentes()} fator(es) de impacto antes de salvar o CV...`);
+        console.log(`[Lattes Metrics] Aguardando ${contarJcrPendentes()} fator(es) de impacto antes de salvar o CV...`);
       }
       window.__jcrCvProposalSaveTimer = setTimeout(() => {
         window.__jcrCvProposalSaveTimer = null;
@@ -1942,7 +1939,7 @@ async function saveCvToProposalFolders(nameLink, tentativa = 0) {
 
     const pendentes = contarJcrPendentes();
     if (pendentes > 0) {
-      console.warn(`[JCRLattes] Tempo esgotado: ${pendentes} fator(es) de impacto nao chegaram. Salvando assim mesmo.`);
+      console.warn(`[Lattes Metrics] Tempo esgotado: ${pendentes} fator(es) de impacto nao chegaram. Salvando assim mesmo.`);
     }
 
     // Sem proposta esperando por este CV nao ha o que salvar: sai antes de montar a
@@ -1962,11 +1959,11 @@ async function saveCvToProposalFolders(nameLink, tentativa = 0) {
       const aviso = pendentes > 0 ? ` (${pendentes} sem JCR: dados incompletos)` : '';
       DB.showToast(`CV salvo na pasta de ${res.propostas.length} proposta(s): ${res.propostas.join(', ')}${aviso}`,
                    pendentes > 0 ? '#e67e22' : '#4CAF50');
-      console.log('[JCRLattes] CV salvo nas propostas:', res.propostas);
+      console.log('[Lattes Metrics] CV salvo nas propostas:', res.propostas);
     }
   } catch (e) {
     window.__jcrCvProposalSaveDone = false;   // permite nova tentativa
-    console.warn('JCRLattes: falha ao salvar o CV nas pastas das propostas', e);
+    console.warn('[Lattes Metrics] falha ao salvar o CV nas pastas das propostas', e);
   } finally {
     // libera em qualquer saida, inclusive nos returns do caminho de espera pelos JCR
     window.__jcrCvProposalSaveEmCurso = false;
@@ -2018,10 +2015,52 @@ async function saveCvHtmlFile(nameLink, btn) {
       avisar(`Não foi possível salvar o CV: ${res.error || 'erro desconhecido'}`, '#e53935');
     }
   } catch (e) {
-    console.warn('JCRLattes: falha ao montar a cópia do CV', e);
+    console.warn('[Lattes Metrics] falha ao montar a cópia do CV', e);
     avisar(`Não foi possível montar a cópia do CV: ${e.message}`, '#e53935');
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = rotulo || '💾'; }
+  }
+}
+
+// Baixa o Lattes completo em XML (esquema do CNPq, montado das seções da API
+// pública: LattesMetricsXml) e o mesmo conteúdo em JSON, para Downloads/lattesData/.
+async function saveCvXmlJson(nameLink, btn) {
+  if (btn && btn.disabled) return;
+  const DB = window.JCRDBTools, LX = window.LattesMetricsXml;
+  const lattesId = (DB && DB.currentCvData && DB.currentCvData.lattesId)
+    || ((nameLink && nameLink.link) || '').match(/\b\d{16}\b/)?.[0] || '';
+  const avisar = (msg, cor) => {
+    if (DB && typeof DB.showToast === 'function') DB.showToast(msg, cor);
+    else alert(msg);
+  };
+  if (!LX) return;
+  if (!LX.idValido(lattesId)) { avisar('Este CV não mostra o ID Lattes de 16 dígitos: não dá para baixar o XML.', '#e53935'); return; }
+  const rotulo = btn ? btn.textContent : '';
+  if (btn) { btn.disabled = true; btn.textContent = '⏳'; }
+  try {
+    const r = await LX.baixar(lattesId);
+    const nomeSeguro = (DB && typeof DB._nomeSeguro === 'function') ? DB._nomeSeguro(r.nome || (nameLink && nameLink.name) || '') : '';
+    const base = 'lattesData/' + [nomeSeguro, `curriculo_lattes_${lattesId}`].filter(Boolean).join(' - ');
+    const enviar = (data, filename, mime) => new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ action: 'download_data', data, filename, mime }, (x) => {
+          if (chrome.runtime.lastError) resolve({ success: false, error: chrome.runtime.lastError.message });
+          else resolve(x || { success: false, error: 'sem resposta do serviço da extensão' });
+        });
+      } catch (e) { resolve({ success: false, error: e.message }); }
+    });
+    const a = await enviar(r.xml, base + '.xml', 'application/xml');
+    const b = await enviar(JSON.stringify(r.json, null, 2), base + '.json', 'application/json');
+    if (a.success && b.success) {
+      avisar(`Lattes completo salvo em Downloads/${base}.xml e .json${r.erros.length ? ` (sem: ${r.erros.map(e => e.split(':')[0]).join(', ')})` : ''}`, '#4CAF50');
+    } else {
+      avisar(`Não foi possível salvar: ${(a.error || b.error) || 'erro desconhecido'}`, '#e53935');
+    }
+  } catch (e) {
+    console.warn('[Lattes Metrics] falha ao baixar o XML do Lattes', e);
+    avisar(`Não foi possível baixar o Lattes completo: ${e.message}`, '#e53935');
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = rotulo || '🧾'; }
   }
 }
 
@@ -2277,10 +2316,10 @@ var loadingTimeout = null;
 function showLoading() {
   if (loadingTimeout) return;
   loadingTimeout = setTimeout(() => {
-    let loader = document.getElementById('jcr-lattes-loader');
+    let loader = document.getElementById('lattes-metrics-loader');
     if (!loader) {
       loader = document.createElement('div');
-      loader.id = 'jcr-lattes-loader';
+      loader.id = 'lattes-metrics-loader';
       loader.innerHTML = `<div class="spinner"></div> <span style="margin-left: 8px; font-weight: bold; color: ${COLORS.authorCount};">Atualizando dados...</span>`;
       // Add styles
       loader.style.cssText = `position: fixed; top: 10px; left: 10px; z-index: 9999; background: rgba(255, 255, 255, 0.9); padding: 5px 10px; border-radius: 5px; box-shadow: 0 0 5px rgba(0, 0, 0, 0.1); display: flex; align-items: center; border: 1px solid ${COLORS.border};`;
@@ -2324,7 +2363,7 @@ function hideLoading(force = false) {
       // Re-check just in case something started in the meantime
       const stillPendingJcr = document.querySelectorAll('.ajaxJCR:not([original-title])');
       if (force || (stillPendingJcr.length === 0 && !window.isFetchingRidStats)) {
-        const loader = document.getElementById('jcr-lattes-loader');
+        const loader = document.getElementById('lattes-metrics-loader');
         if (loader) {
             loader.style.display = 'none';
         }
@@ -2332,7 +2371,7 @@ function hideLoading(force = false) {
         // No Lattes novo o observador fica: a página desenha os artigos aos poucos
         if (typeof observer !== 'undefined' && observer && !cvNovo) {
           observer.disconnect();
-          console.log('[JCR Lattes] Asynchronous data loaded. MutationObserver disconnected.');
+          console.log('[Lattes Metrics] Asynchronous data loaded. MutationObserver disconnected.');
         }
       }
     }, 800);
@@ -2387,7 +2426,7 @@ function extractDeclaredCitations() {
 
 // Capítulo "Ficha da área CAPES" do painel do currículo. Calcula com as mesmas
 // funções do relatório (JCRDBTools._cfgFicha) e grava a área no mesmo lugar
-// (jcr_lattes_settings.avaliacao.areas), então a escolha vale nos dois.
+// (lattes_metrics_settings.avaliacao.areas), então a escolha vale nos dois.
 async function ligarFichaCapes(cont, fonte, alto, baixo) {
   const RU = window.JCRReportUtils, DB = window.JCRDBTools;
   if (!cont || !RU || !RU.fichasCapes() || !DB) return;

@@ -189,7 +189,9 @@ chrome.runtime.onInstalled.addListener((details) => {
 
     if (request.action === 'download_data' && request.data && request.filename) {
         if (!chrome.downloads) { sendResponse({ success: false, error: 'permissão "downloads" indisponível' }); return; }
-        const dataUrl = 'data:text/html;charset=utf-8,' + encodeURIComponent(request.data);
+        // tipo opcional (XML/JSON do Lattes completo); o padrão é a cópia HTML do CV
+        const tipo = ['application/xml', 'application/json'].includes(request.mime) ? request.mime : 'text/html';
+        const dataUrl = 'data:' + tipo + ';charset=utf-8,' + encodeURIComponent(request.data);
         chrome.downloads.download({
             url: dataUrl,
             filename: request.filename,
@@ -214,7 +216,7 @@ chrome.runtime.onInstalled.addListener((details) => {
         const view = request.view === 'cvs' ? 'cvs' : 'propostas';
         chrome.tabs.create({ url: chrome.runtime.getURL(`db.html?view=${view}`) }, () => {
             if (chrome.runtime.lastError) {
-                console.warn('[JCRLattes] Erro ao abrir db.html:', chrome.runtime.lastError.message);
+                console.warn('[Lattes Metrics] Erro ao abrir db.html:', chrome.runtime.lastError.message);
                 sendResponse({ success: false, error: chrome.runtime.lastError.message });
             } else {
                 sendResponse({ success: true });
@@ -256,7 +258,7 @@ chrome.runtime.onInstalled.addListener((details) => {
     }
 
     if (request.action === 'fetch_arraybuffer' && request.url) {
-        console.log(`[JCRLattes ServiceWorker] Baixando binário/PDF via background: ${request.url}`);
+        console.log(`[Lattes Metrics · serviço] Baixando binário/PDF via background: ${request.url}`);
         fetch(request.url)
             .then(async res => {
                 if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -268,12 +270,12 @@ chrome.runtime.onInstalled.addListener((details) => {
                     binary += String.fromCharCode(bytes[i]);
                 }
                 const base64 = btoa(binary);
-                console.log(`[JCRLattes ServiceWorker] Binário baixado com sucesso (${len} bytes)`);
+                console.log(`[Lattes Metrics · serviço] Binário baixado com sucesso (${len} bytes)`);
                 // o mime é necessário para montar data: URIs corretos ao embutir imagens
                 sendResponse({ success: true, base64: base64, mime: res.headers.get('content-type') || '' });
             })
             .catch(err => {
-                console.error(`[JCRLattes ServiceWorker] Erro ao baixar binário: ${request.url}`, err);
+                console.error(`[Lattes Metrics · serviço] Erro ao baixar binário: ${request.url}`, err);
                 sendResponse({ success: false, error: err.message });
             });
         return true;
@@ -473,10 +475,26 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Sem alarmes nem notificações: recalcula ao abrir o navegador, ao instalar e
 // quando o painel/⚙ avisam (ação lembrete_badge).
 // ---------------------------------------------------------------------------
+// Configurações (mesma chave de JCRReportUtils.OPCOES_CHAVE). A antiga, das versões
+// até 1.14, é migrada ao instalar/atualizar e ao abrir o navegador.
+const CHAVE_OPCOES = 'lattes_metrics_settings';
+const CHAVE_OPCOES_ANTIGA = 'jcr_lattes_settings';
+function migrarChaveDeOpcoes() {
+    chrome.storage.local.get([CHAVE_OPCOES, CHAVE_OPCOES_ANTIGA], (r) => {
+        if (chrome.runtime.lastError || !r || !r[CHAVE_OPCOES_ANTIGA]) return;
+        if (r[CHAVE_OPCOES]) { chrome.storage.local.remove(CHAVE_OPCOES_ANTIGA); return; }
+        chrome.storage.local.set({ [CHAVE_OPCOES]: r[CHAVE_OPCOES_ANTIGA] }, () => {
+            if (!chrome.runtime.lastError) chrome.storage.local.remove(CHAVE_OPCOES_ANTIGA);
+        });
+    });
+}
+chrome.runtime.onStartup.addListener(migrarChaveDeOpcoes);
+chrome.runtime.onInstalled.addListener(migrarChaveDeOpcoes);
+
 function atualizarBadgeDoLembrete() {
-    chrome.storage.local.get('jcr_lattes_settings', (r) => {
+    chrome.storage.local.get([CHAVE_OPCOES, CHAVE_OPCOES_ANTIGA], (r) => {
         if (chrome.runtime.lastError || !chrome.action) return;
-        const l = ((r && r.jcr_lattes_settings) || {}).lembrete || {};
+        const l = ((r && (r[CHAVE_OPCOES] || r[CHAVE_OPCOES_ANTIGA])) || {}).lembrete || {};
         const meses = [3, 6, 12, 24].includes(parseInt(l.meses, 10)) ? parseInt(l.meses, 10) : 0;
         let vencido = false, desde = 0;
         if (meses && /^\d{16}$/.test(l.id || '') && /^\d{4}-\d{2}-\d{2}$/.test(l.ultimaAtualizacao || '')) {

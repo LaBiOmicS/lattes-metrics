@@ -1730,18 +1730,18 @@ window.JCRDBTools = {
                 try {
                     chrome.runtime.sendMessage({ action: 'download_data', data: htmlText, filename }, () => {
                         if (chrome.runtime.lastError) {
-                            console.warn('[JCRLattes] Falha ao salvar CV na pasta da proposta:', chrome.runtime.lastError.message);
+                            console.warn('[Lattes Metrics] Falha ao salvar CV na pasta da proposta:', chrome.runtime.lastError.message);
                         }
                     });
                 } catch (e) {
-                    console.warn('[JCRLattes] Falha ao solicitar download do CV:', e);
+                    console.warn('[Lattes Metrics] Falha ao solicitar download do CV:', e);
                 }
                 await this.saveProcBlobs(proc.processId, { [blobKey]: htmlText });
                 resultado.propostas.push(proc.processId);
             }
         } catch (e) {
             resultado.erro = e.message;
-            console.warn('[JCRLattes] Erro ao salvar CV nas propostas:', e);
+            console.warn('[Lattes Metrics] Erro ao salvar CV nas propostas:', e);
         }
         return resultado;
     },
@@ -1848,7 +1848,7 @@ window.JCRDBTools = {
                     }, 3000);
                 }
             } catch (e) {
-                console.warn('[JCRLattes] init: could not check DB for existing CV:', e.message);
+                console.warn('[Lattes Metrics] init: could not check DB for existing CV:', e.message);
             }
         }
 
@@ -2112,7 +2112,7 @@ window.JCRDBTools = {
                 chrome.storage.local.set(toSet, () => {
                     if (chrome.runtime.lastError) {
                         const msg = chrome.runtime.lastError.message || 'Erro desconhecido';
-                        console.error('[JCRLattes] saveCVs failed:', msg);
+                        console.error('[Lattes Metrics] saveCVs failed:', msg);
                         this.showToast(`Erro ao salvar: ${msg}`, '#c62828');
                         reject(new Error(msg));
                     } else {
@@ -2176,7 +2176,7 @@ window.JCRDBTools = {
                 });
                 piccCandidates.forEach(k => { if (!stillReferenced.has(k)) keys.add(k); });
             } catch (e) {
-                console.warn('[JCRLattes] removeCVs: falha ao checar referências restantes; CVs do picc preservados.', e);
+                console.warn('[Lattes Metrics] removeCVs: falha ao checar referências restantes; CVs do picc preservados.', e);
             }
         }
 
@@ -2733,12 +2733,12 @@ window.JCRDBTools = {
                     const err = chrome.runtime.lastError ? chrome.runtime.lastError.message
                               : (res && res.success === false ? res.error : null);
                     if (err) {
-                        console.warn('[JCRLattes] Não foi possível abrir a página do banco:', err);
+                        console.warn('[Lattes Metrics] Não foi possível abrir a página do banco:', err);
                         this.showToast('Não foi possível abrir o banco de dados.', '#c62828');
                     }
                 });
             } catch (e) {
-                console.warn('[JCRLattes] Não foi possível abrir a página do banco:', e);
+                console.warn('[Lattes Metrics] Não foi possível abrir a página do banco:', e);
             }
             return;
         }
@@ -2793,8 +2793,8 @@ window.JCRDBTools = {
             }
         }
 
-        const titleText = isProcessoOnly ? 'piccTools - Banco de Propostas' : 'JCR Lattes - Banco de CVs';
-        const headerTitle = isProcessoOnly ? `piccTools - Banco de Propostas (${db.length}${this.faixaFilter ? ' de ' + totalSemFiltro : ''})` : `JCR Lattes - Banco de CVs (${db.length})`;
+        const titleText = isProcessoOnly ? 'piccTools - Banco de Propostas' : 'Lattes Metrics - Banco de CVs';
+        const headerTitle = isProcessoOnly ? `piccTools - Banco de Propostas (${db.length}${this.faixaFilter ? ' de ' + totalSemFiltro : ''})` : `Lattes Metrics - Banco de CVs (${db.length})`;
 
         // Generate HTML for the table
         let tableHtml = `
@@ -2942,6 +2942,7 @@ window.JCRDBTools = {
                             <div id="group-actions-container" style="display: none; align-items: center;">
                                 <button id="group-btn-report" class="btn btn-view-report" title="Relatório do Grupo">📊</button>
                                 <button id="group-btn-export-json" class="btn btn-export-group" title="Salvar JSON deste grupo">📥</button>
+                                <button id="group-btn-lattes-xml" class="btn btn-export-group" title="Baixar o Lattes completo de cada pesquisador em XML (esquema do CNPq) e em JSON, num .zip">🧾</button>
                                 <button id="group-btn-rename" class="btn btn-rename-id" title="Renomear ID deste grupo">✏️</button>
                                 <button id="group-btn-clear" class="btn btn-clear-id" title="Limpar este ID de todos os CVs">🧹</button>
                                 <button id="group-btn-delete" class="btn btn-delete-row" title="Excluir todos os CVs deste grupo">🗑️</button>
@@ -3995,6 +3996,20 @@ window.JCRDBTools = {
             });
         }
 
+        // Lattes completo (XML do CNPq + JSON) de cada CV do grupo ou da seleção, num .zip.
+        const groupBtnLattesXml = newTab.document.getElementById('group-btn-lattes-xml');
+        if (groupBtnLattesXml) {
+            groupBtnLattesXml.addEventListener('click', async () => {
+                const groupId = groupSelect.value;
+                if (!groupId) return;
+                const db = await this.getDB();
+                const cvs = groupId === '__selecionados__'
+                    ? db.filter(cv => linhaSelecionada(cv, selectedCheckboxData()))
+                    : db.filter(cv => (cv.customId || '').split(',').map(x => x.trim()).includes(groupId));
+                await this.exportarLattesCompleto(newTab, cvs, groupId === '__selecionados__' ? 'selecionados' : groupId, groupBtnLattesXml);
+            });
+        }
+
         const groupBtnExportJson = newTab.document.getElementById('group-btn-export-json');
         if (groupBtnExportJson) {
             groupBtnExportJson.addEventListener('click', async () => {
@@ -4017,7 +4032,7 @@ window.JCRDBTools = {
                 const url = URL.createObjectURL(blob);
                 const link = newTab.document.createElement("a");
                 link.setAttribute("href", url);
-                link.setAttribute("download", `${groupId}_jcr_lattes_database_backup.json`);
+                link.setAttribute("download", `${groupId}_lattes_metrics_backup.json`);
                 newTab.document.body.appendChild(link);
                 link.click();
                 newTab.document.body.removeChild(link);
@@ -4529,6 +4544,58 @@ window.JCRDBTools = {
         return html;
     },
 
+    // Lattes completo de vários CVs: um .xml (esquema do CNPq) e um .json por
+    // pesquisador, num .zip com um LEIA-ME. Os pedidos à API pública do CNPq vão
+    // em fila (2 por vez), para não sobrecarregar o serviço.
+    exportarLattesCompleto: async function (janela, cvs, rotulo, btn) {
+        const LX = (janela && janela.LattesMetricsXml) || window.LattesMetricsXml;
+        const RU = window.JCRReportUtils;
+        if (!LX || !RU) return;
+        const lista = (cvs || []).filter(Boolean);
+        const comId = lista.filter(cv => LX.idValido(cv.lattesId));
+        const semId = lista.filter(cv => !LX.idValido(cv.lattesId));
+        if (!comId.length) { janela.alert('Nenhum CV com ID Lattes de 16 dígitos neste grupo.'); return; }
+        const texto = btn ? btn.textContent : '';
+        const arquivos = [], falhas = semId.map(cv => `${cv.name || '?'}: sem ID Lattes`);
+        let feitos = 0, prox = 0;
+        const progresso = () => { if (btn) btn.textContent = `⏳ ${feitos}/${comId.length}`; };
+        if (btn) btn.disabled = true;
+        progresso();
+        const usados = new Set();
+        const trabalhar = async () => {
+            while (prox < comId.length) {
+                const cv = comId[prox++];
+                try {
+                    const r = await LX.baixar(cv.lattesId, (u, o) => janela.fetch(u, o));
+                    let base = [this._nomeSeguro(r.nome || cv.name || ''), cv.lattesId].filter(Boolean).join(' - ');
+                    while (usados.has(base)) base += '_';
+                    usados.add(base);
+                    arquivos.push([`xml/${base}.xml`, r.xml], [`json/${base}.json`, JSON.stringify(r.json, null, 2)]);
+                    if (r.erros.length) falhas.push(`${cv.name || cv.lattesId}: seções indisponíveis (${r.erros.map(e => e.split(':')[0]).join(', ')})`);
+                } catch (e) {
+                    falhas.push(`${cv.name || cv.lattesId}: ${e && e.message ? e.message : e}`);
+                }
+                feitos++;
+                progresso();
+            }
+        };
+        try {
+            await Promise.all([trabalhar(), trabalhar()]);
+            if (!arquivos.length) { janela.alert('Não foi possível baixar nenhum currículo:\n' + falhas.join('\n')); return; }
+            const leia = [
+                `# Lattes completo — ${rotulo}`, '',
+                `Gerado pelo Lattes Metrics em ${new Date().toLocaleString('pt-BR')}: ${arquivos.length / 2} de ${lista.length} currículo(s).`, '',
+                '- `xml/`: um arquivo por pesquisador, no esquema do XML do CNPq (raiz `CURRICULO-VITAE`), montado com as seções da API pública do Lattes. Dados que o CNPq não publica (CPF, endereço residencial, filiação) vêm vazios.',
+                '- `json/`: o mesmo conteúdo em JSON. Atributos viram campos; cada elemento filho vira uma lista com o nome da tag (mesmo com um item só); texto em `#texto`.', ''
+            ].concat(falhas.length ? ['## Não incluídos ou incompletos', ''].concat(falhas.map(f => '- ' + f)) : []).join('\n') + '\n';
+            const zip = RU._zipSemCompressao([['LEIA-ME.md', leia]].concat(arquivos));
+            RU.baixarArquivo(janela.document, RU.nomeDeArquivo('lattes completo ' + rotulo) + '.zip', new Blob([zip], { type: 'application/zip' }));
+            if (falhas.length) janela.alert(`${arquivos.length / 2} currículo(s) no .zip. Ficaram de fora ou incompletos:\n` + falhas.join('\n'));
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = texto || '🧾'; }
+        }
+    },
+
     // ===== Autoavaliação e avaliação de PPG =====
     // Valores de autoavaliação de um CV nos dois quadriênios (anterior completo e
     // atual em curso), por indicador de JCRReportUtils.INDICADORES_AVALIACAO.
@@ -4538,6 +4605,7 @@ window.JCRDBTools = {
         const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
         const h = this._indicadoresMembro(cv, null, hoje.getFullYear(), alto, baixo).hWos;
         return {
+            penultimo: RU.valoresAvaliacao(RU.indicadoresDoIntervalo(cv, qAtual.ini - 8, qAtual.fim - 8, alto, baixo), 4, h),
             anterior: RU.valoresAvaliacao(RU.indicadoresDoIntervalo(cv, qAtual.ini - 4, qAtual.fim - 4, alto, baixo), 4, h),
             atual: RU.valoresAvaliacao(RU.indicadoresDoIntervalo(cv, qAtual.ini, qAtual.fim, alto, baixo), anosAtual, h)
         };
@@ -4572,9 +4640,16 @@ window.JCRDBTools = {
         const RU = window.JCRReportUtils;
         const qAtual = RU.quadrienioDe(hoje.getFullYear());
         const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
-        const ref = aval.referencias.find(r => r.id === aval.refAtiva) || aval.referencias[0];
+        // A referência ativa é escolhida no fim, quando "Meu histórico" já foi calculado.
+        const escolherRef = (penultimo, listas, grupo) => {
+            const hist = RU.referenciaDoHistorico(base.anterior.valores, penultimo, listas, grupo);
+            base.referencias = [hist].concat(aval.referencias);
+            base.refAtiva = base.referencias.some(r => r.id === aval.refAtiva) ? aval.refAtiva : 'historico';
+            base.ref = base.referencias.find(r => r.id === base.refAtiva);
+            return base.ref;
+        };
         const base = {
-            ref, alto,
+            ref: null, alto,
             anterior: { rotulo: `${qAtual.ini - 4}–${qAtual.fim - 4}`, sub: 'quadriênio anterior' },
             atual: { rotulo: `${qAtual.ini}–${qAtual.fim}`, sub: `atual · ${RU._numAval(anosAtual, 1)} de 4 anos`, parcial: anosAtual },
             pares: null, atingem: null, grupo: '', opcoesPares: []
@@ -4587,6 +4662,7 @@ window.JCRDBTools = {
             const vals = usados.map(m => this._valoresQuadrienios(m, alto, baixo, hoje));
             base.anterior.valores = RU.mediaDosValores(vals.map(v => v.anterior));
             base.atual.valores = RU.mediaDosValores(vals.map(v => v.atual));
+            const ref = escolherRef(RU.mediaDosValores(vals.map(v => v.penultimo)), null, true);
             base.atingem = {};
             RU.INDICADORES_AVALIACAO.forEach(ind => {
                 const vr = ref.valores[ind.chave];
@@ -4618,6 +4694,7 @@ window.JCRDBTools = {
         });
         base.pares = { rotulo: `${sel === 'banco' ? 'banco' : 'grupo ' + sel.slice(2)} · ${paresCvs.length} CVs`, listas };
         base.paresAtivo = sel;
+        escolherRef(v.penultimo, listas, false);
         return base;
     },
 
@@ -4658,7 +4735,7 @@ window.JCRDBTools = {
         const anterior = qualQ === 'anterior';
         const q = anterior ? { ini: qAtual.ini - 4, fim: qAtual.fim - 4 } : qAtual;
         const anos = anterior ? 4 : RU.anosDoQuadrienio(qAtual, hoje);
-        const ref = aval.referencias.find(r => r.id === aval.refAtiva) || aval.referencias[0];
+        const ref = this._dadosAutoavaliacao(cvData, [], aval, alto, baixo, hoje).ref;
         const fmt = (v, c = 1) => RU._numAval(v, c);
 
         const linhas = membros.map((m, i) => {
@@ -6025,7 +6102,7 @@ window.JCRDBTools = {
                     ${capitulosHTML}
 
                     <div style="margin-top: 40px; text-align: center; color: #999; font-size: 0.85em; border-top: 1px solid #eee; padding-top: 15px;">
-                        Gerado por JCR Lattes em ${new Date().toLocaleString()}
+                        Gerado pelo Lattes Metrics em ${new Date().toLocaleString()}
                     </div>
                 </div>
             </body>
@@ -7078,7 +7155,7 @@ window.JCRDBTools = {
                         await this._migrarMembroParaLattesId(parentGroupData, nomes, idAnterior, lattes);
                         if (r && r.copias > 1) this.showToast(`${r.copias} cópias do CV de ${nome} foram unificadas pelo ID Lattes.`);
                     } catch (e) {
-                        console.warn('[JCRLattes] Falha ao unificar o CV pelo ID Lattes:', e);
+                        console.warn('[Lattes Metrics] Falha ao unificar o CV pelo ID Lattes:', e);
                         this.showToast('O membro foi salvo, mas não foi possível unificar as cópias do CV: ' + e.message, '#e53935');
                     }
                 }
@@ -7855,7 +7932,7 @@ window.JCRDBTools = {
                 ['Limiares de JCR', `Alto ≥ ${state.highJcr}; Médio ≥ ${state.lowJcr}; Baixo < ${state.lowJcr}`],
                 ['Filtros', textoFiltros || 'nenhum'],
                 ['Fontes', RUx.textoFontes().replace(/<[^>]*>/g, '')],
-                ['Gerado por', 'Lattes Metrics (JCR Lattes)']
+                ['Gerado por', 'Lattes Metrics']
             ];
         };
         const extrasDoRelatorio = () => {
@@ -7912,7 +7989,7 @@ window.JCRDBTools = {
                     .filter(Boolean).join('<div style="height: 12px"></div>');
                 contF.innerHTML = RUx.fichaCapesSecaoHTML({ areas: aval.areas, fichaHTML, grupo: !!cvData.groupMembers });
             } catch (e) {
-                console.error('[JCRLattes] ficha CAPES', e);
+                console.error('[Lattes Metrics] ficha CAPES', e);
                 contF.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular os indicadores da ficha: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
             }
         };
@@ -7944,7 +8021,7 @@ window.JCRDBTools = {
                 cont.appendChild(caixaIA);
                 RUx.ligarAnaliseIA(caixaIA, ia, pacoteIA, (texto) => { resultadoIA = texto; });
             } catch (e) {
-                console.error('[JCRLattes] autoavaliação', e);
+                console.error('[Lattes Metrics] autoavaliação', e);
                 cont.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular a autoavaliação: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
             }
         };
@@ -7954,7 +8031,7 @@ window.JCRDBTools = {
             try {
                 cont.innerHTML = this._ppgHTML(cvData, state.ppgQuad || 'atual', avaliacaoAtual(), state.highJcr, state.lowJcr);
             } catch (e) {
-                console.error('[JCRLattes] PPG', e);
+                console.error('[Lattes Metrics] PPG', e);
                 cont.innerHTML = `<div style="color: #C62828; padding: 10px;">Não foi possível calcular a avaliação do programa: ${this._esc(e && e.message ? e.message : String(e))}</div>`;
             }
         };
@@ -7999,7 +8076,12 @@ window.JCRDBTools = {
             }
             const b = e.target && e.target.closest && e.target.closest('#aval-editar');
             if (!b) return;
-            RUx.abrirEditorReferencias(doc, avaliacaoAtual(), salvarAvaliacao);
+            let historico = null;
+            try {
+                const d = this._dadosAutoavaliacao(cvData, dbParaPares || [], avaliacaoAtual(), state.highJcr, state.lowJcr);
+                historico = (d.referencias.find(r => r.id === 'historico') || {}).valores || null;
+            } catch (err) { historico = null; }
+            RUx.abrirEditorReferencias(doc, avaliacaoAtual(), salvarAvaliacao, historico);
         });
         desenharPpg();
         desenharAutoavaliacao();
@@ -8056,7 +8138,7 @@ window.JCRDBTools = {
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.setAttribute("href", url);
-        link.setAttribute("download", "jcr_lattes_database.csv");
+        link.setAttribute("download", "lattes_metrics_banco.csv");
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
@@ -8117,7 +8199,7 @@ window.JCRDBTools = {
             const url = URL.createObjectURL(blob);
             const link = (targetTab && targetTab.document) ? targetTab.document.createElement("a") : document.createElement("a");
             const dateStr = new Date().toISOString().split('T')[0];
-            const fileName = `jcr_lattes_picc_backup_${dateStr}.json`;
+            const fileName = `lattes_metrics_propostas_backup_${dateStr}.json`;
             link.setAttribute("href", url);
             link.setAttribute("download", fileName);
             const container = (targetTab && targetTab.document && targetTab.document.body) ? targetTab.document.body : document.body;
@@ -8146,7 +8228,7 @@ window.JCRDBTools = {
         const url = URL.createObjectURL(blob);
         const link = (targetTab && targetTab.document) ? targetTab.document.createElement("a") : document.createElement("a");
         link.setAttribute("href", url);
-        link.setAttribute("download", "jcr_lattes_database_backup.json");
+        link.setAttribute("download", "lattes_metrics_backup.json");
         const container = (targetTab && targetTab.document && targetTab.document.body) ? targetTab.document.body : document.body;
         container.appendChild(link);
         link.click();

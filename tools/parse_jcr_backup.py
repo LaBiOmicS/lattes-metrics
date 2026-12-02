@@ -1,5 +1,5 @@
 """
-Leitor do backup JSON exportado pela extensao JCRLattes.
+Leitor do backup JSON exportado pela extensao Lattes Metrics.
 
 O objetivo e dar acesso aos dados da extensao em Python para qualquer analise
 offline: load_backup() devolve os curriculos (CVData) e, num backup de propostas,
@@ -10,7 +10,7 @@ O grafo de colaboracao (generate_network_graph, opcao --graph) e um exemplo de u
 so ele precisa de networkx e matplotlib.
 
     from parse_jcr_backup import load_backup
-    dados = load_backup('jcr_lattes_database_backup.json')
+    dados = load_backup('lattes_metrics_backup.json')
     for cv in dados.cvs:
         print(cv.name, len(cv.publications))
 """
@@ -25,9 +25,9 @@ from itertools import combinations
 
 # O formato do JSON e o da extensao (dist/scripts/db_tools.js). Ela exporta tres
 # arquivos, todos uma lista de registros:
-#   jcr_lattes_database_backup.json        banco geral: so CVs
-#   <ID>_jcr_lattes_database_backup.json   um grupo (ID de grupo): so CVs
-#   jcr_lattes_picc_backup_<data>.json     piccTools: propostas, CVs da base do
+#   lattes_metrics_backup.json        banco geral: so CVs
+#   <ID>_lattes_metrics_backup.json   um grupo (ID de grupo): so CVs
+#   lattes_metrics_propostas_backup_<data>.json     piccTools: propostas, CVs da base do
 #                                          piccTools (inclusive esqueletos) e um
 #                                          registro de configuracao
 # So os CVs viram pesquisadores. Quem identifica o pesquisador e o ID Lattes, nunca
@@ -184,10 +184,7 @@ def load_backup(file_path: str) -> BackupContents:
 
     # Handle different possible JSON export structures (list vs dict)
     if isinstance(data, dict):
-        if 'jcrLattesCVs' in data:
-            entries = list(data['jcrLattesCVs'].values())
-        else:
-            entries = list(data.values())
+        entries = list(data.values())
     else:
         entries = data
 
@@ -485,8 +482,8 @@ def generate_network_graph(cvs: List[CVData], output_file: str, zoom: float = 1.
     # plt.show() # Commented out to prevent blocking in scripts
 
 def main():
-    parser = argparse.ArgumentParser(description="Read a JCRLattes JSON backup and summarize its CVs; --graph draws the collaboration network as an example of use")
-    parser.add_argument("backup_file", nargs="?", default=None, help="Path to the exported jcr_lattes_database_backup.json file")
+    parser = argparse.ArgumentParser(description="Read a Lattes Metrics JSON backup and summarize its CVs; --graph draws the collaboration network as an example of use")
+    parser.add_argument("backup_file", nargs="?", default=None, help="Path to the exported lattes_metrics_backup.json file")
     parser.add_argument("--config", type=str, default="config.json", help="Path to a JSON configuration file specifying the arguments (default: config.json)")
     parser.add_argument("--graph", action="store_true", help="Generate a network graph of common publications")
     parser.add_argument("--graph-output", default="network_graph.png", help="Output file for the network graph image (default: network_graph.png)")

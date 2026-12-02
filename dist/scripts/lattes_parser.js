@@ -509,7 +509,7 @@
         return nivel ? `${sigla} ${nivel}` : sigla;
     }
 
-    // "AYALA, A. P.; AYALA, ALEJANDRO" → lista de apelidos
+    // "BARBOSA, R. N.; BARBOSA, RICARDO" → lista de apelidos
     function _apelidosDoTexto(texto) {
         return String(texto || '').split(';').map(n => n.trim()).filter(n => n.length > 0);
     }
@@ -655,7 +655,7 @@
         return _maiorTitulacao(entradas);
     }
 
-    raiz.JCRLattesParser = {
+    raiz.LattesMetricsParser = {
         AUTORES_GRANDE_COLABORACAO: AUTORES_GRANDE_COLABORACAO,
         lerTitulacao: lerTitulacao,
         _titulacaoDaEntrada: _titulacaoDaEntrada,

@@ -513,7 +513,7 @@ describe('camposDaOrientacao', () => {
         reference: 'Otávio Peixoto Furtado. Low temperature structural phase transitions of the '
             + 'lead-free hybrid vacancy-ordered perovskite (DMA)2SnBr6". 2023. Dissertação '
             + '(Mestrado em Física) - Universidade Federal do Ceará, Coordenação de '
-            + 'Aperfeiçoamento de Pessoal de Nível Superior. Orientador: Alejandro Pedro Ayala.'
+            + 'Aperfeiçoamento de Pessoal de Nível Superior. Orientador: Ricardo Nunes Barbosa.'
     };
 
     test('separa os cinco campos de uma orientacao concluida', () => {
@@ -823,7 +823,7 @@ describe('_instituicaoDaOrientacao', () => {
         assert.strictEqual(
             semCaptura('Ariel Nonato Almeida de Abreu Silva. 2022. Universidade Federal do Ceará, '
                 + 'Fundação de Amparo à Pesquisa ao Desenv. Científico e Tecnológico - MA. '
-                + 'Alejandro Pedro Ayala.'),
+                + 'Ricardo Nunes Barbosa.'),
             'Universidade Federal do Ceará');
     });
 
@@ -914,8 +914,8 @@ describe('orientador da orientacao', () => {
     }, extra || {});
 
     test('o dono do CV vence o nome escrito no texto', () => {
-        const c = R.camposDaOrientacao(base({ _orientador: 'Alejandro Pedro Ayala' }));
-        assert.deepStrictEqual(c.orientadores, [{ nome: 'Alejandro Pedro Ayala', coorientador: false }]);
+        const c = R.camposDaOrientacao(base({ _orientador: 'Ricardo Nunes Barbosa' }));
+        assert.deepStrictEqual(c.orientadores, [{ nome: 'Ricardo Nunes Barbosa', coorientador: false }]);
     });
 
     test('sem o dono do CV, le o nome do fim da linha', () => {
@@ -927,15 +927,15 @@ describe('orientador da orientacao', () => {
         const emCurso = {
             category: 'Tese de doutorado', status: 'Em andamento', year: NaN, institution: '',
             reference: 'Ana Souza. Um titulo. Início: 2024. Tese (Doutorado em Física) - UFC. (Orientador).',
-            _orientador: 'Alejandro Pedro Ayala'
+            _orientador: 'Ricardo Nunes Barbosa'
         };
         assert.deepStrictEqual(R.camposDaOrientacao(emCurso).orientadores,
-                               [{ nome: 'Alejandro Pedro Ayala', coorientador: false }]);
+                               [{ nome: 'Ricardo Nunes Barbosa', coorientador: false }]);
     });
 
     test('nome do orientador em caixa alta tambem e normalizado', () => {
-        const c = R.camposDaOrientacao(base({ _orientador: 'ALEJANDRO PEDRO AYALA' }));
-        assert.strictEqual(c.orientadores[0].nome, 'Alejandro Pedro Ayala');
+        const c = R.camposDaOrientacao(base({ _orientador: 'RICARDO NUNES BARBOSA' }));
+        assert.strictEqual(c.orientadores[0].nome, 'Ricardo Nunes Barbosa');
     });
 
     // "(Coorientador)" sai da categoria: a coorientacao agora aparece por nome no fim
@@ -943,12 +943,12 @@ describe('orientador da orientacao', () => {
     test('coorientacao e marcada na pessoa, e nao na categoria', () => {
         const c = R.camposDaOrientacao({
             category: 'Tese de doutorado (Coorientador)', status: 'Concluída', year: 2014,
-            institution: 'UFC', _orientador: 'Alejandro Pedro Ayala',
+            institution: 'UFC', _orientador: 'Ricardo Nunes Barbosa',
             reference: 'Ana Souza. Um titulo. 2014. Tese (Doutorado em Física) - UFC, . '
-                + 'Coorientador: Alejandro Pedro Ayala.'
+                + 'Coorientador: Ricardo Nunes Barbosa.'
         });
         assert.strictEqual(c.tipo, 'Tese de doutorado');
-        assert.deepStrictEqual(c.orientadores, [{ nome: 'Alejandro Pedro Ayala', coorientador: true }]);
+        assert.deepStrictEqual(c.orientadores, [{ nome: 'Ricardo Nunes Barbosa', coorientador: true }]);
     });
 });
 
@@ -986,38 +986,38 @@ describe('coorientacao entre CVs da equipe', () => {
     });
 
     test('as duas vias viram uma linha so, com os dois nomes', () => {
-        const b = R.orientacoesAgrupadas([linha('Alejandro Ayala', false),
-                                          linha('Zélia Ludwig', true)], 100, 2026, 'ano');
+        const b = R.orientacoesAgrupadas([linha('Ricardo Barbosa', false),
+                                          linha('Zélia Moraes', true)], 100, 2026, 'ano');
         assert.strictEqual(b[0].total, 1);
         const o = b[0].grupos[0].itens[0];
         assert.deepStrictEqual(o.orientadores, [
-            { nome: 'Alejandro Ayala', coorientador: false },
-            { nome: 'Zélia Ludwig', coorientador: true }
+            { nome: 'Ricardo Barbosa', coorientador: false },
+            { nome: 'Zélia Moraes', coorientador: true }
         ]);
-        assert.ok(R.orientacaoEmLinha(o).endsWith('Orientador: Alejandro Ayala; Coorientador: Zélia Ludwig'));
+        assert.ok(R.orientacaoEmLinha(o).endsWith('Orientador: Ricardo Barbosa; Coorientador: Zélia Moraes'));
     });
 
     test('a ordem em que os CVs entram nao muda o resultado', () => {
-        const b = R.orientacoesAgrupadas([linha('Zélia Ludwig', true),
-                                          linha('Alejandro Ayala', false)], 100, 2026, 'ano');
+        const b = R.orientacoesAgrupadas([linha('Zélia Moraes', true),
+                                          linha('Ricardo Barbosa', false)], 100, 2026, 'ano');
         assert.strictEqual(R.textoDeOrientadores(b[0].grupos[0].itens[0].orientadores),
-                           'Orientador: Alejandro Ayala; Coorientador: Zélia Ludwig');
+                           'Orientador: Ricardo Barbosa; Coorientador: Zélia Moraes');
     });
 
     // O mesmo CV importado duas vezes nao pode virar "Orientadores: Fulano, Fulano".
     test('a mesma pessoa nao entra duas vezes', () => {
-        const b = R.orientacoesAgrupadas([linha('Alejandro Ayala', false),
-                                          linha('Alejandro Ayala', false)], 100, 2026, 'ano');
+        const b = R.orientacoesAgrupadas([linha('Ricardo Barbosa', false),
+                                          linha('Ricardo Barbosa', false)], 100, 2026, 'ano');
         assert.strictEqual(b[0].grupos[0].itens[0].orientadores.length, 1);
     });
 
     // Se a pessoa aparece como orientadora numa via e coorientadora noutra, vale o papel
     // mais forte — senao ela seria listada como coorientadora do proprio aluno.
     test('orientador vence coorientador para a mesma pessoa', () => {
-        const b = R.orientacoesAgrupadas([linha('Alejandro Ayala', true),
-                                          linha('Alejandro Ayala', false)], 100, 2026, 'ano');
+        const b = R.orientacoesAgrupadas([linha('Ricardo Barbosa', true),
+                                          linha('Ricardo Barbosa', false)], 100, 2026, 'ano');
         assert.deepStrictEqual(b[0].grupos[0].itens[0].orientadores,
-                               [{ nome: 'Alejandro Ayala', coorientador: false }]);
+                               [{ nome: 'Ricardo Barbosa', coorientador: false }]);
     });
 });
 
@@ -1188,8 +1188,8 @@ describe('normalizacao da caixa dos autores', () => {
     // A decisao e por AUTOR, e nao pelo bloco todo: numa lista misturada quem ja esta
     // certo nao pode ser reescrito.
     test('autor que ja esta escrito direito fica intacto', () => {
-        assert.ok(R._referenciaLimpa(pub('NONATO, A. ; Silva, R.X. ; Ayala, Alejandro Pedro'))
-            .startsWith('Nonato, A. ; Silva, R.X. ; Ayala, Alejandro Pedro'));
+        assert.ok(R._referenciaLimpa(pub('NONATO, A. ; Silva, R.X. ; Barbosa, Ricardo Nunes'))
+            .startsWith('Nonato, A. ; Silva, R.X. ; Barbosa, Ricardo Nunes'));
     });
 
     test('conectivo no meio do nome cai para minuscula', () => {
@@ -1291,7 +1291,7 @@ describe('_normalizarAutor: o sobrenome manda', () => {
 
     test('autor sem virgula cai na regra geral', () => {
         assert.strictEqual(R._normalizarAutor('CONSORTIUM COLABORATIVO'), 'Consortium Colaborativo');
-        assert.strictEqual(R._normalizarAutor('Ayala, Alejandro Pedro'), 'Ayala, Alejandro Pedro');
+        assert.strictEqual(R._normalizarAutor('Barbosa, Ricardo Nunes'), 'Barbosa, Ricardo Nunes');
     });
 
     test('entrada vazia nao quebra', () => {

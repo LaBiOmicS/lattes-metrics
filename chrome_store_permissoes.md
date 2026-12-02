@@ -1,4 +1,4 @@
-# JCRLattes — formulário de envio da Chrome Web Store (uso interno)
+# Lattes Metrics — formulário de envio da Chrome Web Store (uso interno)
 
 > Campos de justificativa do Chrome Web Store Developer Console e checklist de envio.
 > Nada daqui aparece na página pública da extensão: o texto público fica em

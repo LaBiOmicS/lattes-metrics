@@ -1,5 +1,5 @@
 {
-  "backup_file": ".\\jcr_lattes_database_backup.json",
+  "backup_file": ".\\lattes_metrics_backup.json",
   "graph": true,
   "graph_output": "network_graph.png",
   "graph_zoom": 2.5,

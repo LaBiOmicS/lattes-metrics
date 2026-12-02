@@ -1,5 +1,5 @@
 // report_utils.js
-// Shared utility functions for generating JCR Lattes reports
+// Shared utility functions for generating Lattes Metrics reports
 
 window.JCRReportUtils = {
   // Faixas de JCR na paleta "Vibrant" de Paul Tol, legivel por daltonicos: as quatro
@@ -17,7 +17,9 @@ window.JCRReportUtils = {
   // em chrome.storage na chave abaixo (a mesma que o content.js ja usava). Os filtros
   // (mostrar/ocultar por faixa e por autoria, e o periodo do CV) so sao lembrados
   // quando lembrarFiltros esta ligado; desligado, cada tela comeca mostrando tudo.
-  OPCOES_CHAVE: 'jcr_lattes_settings',
+  OPCOES_CHAVE: 'lattes_metrics_settings',
+  // Chave usada até a versão 1.14: lida uma vez, copiada para OPCOES_CHAVE e apagada.
+  OPCOES_CHAVE_ANTIGA: 'jcr_lattes_settings',
 
   // Valores efetivos a partir do objeto gravado, que pode faltar ou vir incompleto.
   opcoesEfetivas: function (salvo) {
@@ -114,8 +116,16 @@ window.JCRReportUtils = {
   lerOpcoes: function () {
     return new Promise((resolve) => {
       try {
-        chrome.storage.local.get(this.OPCOES_CHAVE, (r) => {
-          resolve((!chrome.runtime.lastError && r && r[this.OPCOES_CHAVE]) || {});
+        chrome.storage.local.get([this.OPCOES_CHAVE, this.OPCOES_CHAVE_ANTIGA], (r) => {
+          if (chrome.runtime.lastError || !r) { resolve({}); return; }
+          if (r[this.OPCOES_CHAVE]) { resolve(r[this.OPCOES_CHAVE]); return; }
+          const antiga = r[this.OPCOES_CHAVE_ANTIGA];
+          if (!antiga) { resolve({}); return; }
+          // migração: grava na chave nova e só então apaga a antiga
+          chrome.storage.local.set({ [this.OPCOES_CHAVE]: antiga }, () => {
+            if (!chrome.runtime.lastError) chrome.storage.local.remove(this.OPCOES_CHAVE_ANTIGA, () => resolve(antiga));
+            else resolve(antiga);
+          });
         });
       } catch (e) { resolve({}); }
     });
@@ -1320,7 +1330,7 @@ window.JCRReportUtils = {
 
   // Autores de uma publicação no formato de citação. Registros antigos não têm
   // `authors`: o trecho da referência antes do título é a lista (mesma regra de
-  // JCRLattesParser._contarAutores). null quando não há nomes.
+  // LattesMetricsParser._contarAutores). null quando não há nomes.
   autoresDaPublicacao: function(pub) {
     if (!pub) return null;
     if (Array.isArray(pub.authors) && pub.authors.length) return pub.authors;
@@ -1831,8 +1841,8 @@ window.JCRReportUtils = {
     { chave: 'hWos', rotulo: 'Índice H (WoS, carreira)', tipo: 'carreira', casas: 0, dica: 'Índice H das citações WoS declaradas no CV. É da carreira toda: não muda por quadriênio.' }
   ],
 
-  // Ponto de partida das metas pessoais. São só sugestões para o usuário editar:
-  // cada área tem a sua régua (ver "Referência da área").
+  // Ponto de partida das metas pessoais no editor. Iguais para todo mundo, por
+  // isso não são a referência padrão: o padrão é "Meu histórico" (metasDoHistorico).
   METAS_SUGERIDAS: { artigosAno: 2, altoAno: 0.5, qualisAAno: 1, q1Ano: 1, pctQualisA: 50, mediaJcr: 3,
                      pctDiscente: 50, mestradosAno: 0.75, doutoradosAno: 0.25, icAno: 1, patentesAno: null, hWos: 10 },
 
@@ -1845,7 +1855,67 @@ window.JCRReportUtils = {
   },
 
   MAX_AREAS_CAPES: 6,
-  TIPOS_REFERENCIA: { metas: 'Metas pessoais', area: 'Referência da área CAPES', programa: 'Metas do programa (PPG)' },
+  TIPOS_REFERENCIA: { historico: 'Calculada do histórico', metas: 'Metas pessoais', area: 'Referência da área CAPES', programa: 'Metas do programa (PPG)' },
+
+  // Crescimento pedido sobre o histórico: +10% nas taxas, +5 pontos nos percentuais.
+  CRESCIMENTO_HISTORICO: { taxa: 0.10, pontos: 5 },
+
+  // Referência "Meu histórico": metas tiradas da produção do próprio pesquisador
+  // (ou da média por docente do grupo), não de números fixos. Por indicador:
+  //  - base = quadriênio anterior completo; se ele caiu em relação ao penúltimo,
+  //    a média dos dois (recuperar metade da queda, não voltar ao pico de uma vez);
+  //  - taxas por ano: base + 10%; percentuais: base + 5 pontos (até 100);
+  //    JCR médio: manter a base; índice H (carreira): a mediana dos pares;
+  //  - sem histórico (base nula ou zero): a mediana dos pares, quando há ao menos
+  //    3 e ela é > 0; senão o indicador fica sem meta.
+  // `origem[chave]` diz de onde veio cada meta, para o título da célula.
+  metasDoHistorico: function (anterior, penultimo, listasPares) {
+    const valores = {}, origem = {};
+    const ok = (v) => v !== null && v !== undefined && !isNaN(v);
+    const arred = (v, casas) => {
+      const f = Math.pow(10, casas === undefined ? 1 : casas);
+      const r = Math.round(v * f) / f;
+      return r === 0 && v > 0 ? 1 / f : r;
+    };
+    this.INDICADORES_AVALIACAO.forEach(ind => {
+      const k = ind.chave;
+      const a = anterior ? anterior[k] : null, p = penultimo ? penultimo[k] : null;
+      const lista = (listasPares && listasPares[k]) || [];
+      const medPares = lista.filter(ok).length >= 3 ? this.mediana(lista) : null;
+      let meta = null, de = '';
+      if (ind.tipo !== 'carreira' && ok(a)) {
+        const caiu = ok(p) && p > a;
+        const base = caiu ? (a + p) / 2 : a;
+        if (base > 0) {
+          if (ind.tipo === 'taxa') meta = base * (1 + this.CRESCIMENTO_HISTORICO.taxa);
+          else if (ind.tipo === 'pct' || ind.tipo === 'pctDisc') meta = Math.min(100, base + this.CRESCIMENTO_HISTORICO.pontos);
+          else meta = base;
+          de = caiu ? 'media' : 'anterior';
+        }
+      }
+      if (meta === null && ok(medPares) && medPares > 0) { meta = medPares; de = 'pares'; }
+      valores[k] = meta === null ? null : arred(meta, ind.casas);
+      origem[k] = de;
+    });
+    return { valores, origem };
+  },
+
+  // Texto da origem de uma meta do histórico (título da célula de referência).
+  _textoOrigemMeta: function (ind, de) {
+    const cresce = ind.tipo === 'taxa' ? ' + 10%' : (ind.tipo === 'pct' || ind.tipo === 'pctDisc') ? ' + 5 pontos' : '';
+    if (de === 'anterior') return `Quadriênio anterior${cresce}`;
+    if (de === 'media') return `Média dos dois últimos quadriênios completos${cresce} (o anterior caiu em relação ao penúltimo)`;
+    if (de === 'pares') return 'Mediana dos pares (sem histórico próprio neste indicador)';
+    return '';
+  },
+
+  // A referência calculada do histórico, pronta para a lista do "Comparar com".
+  referenciaDoHistorico: function (anterior, penultimo, listasPares, grupo) {
+    const m = this.metasDoHistorico(anterior, penultimo, listasPares);
+    return { id: 'historico', nome: grupo ? 'Histórico do grupo' : 'Meu histórico', tipo: 'historico',
+             fonte: 'Calculada do Lattes: quadriênio anterior + 10% nas taxas (+5 pontos nos percentuais); sem histórico, a mediana dos pares',
+             valores: m.valores, origem: m.origem };
+  },
 
   // Configuração gravada → efetiva. Sempre há ao menos as metas pessoais.
   avaliacaoEfetiva: function (a) {
@@ -1859,14 +1929,20 @@ window.JCRReportUtils = {
       });
       return r;
     };
-    let refs = Array.isArray(s.referencias) ? s.referencias.filter(r => r && r.id).map(r => ({
-      id: String(r.id), nome: String(r.nome || 'Referência'), tipo: this.TIPOS_REFERENCIA[r.tipo] ? r.tipo : 'area',
+    // "historico" é calculada a cada desenho, nunca gravada
+    let refs = Array.isArray(s.referencias) ? s.referencias.filter(r => r && r.id && r.id !== 'historico').map(r => ({
+      id: String(r.id), nome: String(r.nome || 'Referência'), tipo: this.TIPOS_REFERENCIA[r.tipo] && r.tipo !== 'historico' ? r.tipo : 'area',
       fonte: String(r.fonte || ''), valores: limpa(r.valores)
     })) : [];
     if (!refs.some(r => r.id === 'metas')) {
       refs.unshift({ id: 'metas', nome: 'Minhas metas', tipo: 'metas', fonte: 'Sugestões iniciais — edite para as suas', valores: limpa(this.METAS_SUGERIDAS) });
     }
-    const refAtiva = refs.some(r => r.id === s.refAtiva) ? s.refAtiva : 'metas';
+    // Padrão: o histórico. As metas sugeridas não editadas eram o padrão antigo,
+    // não uma escolha: quem está nelas passa para o histórico.
+    const metas = refs.find(r => r.id === 'metas');
+    const refAtiva = s.refAtiva === 'historico' ? 'historico'
+      : (refs.some(r => r.id === s.refAtiva) && !(s.refAtiva === 'metas' && this.ehReferenciaSugerida(metas))) ? s.refAtiva
+      : 'historico';
     // áreas CAPES escolhidas pelo pesquisador (uma ou mais); `area` era o formato antigo
     const areas = [];
     (Array.isArray(s.areas) ? s.areas : (typeof s.area === 'string' && s.area ? [s.area] : []))
@@ -2370,7 +2446,9 @@ window.JCRReportUtils = {
         ${this._td(ind.tipo === 'carreira' ? '<span style="color:#bbb">—</span>' : this._numAval(va, ind.casas))}
         ${this._td(`<strong>${this._numAval(vb, ind.casas)}</strong>`)}
         ${this._td(`<span style="color:${corVar};white-space:nowrap">${variacao}</span>`)}
-        ${this._td(this._numAval(vr, ind.casas))}
+        ${this._td(ref.origem && ref.origem[ind.chave]
+          ? `<span title="${this._esc(this._textoOrigemMeta(ind, ref.origem[ind.chave]))}" style="border-bottom:1px dotted #999;cursor:help">${this._numAval(vr, ind.casas)}</span>${ref.origem[ind.chave] === 'pares' ? `<div style="color:${this.ESTILO.suave};font-size:0.8em">pares</div>` : ''}`
+          : this._numAval(vr, ind.casas))}
         ${this._td(selo)}
         ${c.atingem ? this._td(atingemTxt) : ''}
         ${c.pares ? this._td(paresTxt) : ''}
@@ -2393,6 +2471,9 @@ window.JCRReportUtils = {
     const blocos = [];
     if (this.ehReferenciaSugerida(ref)) {
       blocos.push(`<div style="background:#FFF8E1;border:1px solid #FFE082;border-radius:6px;padding:6px 10px;">${titulo('Aviso', '#B26A00')}A referência ativa são as metas sugeridas pela extensão, ainda não editadas. Não são valores da CAPES nem da sua área. Edite as metas ou escolha uma referência da área ou do programa em "Comparar com".</div>`);
+    }
+    if (ref.tipo === 'historico') {
+      blocos.push(`<div style="color:${this.ESTILO.suave};font-size:0.82em;">${titulo('Como a referência foi calculada', this.ESTILO.suave)}A partir ${c.grupo ? 'da média por docente do grupo' : 'do seu próprio Lattes'}: o quadriênio anterior com 10% a mais nas taxas por ano e 5 pontos a mais nos percentuais (se ele caiu em relação ao penúltimo, a média dos dois); o JCR médio é mantido. Onde não há histórico, vale a mediana dos pares. Passe o mouse sobre cada valor para ver a origem. Para metas próprias, use “Referências e metas…”.</div>`);
     }
     if (c.pares) {
       blocos.push(`<div style="color:${this.ESTILO.suave};font-size:0.82em;">${titulo('Pares', this.ESTILO.suave)}${this._esc(c.pares.rotulo || '')}: os CVs salvos neste navegador, não uma amostra da área.</div>`);
@@ -2478,7 +2559,7 @@ window.JCRReportUtils = {
       const lista = Array.isArray(j) ? j : (Array.isArray(j.referencias) ? j.referencias : [j]);
       return lista.filter(r => r && r.valores).map(r => ({
         id: 'ref-' + Math.random().toString(36).slice(2, 9), nome: r.nome || nomePadrao || 'Referência importada',
-        tipo: this.TIPOS_REFERENCIA[r.tipo] && r.tipo !== 'metas' ? r.tipo : 'area', fonte: r.fonte || '', valores: r.valores
+        tipo: this.TIPOS_REFERENCIA[r.tipo] && r.tipo !== 'metas' && r.tipo !== 'historico' ? r.tipo : 'area', fonte: r.fonte || '', valores: r.valores
       }));
     }
     const linhas = t.split(/\r?\n/).map(l => l.split(l.includes(';') ? ';' : (l.includes('\t') ? '\t' : ',')).map(x => x.trim().replace(/^"|"$/g, '')));
@@ -2508,7 +2589,8 @@ window.JCRReportUtils = {
 
   // Editor de referências (modal). `avaliacao` no formato de avaliacaoEfetiva;
   // `aoSalvar(novaAvaliacao)` grava e redesenha.
-  abrirEditorReferencias: function (doc, avaliacao, aoSalvar) {
+  // `historico` (opcional): valores de "Meu histórico", para preencher as metas.
+  abrirEditorReferencias: function (doc, avaliacao, aoSalvar, historico) {
     const win = doc.defaultView || window;
     const estado = JSON.parse(JSON.stringify(this.avaliacaoEfetiva(avaliacao)));
     let atual = estado.refAtiva;
@@ -2532,6 +2614,7 @@ window.JCRReportUtils = {
               <select data-a="escolher" style="min-width:240px">${estado.referencias.map(x => `<option value="${this._esc(x.id)}"${x.id === r.id ? ' selected' : ''}>${this._esc(x.nome)}</option>`).join('')}</select>
               <button type="button" class="btn" data-a="nova">Nova</button>
               <button type="button" class="btn" data-a="duplicar">Duplicar</button>
+              ${historico ? '<button type="button" class="btn" data-a="dohistorico" title="Preenche os valores com as metas calculadas do seu Lattes (quadriênio anterior + 10%), para você ajustar">Preencher com o meu histórico</button>' : ''}
               <button type="button" class="btn jcr-btn-perigo" data-a="excluir"${r.id === 'metas' ? ' disabled title="As metas pessoais não podem ser excluídas"' : ''}>Excluir</button>
               <span style="flex:1"></span>
               <button type="button" class="btn" data-a="importar" title="JSON exportado por aqui ou CSV indicador;valor">Importar…</button>
@@ -2610,12 +2693,17 @@ window.JCRReportUtils = {
         if (ref().id === 'metas') return;
         if (!win.confirm(`Excluir a referência "${ref().nome}"?`)) return;
         estado.referencias = estado.referencias.filter(x => x.id !== atual); atual = 'metas'; desenhar();
+      } else if (a === 'dohistorico' && historico) {
+        const r = ref();
+        this.INDICADORES_AVALIACAO.forEach(i => { r.valores[i.chave] = historico[i.chave] === undefined ? null : historico[i.chave]; });
+        if (!r.fonte || /^Sugestões iniciais/.test(r.fonte)) r.fonte = 'Partiu do meu histórico no Lattes';
+        desenhar();
       } else if (a === 'importar') {
         fundo.querySelector('[data-a="arquivo"]').click();
       } else if (a === 'exportar') {
         const r = ref();
         this.baixarArquivo(doc, this.nomeDeArquivo('referencia ' + r.nome) + '.json',
-          JSON.stringify({ formato: 'jcr-lattes-referencia', versao: 1, nome: r.nome, tipo: r.tipo, fonte: r.fonte, valores: r.valores }, null, 2), 'application/json');
+          JSON.stringify({ formato: 'lattes-metrics-referencia', versao: 1, nome: r.nome, tipo: r.tipo, fonte: r.fonte, valores: r.valores }, null, 2), 'application/json');
       } else if (a === 'modelo') {
         this.baixarArquivo(doc, 'modelo_referencia_area.csv', this.modeloCsvReferencia(), 'text/csv;charset=utf-8');
       } else if (a === 'salvar') {
@@ -3086,7 +3174,7 @@ window.JCRReportUtils = {
   // gráfico de barras no corpo, que aparece no canto da tela com dicas da
   // extensão. Acorda com o código Konami (↑↑↓↓←→←→BA), digitando "lattes" fora
   // de um campo, ou com 5 cliques rápidos num título marcado com
-  // data-jcr-mascote. Fica ligado (jcr_lattes_settings.mascote) até o "Tchau".
+  // data-jcr-mascote. Fica ligado (lattes_metrics_settings.mascote) até o "Tchau".
   // ---------------------------------------------------------------------------
   DICAS_MASCOTE: [
     'Oi! Eu sou o Lattinho. Vim ajudar você a ler o seu currículo.',
@@ -3214,7 +3302,7 @@ window.JCRReportUtils = {
   // ---------------------------------------------------------------------------
   // Gráficos do pesquisador ("Criar gráfico"): indicador × ano, com divisão por
   // faixa ou nível, em barras ou linha, num intervalo de anos, opcionalmente
-  // acumulado. A escolha fica em jcr_lattes_settings.graficos (vale para todos os
+  // acumulado. A escolha fica em lattes_metrics_settings.graficos (vale para todos os
   // CVs e relatórios). serieDoGrafico é pura; o resto só desenha e liga.
   // fontes: { publications, supervisions, patents, events, alto, baixo, anoAtual }
   // ---------------------------------------------------------------------------
@@ -3399,7 +3487,7 @@ window.JCRReportUtils = {
   },
 
   // Liga o formulário dentro de `cont` (elemento que contém o criador). Ao criar
-  // ou remover, grava em jcr_lattes_settings.graficos e redesenha o conteúdo.
+  // ou remover, grava em lattes_metrics_settings.graficos e redesenha o conteúdo.
   ligarCriadorDeGraficos: function (cont, fontes) {
     if (!cont || typeof cont.querySelector !== 'function') return;
     const desenhar = (graficos) => {
@@ -5150,7 +5238,7 @@ ${htmlText}`;
             }
         });
     } catch (e) {
-        console.warn("[JCRLattes] Erro ao preparar HTML autosustentável:", e);
+        console.warn("[Lattes Metrics] Erro ao preparar HTML autosustentável:", e);
     }
     return htmlText;
 
@@ -5947,7 +6035,7 @@ ${htmlText}`;
     (opcoes.extras || []).forEach(x => {
       if (x && Array.isArray(x.linhas) && x.linhas.length) out.push(`### ${x.nomeAba}`, '', this.tabelaMarkdown(x.linhas), '');
     });
-    out.push('---', '', `Gerado por Lattes Metrics (JCR Lattes) em ${new Date().toLocaleDateString('pt-BR')}. ${opcoes.rodape || ''}`.trim(), '');
+    out.push('---', '', `Gerado por Lattes Metrics em ${new Date().toLocaleDateString('pt-BR')}. ${opcoes.rodape || ''}`.trim(), '');
     return out.join('\n');
   },
 

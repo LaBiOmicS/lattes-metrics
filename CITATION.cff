@@ -11,13 +11,6 @@ type: software
 authors:
   - name: "LaBiOmicS — Laboratório de Bioinformática e Ciências Ômicas, Universidade de Mogi das Cruzes"
     website: "https://github.com/LaBiOmicS"
-references:
-  - type: software
-    title: "JCRLattes"
-    authors:
-      - family-names: "Ayala"
-        given-names: "Alejandro Pedro"
-    license: MIT
 keywords:
   - curriculo-lattes
   - bibliometria

@@ -50,10 +50,10 @@ describe('_contarAutores', () => {
 });
 
 describe('_ordemDoAutor', () => {
-    const autores = ['SILVA, J.', 'AYALA, A. P.', 'LIMA, P.'];
+    const autores = ['SILVA, J.', 'BARBOSA, R. N.', 'LIMA, P.'];
 
     test('o nome em negrito decide, e a comparacao ignora caixa', () => {
-        assert.strictEqual(L._ordemDoAutor(autores, 'ayala, a. p.', []), 2);
+        assert.strictEqual(L._ordemDoAutor(autores, 'barbosa, r. n.', []), 2);
     });
 
     test('sem negrito, usa os apelidos declarados no curriculo', () => {
@@ -369,8 +369,8 @@ describe('_bolsaDoTexto', () => {
 describe('_apelidosDoTexto', () => {
     test('separa por ponto e virgula e tira os espacos', () => {
         assert.deepStrictEqual(
-            L._apelidosDoTexto('AYALA, A. P.;  AYALA, ALEJANDRO ; Ayala, A.'),
-            ['AYALA, A. P.', 'AYALA, ALEJANDRO', 'Ayala, A.']);
+            L._apelidosDoTexto('BARBOSA, R. N.;  BARBOSA, RICARDO ; Barbosa, R.'),
+            ['BARBOSA, R. N.', 'BARBOSA, RICARDO', 'Barbosa, R.']);
     });
 
     test('descarta separadores vazios', () => {
