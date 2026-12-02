@@ -52,6 +52,8 @@ O Lattes registra tudo o que você publicou, orientou e patenteou, mas não diz 
 | Artigos com orientandos contados à mão | 🎓 marca discentes e egressos de mestrado e doutorado entre os coautores |
 | A ficha da área lida em PDF e aplicada de cabeça | Os critérios da ficha 2025–2028 da sua área, com o seu valor e se atende |
 | Uma planilha por docente a cada relatório | Banco local, grupos por ID e relatório do programa em segundos |
+| Metas genéricas, iguais para todo mundo | Metas calculadas do seu próprio histórico, quadriênio a quadriênio |
+| O XML do Lattes baixado um a um, com captcha | 🧾 o currículo completo em XML e JSON, de um pesquisador ou do grupo inteiro |
 
 ## 📦 Instalação
 
@@ -230,6 +232,7 @@ Política completa: [`PRIVACY.md`](PRIVACY.md).
 
 - **Cálculo local.** A extensão não tem servidor, conta nem cadastro. Currículos, banco e configurações ficam no armazenamento do navegador (`chrome.storage`), e as bases de periódicos vêm dentro dela.
 - **Consultas abertas, só se você ligar.** O índice H em fontes abertas (⚙ → "Consultar OpenAlex e Crossref") envia a esses serviços apenas os DOIs dos artigos e o ORCID, que já são públicos. Vem desligado.
+- **Lattes completo pela API do CNPq.** O 🧾 pede o currículo à API pública do próprio Lattes (busca-cv-lattes-api.cnpq.br), a mesma que o novo Lattes usa. Só vai o ID Lattes, que é público, e os arquivos ficam no seu computador.
 - **IA com a sua chave, só se você ligar.** A análise com IA (⚙ → "Análise com IA") envia ao Google Gemini, com a chave do próprio usuário e só ao clicar em gerar, o pacote de indicadores agregados da autoavaliação: nenhum nome, título, periódico ou coautor. Você vê o pacote antes de enviar.
 
 ---

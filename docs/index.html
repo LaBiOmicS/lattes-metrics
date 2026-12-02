@@ -169,6 +169,7 @@ kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 
 /* ---------- grupos ---------- */
 .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+.grade-3 { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
 .card { background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); padding: 24px; transition: transform .25s, box-shadow .25s, border-color .25s; }
 .card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -22px rgba(10,26,51,.35); border-color: #c9d7ea; }
 .card .ic { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 14px; background: linear-gradient(135deg, var(--ceu), #fff); border: 1px solid #d6e6f8; }
@@ -466,13 +467,14 @@ footer a:hover { color: var(--azul); }
     <span class="rotulo revela">Para coordenações</span>
     <h2 class="revela">Do pesquisador ao programa</h2>
     <p class="lead revela">Salve os currículos do laboratório ou do programa e trabalhe com o grupo inteiro, sem servidor e sem planilha.</p>
-    <div class="grade">
+    <div class="grade grade-3">
       <div class="card revela"><div class="ic">🗂️</div><h3>Banco local de currículos</h3><p>Cada currículo salvo fica no seu navegador e pode ser reaberto, comparado e exportado.</p></div>
       <div class="card revela d1"><div class="ic">🏷️</div><h3>Grupos por ID</h3><p>Dê o mesmo ID aos membros (por exemplo, <code>PPG-BIO</code>), com o período de cada um no grupo.</p></div>
       <div class="card revela d2"><div class="ic">☝️</div><h3>Uma produção, um membro</h3><p>Um artigo de vários membros conta uma vez: para o último autor, senão o primeiro, senão o único membro nele.</p></div>
-      <div class="card revela d3"><div class="ic">🎯</div><h3>Autoavaliação</h3><p>Quadriênio atual contra o anterior, indicador a indicador, frente às suas metas, às do programa ou aos pares do banco.</p></div>
+      <div class="card revela d3"><div class="ic">🎯</div><h3>Autoavaliação sob medida</h3><p>Quadriênio atual contra o anterior, com metas tiradas do seu próprio histórico: o que você já fez, 10% a mais. Ou as suas metas, as do programa e os pares do banco.</p></div>
       <div class="card revela"><div class="ic">📑</div><h3>Relatórios completos</h3><p>Relatório individual e de grupo, com cada tabela e gráfico exportável para Excel, CSV, Markdown, PNG ou PDF.</p></div>
       <div class="card revela d1"><div class="ic">💾</div><h3>Backup portátil</h3><p>O banco inteiro sai num arquivo JSON, que volta em outro computador ou vira análise no Python.</p></div>
+      <div class="card revela d2"><div class="ic">🧾</div><h3>Lattes completo em XML e JSON</h3><p>O currículo inteiro no formato XML do CNPq, e o mesmo em JSON, sem captcha: de um pesquisador ou do grupo todo, num .zip.</p></div>
       <div class="card revela d2"><div class="ic">🤖</div><h3>Análise com IA (opcional)</h3><p>Com a sua chave do Google Gemini, sugestões e um plano até o fim do quadriênio, a partir só de indicadores agregados.</p></div>
       <div class="card revela d3"><div class="ic">🔔</div><h3>Lembrete do Lattes</h3><p>Escolha de quantos em quantos meses quer ser avisado de que o seu currículo precisa de atualização.</p></div>
     </div>
@@ -600,6 +602,7 @@ footer a:hover { color: var(--azul); }
       <div class="card revela"><div class="ic">🔒</div><h3>Cálculo local</h3><p>Nada do currículo sai do seu computador para servidores da extensão: ela não tem nenhum.</p></div>
       <div class="card revela d1"><div class="ic">🌐</div><h3>Consultas abertas, só se você ligar</h3><p>O índice H em fontes abertas envia ao OpenAlex e ao Crossref apenas os DOIs e o ORCID, que já são públicos. Vem desligado.</p></div>
       <div class="card revela d2"><div class="ic">🤖</div><h3>IA com a sua chave</h3><p>A análise com IA envia ao Google Gemini só indicadores agregados, sem nomes nem títulos. Você vê o pacote antes de enviar.</p></div>
+      <div class="card revela d3"><div class="ic">🧾</div><h3>XML direto do CNPq</h3><p>O Lattes completo vem da API pública do próprio Lattes. Só vai o ID Lattes, que é público.</p></div>
     </div>
     <p class="miudo revela" style="margin-top:20px">Política completa em <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
   </div>
@@ -614,6 +617,7 @@ footer a:hover { color: var(--azul); }
       <details><summary>O que quer dizer “versão alfa”?</summary><p>Que a extensão já funciona, mas ainda está em testes e pode ter erros de leitura ou de cálculo. Use os números como ponto de partida, confira na fonte antes de colocá-los num relatório oficial e avise pelo GitHub se algo parecer errado.</p></details>
       <details><summary>O painel não apareceu no currículo.</summary><p>Confira em <code>chrome://extensions</code> se a extensão está ligada e sem erros e recarregue a página. Ela funciona nas páginas de currículo do Lattes clássico (<code>buscatextual.cnpq.br</code>) e do Lattes novo (<code>busca-cv-lattes.cnpq.br</code>), não na página de busca.</p></details>
       <details><summary>“Manifesto ausente ou ilegível” ao carregar a pasta.</summary><p>A pasta escolhida não é a que contém o <code>manifest.json</code>. Às vezes a extração cria uma pasta dentro de outra: entre nela e selecione a que tem o arquivo.</p></details>
+      <details><summary>Dá para baixar o Lattes em XML?</summary><p>Sim, sem captcha. O botão 🧾 no topo do painel baixa o currículo completo em XML, no formato do CNPq (raiz <code>CURRICULO-VITAE</code>), e o mesmo conteúdo em JSON, para a pasta Downloads/lattesData. No banco, o 🧾 do Resumo do Grupo faz isso para todos os currículos do grupo ou os selecionados, num .zip. O arquivo é montado com as seções da API pública do Lattes; dados que o CNPq não publica, como CPF e endereço residencial, vêm vazios.</p></details>
       <details><summary>De onde vêm o JCR, o Qualis e o SJR?</summary><p>O fator de impacto (JCR) é o que o próprio Lattes informa. O Qualis 2021–2024, o SJR (SCImago), o impacto OpenAlex e o DOAJ vêm de bases abertas embutidas na extensão. Na engrenagem ⚙ você pode importar planilhas próprias, que passam a valer sobre as embutidas.</p></details>
       <details><summary>A extensão tem vínculo com o CNPq ou a CAPES?</summary><p>Não. É um projeto acadêmico independente e de código aberto, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha da CAPES são aproximações feitas a partir do Lattes; a referência é sempre a ficha original da área.</p></details>
       <details><summary>Funciona no Edge, no Brave ou no Firefox?</summary><p>No Edge e no Brave, sim, pelo mesmo caminho (<code>edge://extensions</code> ou <code>brave://extensions</code>). No Firefox, ainda não.</p></details>
@@ -676,7 +680,7 @@ footer a:hover { color: var(--azul); }
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function cabecalhoPainel() {
     return '<div class="cab"><h3>Lattes Metrics Report <span>- ' + (V.pesquisadora || '') + ' (fictícia)</span></h3>'
-      + '<div class="icones"><b>📈</b><b>🏷️</b><b>📊</b><b>💾</b><b>⚙️</b></div></div>';
+      + '<div class="icones"><b>📈</b><b>🏷️</b><b>📊</b><b>💾</b><b>🧾</b><b>⚙️</b></div></div>';
   }
   function artigosHTML(lista) {
     return (lista || []).map(function (a) {
