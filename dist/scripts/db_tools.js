@@ -393,7 +393,29 @@ window.JCRDBTools = {
         if (!cv) return '';
         if (key === 'teamCount') return this._contarParticipantes(cv);
         if (key === 'reviewCount') return this._contarPareceres(cv);
+        const col = this.METRICS_CONFIG.find(m => m.key === key && m.faixa);
+        if (col) {
+            const c = this._faixasDoCv(cv)[col.faixa];
+            return col.destaque.reduce((soma, k) => soma + (c[k] || 0), 0);
+        }
         return cv[key];
+    },
+
+    // Contagem por faixa dos artigos de um CV, com as métricas recalculadas pelo
+    // ISSN (o registro guarda só o JCR). Guardada por objeto: a lista é remontada
+    // a cada clique de ordenação.
+    _faixasDoCv: function (cv) {
+        this._cacheFaixas = this._cacheFaixas || new WeakMap();
+        const RU = window.JCRReportUtils;
+        const op = RU.opcoesEfetivas(this.opcoesGlobais || {});
+        const chave = op.highJcr + '|' + op.lowJcr;
+        const guardado = this._cacheFaixas.get(cv);
+        if (guardado && guardado.chave === chave) return guardado.c;
+        const pubs = (Array.isArray(cv.publications) ? cv.publications : []).map(p => Object.assign({}, p));
+        RU.atualizarMetricas(pubs);
+        const c = RU.contarFaixas(pubs, op.highJcr, op.lowJcr);
+        this._cacheFaixas.set(cv, { chave, c });
+        return c;
     },
 
     // Faixa da proposta como aparece na tabela: maiuscula, ou '-' quando nao ha
@@ -1645,6 +1667,12 @@ window.JCRDBTools = {
         { key: 'reviewCount', label: 'Pareceres', title: 'Nº de pareceres ad hoc recebidos pela proposta', numeric: true },
         { key: 'totalPapers', label: 'Total Artigos', title: 'Total de artigos completos publicados', numeric: true },
         { key: 'papersWithJcr', label: 'Artigos JCR', title: 'Total de artigos com Fator de Impacto (JCR)', numeric: true },
+        // Faixas (ver JCRReportUtils.definicoesDeFaixas): barra colorida na tabela,
+        // número no CSV e na ordenação (o item em destaque: JCR alto, Qualis A, Q1)
+        { key: 'faixaJcr', label: 'Faixas JCR', title: 'Artigos por faixa de JCR (Alto, Médio, Baixo, Sem). Número: JCR médio ou alto. Ordena por ele.', faixa: 'jcr', destaque: ['high', 'mid'], numeric: true },
+        { key: 'faixaQualis', label: 'Qualis', title: 'Artigos por estrato Qualis 2021-2024. Número: Qualis A (A1–A4). Ordena por ele.', faixa: 'qualis', destaque: ['A1', 'A2', 'A3', 'A4'], numeric: true },
+        { key: 'faixaSjr', label: 'Quartis SJR', title: 'Artigos por quartil SJR. Número: Q1. Ordena por ele.', faixa: 'sjr', destaque: ['Q1'], numeric: true },
+        { key: 'faixaOa', label: 'Quartis OpenAlex', title: 'Artigos por quartil de impacto OpenAlex. Número: Q1. Ordena por ele.', faixa: 'oa', destaque: ['Q1'], numeric: true },
         { key: 'gcCount', label: 'GC (et al)', title: 'Artigos em Grandes Colaborações (et al.)', numeric: true },
         { key: 'firstAuthorCount', label: '1º Autor', title: 'Total de artigos como primeiro autor', numeric: true },
         { key: 'lastAuthorCount', label: 'Últ. Autor', title: 'Total de artigos como último autor', numeric: true },
@@ -2955,6 +2983,11 @@ window.JCRDBTools = {
                             ? `<strong>${n}</strong>`
                             : '<span style="color:#999;">0</span>';
                         tbodyHtml += `<td${classAttr} style="text-align: center;">${corpo}</td>`;
+                    } else if (m.faixa) {
+                        const RU = window.JCRReportUtils;
+                        const op = RU.opcoesEfetivas(this.opcoesGlobais || {});
+                        const def = RU.definicoesDeFaixas(op.highJcr, op.lowJcr).find(d => d.chave === m.faixa);
+                        tbodyHtml += `<td${classAttr} style="white-space: nowrap;">${RU.barraDeFaixasHTML(def, this._faixasDoCv(cv)[m.faixa], { largura: 70, destaque: m.destaque })}</td>`;
                     } else if (m.key === 'firstAuthorCount') {
                         let count = 0;
                         if (cv.publications && Array.isArray(cv.publications)) {
@@ -5382,6 +5415,7 @@ window.JCRDBTools = {
                         <div class="collapsible-content">
                             <div style="display: flex; flex-direction: column; gap: 20px;">
                                 ${executiveSummaryHTML}
+                                ${window.JCRReportUtils.generateFaixasTableHTML(filteredPublications, state.highJcr, state.lowJcr, currentYear, state.customYears)}
                                 ${window.JCRReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
                                 <div style="display: flex; gap: 20px; flex-wrap: wrap;">
                                     <div class="jcr-metrica-qualis" style="flex: 1; min-width: 300px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
@@ -7297,7 +7331,8 @@ window.JCRDBTools = {
         // CSV Rows
         db.forEach(cv => {
             let row = csvColumns.map(m => {
-                let val = cv[m.key] !== undefined ? String(cv[m.key]) : '';
+                const bruto = m.faixa ? this._valorColuna(cv, m.key) : cv[m.key];
+                let val = bruto !== undefined ? String(bruto) : '';
                 // Format decimal numbers for Brazilian Excel
                 if (val.includes('.') && !isNaN(val)) {
                     val = val.replace('.', ',');

@@ -1647,3 +1647,49 @@ describe('indice H em fontes abertas', () => {
         assert.strictEqual(R.opcoesEfetivas({ consultaOnline: true, openAlexChave: ' k ' }).openAlexChave, 'k');
     });
 });
+
+describe('faixas (JCR, Qualis, quartis)', () => {
+    const pubs = [
+        { year: 2024, impactFactor: '8.1', qualis: 'A1', quartil: 'Q1', oaQuartil: 'Q2' },
+        { year: 2022, impactFactor: '2.0', qualis: 'B1', quartil: 'Q3', oaQuartil: 'Q1' },
+        { year: 2015, impactFactor: null, qualis: 'NC' },
+        { year: 2023, jif: 1.0, qualis: 'xx', quartil: 'Q9' }
+    ];
+
+    test('faixasDoArtigo usa os mesmos limiares do JCR e normaliza o resto', () => {
+        assert.deepStrictEqual(R.faixasDoArtigo(pubs[0], 7, 1.5), { jcr: 'high', qualis: 'A1', sjr: 'Q1', oa: 'Q2' });
+        assert.deepStrictEqual(R.faixasDoArtigo(pubs[3], 7, 1.5), { jcr: 'low', qualis: 'NC', sjr: 'none', oa: 'none' });
+    });
+
+    test('contarFaixas soma por métrica, com filtro', () => {
+        const c = R.contarFaixas(pubs, 7, 1.5);
+        assert.strictEqual(c.total, 4);
+        assert.deepStrictEqual(c.jcr, { high: 1, mid: 1, noJcr: 1, low: 1 });
+        assert.strictEqual(c.qualis.NC, 2);
+        const recentes = R.contarFaixas(pubs, 7, 1.5, p => p.year >= 2020);
+        assert.strictEqual(recentes.total, 3);
+    });
+
+    test('definições cobrem todos os valores possíveis', () => {
+        const defs = R.definicoesDeFaixas(7, 1.5);
+        assert.deepStrictEqual(defs.map(d => d.chave), ['jcr', 'qualis', 'sjr', 'oa']);
+        const c = R.contarFaixas(pubs, 7, 1.5);
+        defs.forEach(d => {
+            const soma = d.itens.reduce((s, it) => s + (c[d.chave][it.k] || 0), 0);
+            assert.strictEqual(soma, c.total, d.chave);
+        });
+    });
+
+    test('barra e tabela', () => {
+        const def = R.definicoesDeFaixas(7, 1.5)[1];
+        const html = R.barraDeFaixasHTML(def, { A1: 3, B1: 1 }, { destaque: ['A1', 'A2', 'A3', 'A4'] });
+        assert.match(html, /<b>3<\/b>/);
+        assert.match(html, /75%/);
+        assert.match(R.barraDeFaixasHTML(def, {}), /—/);
+        const tab = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3);
+        assert.match(tab, /Artigos por faixa/);
+        assert.match(tab, /3 anos \(2023–2026\)/);
+        assert.match(tab, /jcr-metrica-qualis/);
+        assert.strictEqual(R.generateFaixasTableHTML([], 7, 1.5), '');
+    });
+});

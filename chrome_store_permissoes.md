@@ -19,6 +19,9 @@
 **English (Recommended for Chrome Web Store Developer Console Form):**
 > * `buscatextual.cnpq.br` — the Lattes CV pages themselves. The extension annotates the
 >   impact factor of each article directly in the CV the user is already viewing.
+> * `busca-cv-lattes.cnpq.br` — the new (2026) Lattes CV site. Same purpose; the CV data is
+>   read from CNPq's public API that the page itself calls (busca-cv-lattes-api.cnpq.br,
+>   which allows this origin), so no extra host permission is needed.
 > * `researcherid.com` / `webofscience.com` — read the user's public citation and h-index
 >   figures to complete the production report.
 > * `efomento.cnpq.br` — CNPq's grant management system. For users who are already
@@ -32,6 +35,9 @@
 > creates sessions, never sends data to third parties, and stores everything locally.
 
 **Português (para conferência do desenvolvedor):**
+> * `busca-cv-lattes.cnpq.br` — o novo site do currículo Lattes (2026). Mesmo propósito; os
+>   dados vêm da API pública do CNPq que a própria página usa (busca-cv-lattes-api.cnpq.br,
+>   que aceita essa origem), sem permissão de host extra.
 > * `buscatextual.cnpq.br` — as próprias páginas de currículo Lattes, onde o fator de
 >   impacto é anotado.
 > * `researcherid.com` / `webofscience.com` — leitura das citações e do índice h públicos.

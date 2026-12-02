@@ -1216,6 +1216,122 @@ window.JCRReportUtils = {
       </div>`;
   },
 
+  // ---------------------------------------------------------------------------
+  // Faixas: o recorte "JCR Alto / Médio / Baixo / Sem JCR" estendido às outras
+  // classificações de periódico — estratos Qualis, quartis SJR e quartis OpenAlex.
+  // Uma definição por métrica (itens com rótulo e cor) e uma contagem por artigo;
+  // tabela por período (painel do CV e relatório) e barra empilhada (lista do banco)
+  // saem das mesmas duas funções, para as telas nunca discordarem.
+  definicoesDeFaixas: function(alto, baixo) {
+    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const corQ = q => bio ? bio.qualisCor(q) : '#9E9E9E';
+    const corQt = q => bio ? bio.quartilCor(q) : '#888888';
+    const quartis = ['Q1', 'Q2', 'Q3', 'Q4'].map(q => ({ k: q, rotulo: q, cor: corQt(q) }));
+    return [
+      { chave: 'jcr', titulo: 'JCR', classe: '', dica: 'Fator de impacto JCR informado no Lattes, pelos limiares da ⚙',
+        itens: [
+          { k: 'high', rotulo: `Alto (≥ ${alto})`, curto: 'Alto', cor: this.COLORS.highJcr },
+          { k: 'mid', rotulo: `Médio (≥ ${baixo})`, curto: 'Médio', cor: this.COLORS.midJcr },
+          { k: 'low', rotulo: `Baixo (< ${baixo})`, curto: 'Baixo', cor: this.COLORS.lowJcr },
+          { k: 'noJcr', rotulo: 'Sem JCR', curto: 'Sem', cor: this.COLORS.noJcr, vazio: true }
+        ] },
+      { chave: 'qualis', titulo: 'Qualis', classe: 'jcr-metrica-qualis', dica: 'Estrato Qualis Periódicos 2021-2024 (CAPES)',
+        itens: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C'].map(q => ({ k: q, rotulo: q, cor: corQ(q) }))
+          .concat([{ k: 'NC', rotulo: 'Sem', cor: corQ('NC'), vazio: true }]) },
+      { chave: 'sjr', titulo: 'Quartil SJR', classe: 'jcr-metrica-sjr', dica: 'Quartil SJR (SCImago) por grande área ASJC',
+        itens: quartis.concat([{ k: 'none', rotulo: 'Sem', cor: corQt('none'), vazio: true }]) },
+      { chave: 'oa', titulo: 'Quartil OpenAlex', classe: 'jcr-metrica-openalex', dica: 'Quartil do impacto OpenAlex (citações em 2 anos) no campo do periódico',
+        itens: quartis.concat([{ k: 'none', rotulo: 'Sem', cor: corQt('none'), vazio: true }]) }
+    ];
+  },
+
+  // Em que item de cada métrica o artigo cai: { jcr, qualis, sjr, oa }
+  faixasDoArtigo: function(pub, alto, baixo) {
+    const qualis = String((pub && pub.qualis) || 'NC').toUpperCase();
+    const q = v => { const x = String(v || '').toUpperCase(); return ['Q1', 'Q2', 'Q3', 'Q4'].includes(x) ? x : 'none'; };
+    return {
+      jcr: this.faixaDeJcr(this.valorJcr(pub), alto, baixo),
+      qualis: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C'].includes(qualis) ? qualis : 'NC',
+      sjr: q(pub && pub.quartil),
+      oa: q(pub && pub.oaQuartil)
+    };
+  },
+
+  // { jcr: {high: n, ...}, qualis: {...}, sjr: {...}, oa: {...}, total }
+  contarFaixas: function(publications, alto, baixo, filtro) {
+    const fora = { jcr: {}, qualis: {}, sjr: {}, oa: {}, total: 0 };
+    (Array.isArray(publications) ? publications : []).forEach(p => {
+      if (!p || (filtro && !filtro(p))) return;
+      const f = this.faixasDoArtigo(p, alto, baixo);
+      Object.keys(f).forEach(m => { fora[m][f[m]] = (fora[m][f[m]] || 0) + 1; });
+      fora.total++;
+    });
+    return fora;
+  },
+
+  // Barra empilhada de uma métrica (lista do banco, resumos). contagem: {item: n}
+  barraDeFaixasHTML: function(def, contagem, opcoes = {}) {
+    const total = def.itens.reduce((s, it) => s + (contagem[it.k] || 0), 0);
+    const largura = opcoes.largura || 120;
+    if (!total) return '<span style="color:#999;">—</span>';
+    const dica = def.titulo + ': ' + def.itens.filter(it => contagem[it.k])
+      .map(it => `${it.rotulo} ${contagem[it.k]} (${Math.round(100 * contagem[it.k] / total)}%)`).join(' · ');
+    const segs = def.itens.filter(it => contagem[it.k]).map(it =>
+      `<span style="display:block; width:${(100 * contagem[it.k] / total).toFixed(2)}%; background:${it.cor};${it.vazio ? ' opacity:.45;' : ''}"></span>`).join('');
+    const destaque = opcoes.destaque ? def.itens.filter(it => opcoes.destaque.includes(it.k)).reduce((s, it) => s + (contagem[it.k] || 0), 0) : null;
+    const rotulo = destaque === null ? '' :
+      `<span style="font-size:0.85em; color:#333; white-space:nowrap;"><b>${destaque}</b> <span style="color:#888;">(${Math.round(100 * destaque / total)}%)</span></span>`;
+    return `<span class="jcr-barra-faixas ${def.classe}" title="${this._esc(dica)}" style="display:inline-flex; align-items:center; gap:6px;">
+      <span style="display:flex; width:${largura}px; height:10px; border-radius:5px; overflow:hidden; background:#eee; flex:none;">${segs}</span>${rotulo}</span>`;
+  },
+
+  // Tabela "Artigos por faixa": uma seção por métrica, uma linha por período, a
+  // mesma leitura da tabela de JCR do painel (quantidade e % do período em cada
+  // faixa) mais a barra de distribuição. Usa todas as publicações recebidas.
+  generateFaixasTableHTML: function(publications, alto, baixo, anoAtual, anosCustom) {
+    const pubs = (Array.isArray(publications) ? publications : []).filter(p => p && !isNaN(parseInt(p.year, 10)));
+    if (!pubs.length) return '';
+    const atual = anoAtual || new Date().getFullYear();
+    const anos = pubs.map(p => parseInt(p.year, 10));
+    const minimo = Math.min(...anos);
+    const periodos = [{ rotulo: `Total (${minimo}–${Math.max(atual, ...anos)})`, ini: -Infinity }];
+    [10, 5].concat(anosCustom && ![10, 5].includes(+anosCustom) ? [+anosCustom] : [])
+      .forEach(n => periodos.push({ rotulo: `${n} ${n === 1 ? 'ano' : 'anos'} (${atual - n}–${atual})`, ini: atual - n }));
+    const defs = this.definicoesDeFaixas(alto, baixo);
+    const contagens = periodos.map(per => this.contarFaixas(pubs, alto, baixo, p => parseInt(p.year, 10) >= per.ini));
+    const corTexto = cor => {
+      const h = String(cor || '').replace('#', '');
+      if (h.length !== 6) return '#fff';
+      const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16));
+      return (0.299 * r + 0.587 * g + 0.114 * b) > 165 ? '#222' : '#fff';
+    };
+    const blocos = defs.map(def => {
+      const cab = def.itens.map(it => `<th style="padding:4px 6px; text-align:center; font-size:0.8em; background:${it.cor}; color:${corTexto(it.cor)};${it.vazio ? ' opacity:.75;' : ''} white-space:nowrap;">${this._esc(it.rotulo)}</th>`).join('');
+      const linhas = periodos.map((per, i) => {
+        const c = contagens[i][def.chave];
+        const total = contagens[i].total;
+        const cels = def.itens.map(it => {
+          const n = c[it.k] || 0;
+          return `<td style="padding:4px 6px; text-align:center; border-bottom:1px solid #f0f0f0;${n ? '' : ' color:#bbb;'}">${n}${n && total ? `<div style="font-size:0.75em; color:#888;">${Math.round(100 * n / total)}%</div>` : ''}</td>`;
+        }).join('');
+        return `<tr><td style="padding:4px 8px; border-bottom:1px solid #f0f0f0; white-space:nowrap; font-size:0.9em;">${this._esc(per.rotulo)}<div style="font-size:0.75em; color:#888;">${total} artigos</div></td>${cels}
+          <td style="padding:4px 8px; border-bottom:1px solid #f0f0f0;">${this.barraDeFaixasHTML(def, c, { largura: 140 })}</td></tr>`;
+      }).join('');
+      return `<div class="${def.classe}" style="margin-bottom:10px;">
+        <div style="font-weight:bold; color:#333; margin:6px 0 4px; font-size:0.9em;" title="${this._esc(def.dica)}">${this._esc(def.titulo)}</div>
+        <table style="width:100%; border-collapse:collapse; font-size:0.9em; table-layout:fixed; min-width:${360 + 52 * def.itens.length}px;">
+          <colgroup><col style="width:150px;">${def.itens.map(() => '<col>').join('')}<col style="width:170px;"></colgroup>
+          <thead><tr><th style="padding:4px 8px; text-align:left; font-size:0.8em; color:#555; border-bottom:2px solid #ddd;">Período</th>${cab}<th style="padding:4px 8px; font-size:0.8em; color:#555; border-bottom:2px solid #ddd;">Distribuição</th></tr></thead>
+          <tbody>${linhas}</tbody>
+        </table></div>`;
+    }).join('');
+    return `
+      <details class="jcr-faixas" open style="border: 1px solid #ddd; border-radius: 8px; background: #fff; margin-bottom: 12px;">
+        <summary style="padding: 8px 12px; font-weight: bold; color: #333; cursor: pointer;" title="Mesma divisão da tabela de JCR, aplicada aos estratos Qualis e aos quartis SJR e OpenAlex">Artigos por faixa: JCR, Qualis e quartis</summary>
+        <div style="padding: 0 12px 6px; overflow-x: auto;">${blocos}</div>
+      </details>`;
+  },
+
   generateHistogramHTML: function(publications, highVal = 7.0, lowVal = 1.5) {
     highVal = parseFloat(highVal);
     lowVal = parseFloat(lowVal);

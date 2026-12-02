@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lattes Metrics",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "Fator de Impacto (JCR), Qualis CAPES 2021-2024, SJR (SCImago), impacto OpenAlex e autoria no Currículo Lattes e na Plataforma Carlos Chagas.",
   "permissions": [
     "storage",
@@ -47,6 +47,20 @@
         "scripts/report_utils.js",
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
+        "scripts/content.js"
+      ]
+    },
+    {
+      "matches": [
+        "https://busca-cv-lattes.cnpq.br/*"
+      ],
+      "js": [
+        "scripts/bibliometrics.js",
+        "scripts/report_utils.js",
+        "scripts/db_tools.js",
+        "scripts/lattes_parser.js",
+        "scripts/lattes_api.js",
+        "scripts/lattes_novo.js",
         "scripts/content.js"
       ]
     },

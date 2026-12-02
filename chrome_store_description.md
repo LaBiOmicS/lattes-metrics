@@ -1,4 +1,4 @@
-Lattes Metrics - Versão 1.10.0
+Lattes Metrics - Versão 1.11.0
 
 Resumo:
 Injete automaticamente o Fator de Impacto (JCR), o Qualis CAPES 2021–2024, o SJR (SCImago) com quartil e o impacto OpenAlex em currículos Lattes. Centralize métricas acadêmicas, gerencie banco de dados local de pesquisadores, gere relatórios avançados de grupos de pesquisa e analise produção científica, patentes, autoria e orientações em segundos.
@@ -14,6 +14,8 @@ Com o Lattes Metrics, você pode criar e gerenciar um banco de dados local com o
 Principais Funcionalidades:
 
 1. Métricas de Impacto e Anotação em Tempo Real:
+* Lattes Antigo e Lattes Novo: Funciona no currículo Lattes clássico e no novo Lattes do CNPq (busca-cv-lattes.cnpq.br). No novo, todos os artigos entram no painel, a ordem de autoria e os coautores orientandos são identificados pelo ID Lattes, e as marcações aparecem nos artigos conforme a página os mostra.
+* Artigos por Faixa: A divisão JCR Alto, Médio, Baixo e Sem JCR também para os estratos Qualis e os quartis SJR e OpenAlex, por período (total, 10 anos, 5 anos e período customizado), com quantidade, porcentagem e barra de distribuição; no banco de dados, cada currículo ganha barras coloridas dessas faixas, que também ordenam a lista.
 * Anotação de Fator de Impacto (JCR): Exibe o Fator de Impacto (JCR) mais recente e a contagem de autores logo abaixo de cada artigo no próprio currículo Lattes. Cores dinâmicas facilitam a triagem visual (Alto, Médio, Baixo, Sem JCR), numa paleta padrão legível por daltônicos e personalizável.
 * Métricas Além do JCR: Cada artigo recebe também o Qualis CAPES do quadriênio 2021–2024, o SJR (SCImago) com seu quartil, o impacto OpenAlex (média de citações em 2 anos, com quartil no campo) e a marca DOAJ para periódicos de acesso aberto. Os dados vêm de fontes oficiais e abertas embutidas na extensão; nada é estimado — periódico sem classificação aparece como "Sem Qualis".
 * Índice H em Fontes Abertas (opcional): Com a sua autorização na engrenagem, a extensão calcula o índice H pelas citações dos DOIs do currículo no OpenAlex e no Crossref e mostra o H, o i10 e as citações do perfil OpenAlex do ORCID, ao lado do índice H WoS e Scopus.

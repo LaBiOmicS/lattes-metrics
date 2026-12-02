@@ -91,6 +91,9 @@ async function loadSettings() {
 (async () => await main())();
 
 async function main() {
+  // Novo Lattes (busca-cv-lattes.cnpq.br): os dados vêm da API, não do HTML
+  if (window.JCRLattesNovo && window.JCRLattesNovo.ativo()) return mainNovo();
+
   // attempt to get CV name and link from Lattes page
   const nameLink = window.JCRLattesParser.lerIdentificacao(document);
 
@@ -186,13 +189,99 @@ async function main() {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Novo Lattes (busca-cv-lattes.cnpq.br/curriculo/<id>, 2026)
+//
+// A página é um aplicativo Angular: chega vazia e busca o CV na API pública do
+// CNPq. Aqui buscamos os mesmos dados (JCRLattesNovo / JCRLattesApi) e os entregamos
+// a processLattesPage no formato do Lattes antigo; daí em diante o painel, os
+// relatórios e o banco são os mesmos. Os artigos são TODOS contados, mesmo os que
+// a página ainda não desenhou; as marcações entram nos que já estão na tela e nos
+// que forem aparecendo (o observador refaz quando surge artigo sem marcação).
+// O aplicativo troca de CV sem recarregar: o endereço é vigiado.
+// var (não let): main() roda antes desta linha ser avaliada
+var cvNovo = null;
+
+async function mainNovo() {
+  const N = window.JCRLattesNovo;
+  let idEmUso = '';
+
+  const esperarArea = async () => {
+    for (let i = 0; i < 60 && !N.areaPrincipal(); i++) await new Promise(r => setTimeout(r, 500));
+    return !!N.areaPrincipal();
+  };
+
+  const iniciar = async () => {
+    const id = N.idAtual();
+    if (id === idEmUso) return;
+    idEmUso = id;
+    cvNovo = null;
+    window.cachedHAbertos = null;
+    if (window.JCRDBTools) window.JCRDBTools.currentCvData = null;
+    const velho = document.getElementById('annotation-alert-div');
+    if (velho) velho.remove();
+    if (!id) return;
+    showLoading();
+    try {
+      const bruto = await N.carregar(id);
+      if (id !== N.idAtual()) return;
+      const bio = window.JCRBibliometrics;
+      if (bio && typeof bio.precarregar === 'function') await bio.precarregar(N.itensParaMetricas(bruto));
+      const d = N.dados(bruto);
+      if (!d.nameLink.name) { hideLoading(true); return; }
+      if (!(await esperarArea()) || id !== N.idAtual()) { hideLoading(true); return; }
+      cvNovo = { id, bruto, nameLink: d.nameLink };
+      await processLattesPage(d.nameLink);
+    } catch (e) {
+      console.warn('[JCRLattes] Novo Lattes: não foi possível ler o CV pela API.', e);
+      hideLoading(true);
+    }
+  };
+
+  window.addEventListener('jcr-consulta-online', () => {
+    if (cvNovo && window.ultimoLattesInfo) atualizarHAbertos(cvNovo.nameLink, window.ultimoLattesInfo);
+  });
+
+  const processDebounced = debounce(async () => {
+    if (cvNovo && cvNovo.id === N.idAtual() && N.precisaReprocessar()) await processLattesPage(cvNovo.nameLink);
+  }, 800);
+  observer = new MutationObserver(() => { if (cvNovo) processDebounced(); });
+  observer.observe(document.body, { childList: true, subtree: true });
+
+  setInterval(() => { if (N.idAtual() !== idEmUso) iniciar(); }, 1000);
+  await iniciar();
+}
+
+// Marca na página nova os artigos já desenhados e devolve TODOS os artigos do CV.
+function anotarPaginaNova(artigos, highJcr, lowJcr, orientandos) {
+  const elementos = window.JCRLattesNovo.elementosDosArtigos();
+  const fora = [];
+  artigos.forEach(pubInfo => {
+    if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
+    pubInfo.authorCountStr = rotuloDeAutoria(pubInfo);
+    if (isNaN(pubInfo.year)) return;
+    fora.push(pubInfo);
+    const li = elementos.get(pubInfo.seqProducao);
+    if (!li) return;
+    marcarElementoDoArtigo(li, pubInfo, highJcr, lowJcr);
+    const p = li.querySelector('p') || li.firstElementChild;
+    if (p) injectJournalAnnotation(p, pubInfo.issn, pubInfo, highJcr, lowJcr, pubInfo.authorCountStr);
+  });
+  // os desenhados que não casaram (não deveria acontecer) também ficam marcados,
+  // senão o observador reprocessaria sem fim
+  elementos.forEach(li => li.setAttribute('data-jcr-visto', '1'));
+  return fora;
+}
+
 // Helper to safely update DOM without triggering observer loop
 async function updateSafe(callback) {
   if (observer) observer.disconnect();
   try {
     await callback();
   } finally {
-    if (observer) {
+    if (observer && cvNovo) {
+      observer.observe(document.body, { childList: true, subtree: true });
+    } else if (observer) {
       const articlesDiv = document.getElementById('artigos-completos');
       if (articlesDiv) {
         observer.observe(articlesDiv, observerConfig);
@@ -275,15 +364,26 @@ async function processLattesPage(nameLink) {
   await updateSafe(async () => {
     try {
       // Annotate Lattes page and return annotated Lattes info
-      const authorNames = window.JCRLattesParser.lerApelidos(document);
-      // A leitura destas secoes mora em lattes_parser.js, junto com a das publicacoes.
-      // As orientacoes vem antes dos artigos: cada artigo e marcado com os
-      // discentes/egressos que tem entre os coautores.
-      const supervisions = window.JCRLattesParser.lerOrientacoes(document);
-      const orientandos = window.JCRReportUtils.orientandosDe(supervisions.raw);
-      const lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames, orientandos);
-      const patents = window.JCRLattesParser.lerPatentes(document);
-      const events = window.JCRLattesParser.lerEventos(document);
+      // A leitura destas secoes mora em lattes_parser.js (Lattes antigo, HTML) ou
+      // lattes_api.js (Lattes novo, API). As orientacoes vem antes dos artigos: cada
+      // artigo e marcado com os discentes/egressos que tem entre os coautores.
+      let supervisions, lattesInfo, patents, events, declared;
+      if (cvNovo) {
+        const d = window.JCRLattesNovo.dados(cvNovo.bruto);
+        supervisions = d.supervisions;
+        lattesInfo = anotarPaginaNova(d.artigos, highJcr, lowJcr, window.JCRReportUtils.orientandosDe(supervisions.raw));
+        patents = d.patents;
+        events = d.events;
+        declared = d.declared;
+      } else {
+        const authorNames = window.JCRLattesParser.lerApelidos(document);
+        supervisions = window.JCRLattesParser.lerOrientacoes(document);
+        const orientandos = window.JCRReportUtils.orientandosDe(supervisions.raw);
+        lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames, orientandos);
+        patents = window.JCRLattesParser.lerPatentes(document);
+        events = window.JCRLattesParser.lerEventos(document);
+        declared = extractDeclaredCitations();
+      }
 
       // inject report table into Lattes page
       if (lattesInfo) {
@@ -293,7 +393,7 @@ async function processLattesPage(nameLink) {
         const startYearCustom = currentYear - customYears;
 
         const finalStats = window.JCRReportUtils.calculateReportStats(
-          lattesInfo, patents, events, supervisions, extractDeclaredCitations(),
+          lattesInfo, patents, events, supervisions, declared,
           currentYear, customYears, startYearRecent, startYearLast10, startYearCustom, highJcr, lowJcr, targetAuthorRank
         );
         const minYear = finalStats.minYear;
@@ -543,6 +643,7 @@ function precarregarPeriodicosDaPagina() {
 // estao ali — varrer a pagina inteira contava esses repetidos (e o JCR deles) de novo.
 // So se o container nao existir a busca cai para o documento todo.
 function articlesRoot() {
+  if (cvNovo) return window.JCRLattesNovo.raizArtigos();
   return document.getElementById('artigos-completos') || document;
 }
 
@@ -593,35 +694,11 @@ function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
 
     // authorCountStr e apresentacao, nao dado: leva HTML dentro. Fica aqui, fora do
     // leitor, ate a proxima etapa decidir o que fazer com ele (hoje vai parar no banco).
-    pubInfo.authorCountStr = `${pubInfo.authorCount} autor${pubInfo.authorCount !== 1 ? 'es' : ''}`;
-    if (pubInfo.hasEtAl) {
-      pubInfo.authorCountStr += ' + et al.';
-    }
-    if (pubInfo.authorRank !== -1) {
-      let rankLabel = `, ordem: ${pubInfo.authorRank}`;
-      if (pubInfo.isFirstAuthor) {
-        rankLabel = `, <span style="color: ${COLORS.midJcr}; font-weight: bold;">Primeiro</span>`;
-      } else if (pubInfo.isLastAuthor) {
-        rankLabel = `, <span style="color: ${COLORS.highJcr}; font-weight: bold;">Último</span>`;
-      }
-      pubInfo.authorCountStr += rankLabel;
-    }
+    pubInfo.authorCountStr = rotuloDeAutoria(pubInfo);
 
     if (isNaN(pubInfo.year)) continue;
 
-    pubElem.setAttribute('data-jcr-level', window.JCRLattesParser.faixaJcr(pubInfo.impactFactor, highJcr, lowJcr));
-    pubElem.setAttribute('data-year', pubInfo.year);
-    pubElem.setAttribute('data-is-first', pubInfo.isFirstAuthor);
-    pubElem.setAttribute('data-is-last', pubInfo.isLastAuthor);
-    pubElem.setAttribute('data-is-gc', pubInfo.hasEtAl);
-    pubElem.setAttribute('data-author-rank', pubInfo.authorRank);
-    pubElem.setAttribute('data-qualis', pubInfo.qualis || 'NC');
-    pubElem.setAttribute('data-quartile', pubInfo.quartil || 'none');
-    pubElem.setAttribute('data-quartile-oa', pubInfo.oaQuartil || 'none');
-    if (pubInfo.sjr) pubElem.setAttribute('data-sjr', pubInfo.sjr);
-    if (pubInfo.oaImpacto) pubElem.setAttribute('data-oa-impacto', pubInfo.oaImpacto);
-    if (pubInfo.doaj) pubElem.setAttribute('data-doaj', 'true');
-    if (pubInfo.citeScore) pubElem.setAttribute('data-citescore', pubInfo.citeScore);
+    marcarElementoDoArtigo(pubElem, pubInfo, highJcr, lowJcr);
 
     const pubElemLastItem = pubElem.querySelector('[cvuri]');
     if (pubElemLastItem) {
@@ -640,6 +717,40 @@ function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
   return pubInfoList;
 }
 
+
+function rotuloDeAutoria(pubInfo) {
+  let s = `${pubInfo.authorCount} autor${pubInfo.authorCount !== 1 ? 'es' : ''}`;
+  if (pubInfo.hasEtAl) s += ' + et al.';
+  if (pubInfo.authorRank !== -1) {
+    let rankLabel = `, ordem: ${pubInfo.authorRank}`;
+    if (pubInfo.isFirstAuthor) {
+      rankLabel = `, <span style="color: ${COLORS.midJcr}; font-weight: bold;">Primeiro</span>`;
+    } else if (pubInfo.isLastAuthor) {
+      rankLabel = `, <span style="color: ${COLORS.highJcr}; font-weight: bold;">Último</span>`;
+    }
+    s += rankLabel;
+  }
+  return s;
+}
+
+// Atributos lidos pelos filtros do painel (cachedPubElems em injectReportTable)
+function marcarElementoDoArtigo(el, pubInfo, highJcr, lowJcr) {
+  el.classList.add('artigo-completo');
+  el.style.display = '';
+  el.setAttribute('data-jcr-level', window.JCRLattesParser.faixaJcr(pubInfo.impactFactor, highJcr, lowJcr));
+  el.setAttribute('data-year', pubInfo.year);
+  el.setAttribute('data-is-first', pubInfo.isFirstAuthor);
+  el.setAttribute('data-is-last', pubInfo.isLastAuthor);
+  el.setAttribute('data-is-gc', pubInfo.hasEtAl);
+  el.setAttribute('data-author-rank', pubInfo.authorRank);
+  el.setAttribute('data-qualis', pubInfo.qualis || 'NC');
+  el.setAttribute('data-quartile', pubInfo.quartil || 'none');
+  el.setAttribute('data-quartile-oa', pubInfo.oaQuartil || 'none');
+  if (pubInfo.sjr) el.setAttribute('data-sjr', pubInfo.sjr);
+  if (pubInfo.oaImpacto) el.setAttribute('data-oa-impacto', pubInfo.oaImpacto);
+  if (pubInfo.doaj) el.setAttribute('data-doaj', 'true');
+  if (pubInfo.citeScore) el.setAttribute('data-citescore', pubInfo.citeScore);
+}
 
 function injectJournalAnnotation(
   elem,
@@ -864,7 +975,7 @@ function colunaTabelaCv(chave, rotulo, dica) {
 // Area de controles e graficos que vai abaixo das tabelas do painel. So GERA:
 // recebe o que precisa e devolve HTML. Os quatro graficos vem prontos do
 // report_utils; aqui eles so sao embalados no layout da pagina.
-function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr) {
+function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr, customYears) {
   const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, lattesInfo.length);
   const histogramHTML = window.JCRReportUtils.generateHistogramHTML(lattesInfo, highJcr, lowJcr);
   const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(lattesInfo, highJcr, lowJcr);
@@ -875,10 +986,12 @@ function montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr) {
   const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(stats.supervisions);
 
   const quadrienioHTML = window.JCRReportUtils.generateQuadrienioTableHTML(lattesInfo, stats.supervisions, stats.patents);
+  const faixasHTML = window.JCRReportUtils.generateFaixasTableHTML(lattesInfo, highJcr, lowJcr, undefined, customYears);
 
   return `
     <div style="width: 100%;">
         ${executiveSummaryHTML}
+        ${faixasHTML}
         ${quadrienioHTML}
         ${togglesHTML}
     </div>
@@ -1215,7 +1328,7 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
 
 async function injectReportTable(stats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank = 1) {
   // get main content div (absent na versão impressa do CV)
-  const mainContentDiv = document.getElementsByClassName('main-content')[0];
+  const mainContentDiv = cvNovo ? window.JCRLattesNovo.areaPrincipal() : document.getElementsByClassName('main-content')[0];
   if (!mainContentDiv) {
     console.log('JCR Lattes: div .main-content não encontrada. Relatório não será injetado.');
     return;
@@ -1273,7 +1386,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   toggleContainer.style.flexDirection = 'column';
   toggleContainer.style.gap = '10px';
 
-  toggleContainer.innerHTML = montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr);
+  toggleContainer.innerHTML = montarAreaDeGraficos(togglesHTML, lattesInfo, stats, highJcr, lowJcr, customYears);
   reportContent.appendChild(toggleContainer);
 
   // --- Cache DB Elements ---
@@ -2361,7 +2474,8 @@ function hideLoading(force = false) {
             loader.style.display = 'none';
         }
         
-        if (typeof observer !== 'undefined' && observer) {
+        // No Lattes novo o observador fica: a página desenha os artigos aos poucos
+        if (typeof observer !== 'undefined' && observer && !cvNovo) {
           observer.disconnect();
           console.log('[JCR Lattes] Asynchronous data loaded. MutationObserver disconnected.');
         }

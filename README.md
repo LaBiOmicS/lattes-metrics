@@ -16,6 +16,8 @@ O repositório inclui:
 ## 🚀 Principais Funcionalidades (Extensão)
 
 ### 1. Métricas de Impacto, Qualis e Anotação Unificada em Tempo Real
+* **Lattes antigo e Lattes novo**: funciona no currículo clássico (`buscatextual.cnpq.br`) e no novo Lattes de 2026 (`busca-cv-lattes.cnpq.br/curriculo/<id>`). No novo, os dados vêm da API pública que a própria página usa: todos os artigos entram no painel (mesmo os que a página ainda não desenhou), a ordem de autoria e os discentes saem pelo ID Lattes de cada coautor, e as marcações aparecem nos artigos à medida que a página os mostra. Trocar de currículo dentro do site novo refaz o painel.
+* **Artigos por Faixa**: a divisão "JCR Alto / Médio / Baixo / Sem JCR" vale também para os estratos Qualis (A1…C), os quartis SJR e os quartis OpenAlex — uma tabela por período (total, 10 anos, 5 anos e o período customizado) com quantidade, % e barra de distribuição, no currículo e nos relatórios.
 * **Cards de Resumo**: No currículo e nos relatórios, % de artigos Qualis A (A1–A4), pontuação Qualis de referência, % no Q1 do SJR e do OpenAlex, % em periódicos de acesso aberto (DOAJ), média do JCR e citações/índice H WoS e Scopus.
 * **Anotação por Artigo**: Badges acessíveis (paleta para daltônicos) com JCR (do Lattes), Qualis 2021–2024, SJR com quartil, impacto OpenAlex com quartil, DOAJ, CiteScore (se importado) e contagem/papel de autores. Passe o mouse para ver fonte, ano, percentil e área.
 * **Histogramas de Qualis, Quartis SJR e Quartis OpenAlex**: distribuição dos artigos por estrato e por quartil.
@@ -30,6 +32,7 @@ O repositório inclui:
 * **Citação e Índice H**: Consolidação automática do Índice H e número de citações para Web of Science e Scopus.
 
 ### 2. Gerenciamento e Banco de Dados Local
+* **Faixas na Lista do Banco**: colunas com barras coloridas por CV (faixas de JCR, estratos Qualis, quartis SJR e OpenAlex), com o número em destaque (JCR médio ou alto, Qualis A, Q1) que também ordena a tabela e vai para o CSV.
 * **Banco de Dados de Currículos**: Salve múltiplos currículos Lattes localmente no seu navegador para consultas futuras e análises comparativas.
 * **Consolidação Instantânea de Grupos**: Atribua IDs customizados (ex: siglas de laboratórios) aos currículos para compilar métricas integradas em tempo real. Quem participou do grupo só por um tempo pode ter o período (início e fim) registrado ao receber o ID, e o relatório do grupo conta apenas a produção desse intervalo; o padrão é toda a carreira, aceito com um Enter. 
 * **Deduplicação Inteligente**: O relatório de grupo remove de forma automática artigos, patentes e orientações em coautoria repetidos entre os membros, gerando métricas reais da produção coletiva.
