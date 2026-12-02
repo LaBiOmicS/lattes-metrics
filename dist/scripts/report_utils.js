@@ -782,6 +782,16 @@ window.JCRReportUtils = {
     return publications;
   },
 
+  // Igual a atualizarMetricas, mas antes pede ao service worker os periódicos que a
+  // página ainda não tem (nas páginas do CNPq a base não é injetada inteira).
+  // Sem isso, as publicações de periódicos não consultados ficam como estavam.
+  garantirMetricas: async function(publications) {
+    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    if (!bio || !Array.isArray(publications)) return publications;
+    if (typeof bio.garantirMetricas === 'function') return bio.garantirMetricas(publications);
+    return this.atualizarMetricas(publications);
+  },
+
   generateExecutiveSummaryHTML: function(stats, totalPubs = 0) {
     const all = (stats && stats.all) || {};
     const totalCount = totalPubs || (all.total ? all.total.count : 0);

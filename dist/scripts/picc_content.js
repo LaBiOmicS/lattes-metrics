@@ -1248,10 +1248,14 @@
         if (botao) { botao.disabled = true; botao.innerText = '⏳ Lendo a página...'; }
 
         // Deixa o navegador pintar o "lendo" antes da leitura, que trava a thread.
-        setTimeout(() => {
+        setTimeout(async () => {
             let dados = null;
             try {
                 dados = DB._cvDataDeProducoes(null, document.documentElement.outerHTML);
+                // Métricas dos periódicos: a base fica no service worker.
+                if (dados && window.JCRReportUtils && window.JCRReportUtils.garantirMetricas) {
+                    await window.JCRReportUtils.garantirMetricas(dados.publications);
+                }
             } catch (e) {
                 console.warn('[piccTools] Falha ao ler as produções desta página:', e);
             }

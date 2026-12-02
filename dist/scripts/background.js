@@ -1,3 +1,9 @@
+// Métricas de periódicos: o service worker guarda a base inteira (data/periodicos.js,
+// ~5 MB) e as páginas do CNPq pedem só os periódicos que mostram
+// (JCRBibliometrics.precarregar). importScripts só é permitido aqui, na avaliação
+// inicial; o arquivo de dados em si é lido sob demanda, na primeira consulta.
+importScripts('bibliometrics.js');
+
 function extractMetrics() {
     const pageUrl = window.location.href;
     const pageTitle = document.title;
@@ -373,4 +379,27 @@ chrome.runtime.onInstalled.addListener((details) => {
         });
         return true;
     }
+});
+
+// ---------------------------------------------------------------------------
+// Base de periódicos sob demanda. Lida uma vez por vida do service worker; uma
+// falha libera a próxima tentativa.
+// ---------------------------------------------------------------------------
+let basePeriodicos = null;
+function carregarBasePeriodicos() {
+    if (!basePeriodicos) {
+        basePeriodicos = fetch(chrome.runtime.getURL('data/periodicos.js'))
+            .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+            .then(t => { self.JCRPeriodicosDados = JCRBibliometrics.lerArquivoDados(t); })
+            .catch(e => { basePeriodicos = null; throw e; });
+    }
+    return basePeriodicos;
+}
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || request.action !== 'periodicos_consultar') return false;
+    carregarBasePeriodicos()
+        .then(() => sendResponse(Object.assign({ ok: true }, JCRBibliometrics.extrair(request.issns, request.titulos))))
+        .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
 });

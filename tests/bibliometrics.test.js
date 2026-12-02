@@ -219,3 +219,76 @@ test('base real (dist/data/periodicos.js)', () => {
         if (r[3] != null) assert.ok(r[3] >= 0 && r[3] <= 100, 'percentil SJR entre 0 e 100');
     }
 });
+
+// Páginas do CNPq: sem a base inteira, a página pede ao service worker só o que mostra.
+test('modo parcial (base no service worker)', async (t) => {
+    const inteira = globalThis.JCRPeriodicosDados;
+    const pedidos = [];
+    // O "service worker" responde com extrair() sobre a base inteira.
+    const responder = (msg) => {
+        globalThis.JCRPeriodicosDados = inteira;
+        const resp = Object.assign({ ok: true }, bio.extrair(msg.issns, msg.titulos));
+        delete globalThis.JCRPeriodicosDados;
+        return resp;
+    };
+    globalThis.chrome = { runtime: { sendMessage: (msg, cb) => { pedidos.push(msg); setTimeout(() => cb(responder(msg)), 0); } } };
+    delete globalThis.JCRPeriodicosDados;
+    bio._reiniciarParcial();
+    t.after(() => {
+        globalThis.JCRPeriodicosDados = inteira;
+        delete globalThis.chrome;
+        bio._reiniciarParcial();
+    });
+
+    await t.test('antes de consultar, aplicarMetricas nao mexe na publicacao', () => {
+        const p = bio.aplicarMetricas({ issn: '0100-736X', qualis: 'B1', quartil: 'Q3', sjr: 0.281 });
+        assert.equal(p.qualis, 'B1');
+        assert.equal(p.sjr, 0.281);
+        assert.equal(bio.lookup('0100-736X'), null);
+    });
+
+    await t.test('precarregar pede so o que falta e lookup passa a responder', async () => {
+        const ok = await bio.precarregar([{ issn: '0028-0836' }, { issn: '0100736X' }, { journalName: 'Pesquisa Veterinária Brasileira' }]);
+        assert.equal(ok, true);
+        assert.equal(pedidos.length, 1);
+        assert.deepEqual(pedidos[0].issns.sort(), ['00280836', '0100736X']);
+        assert.equal(bio.lookup('0028-0836').qualis, 'A1');
+        assert.equal(bio.lookup('0028-0836').sjrArea, 'Multidisciplinar');
+        assert.equal(bio.lookup('1476-4687'), null, 'ISSN nao pedido nao vem');
+        assert.equal(bio.lookup(null, 'Pesquisa Veterinaria Brasileira').qualis, 'B1');
+        await bio.precarregar([{ issn: '0028-0836' }]);
+        assert.equal(pedidos.length, 1, 'repetido nao vai de novo');
+    });
+
+    await t.test('consultado e ausente: aplicarMetricas zera (nada e estimado)', async () => {
+        await bio.precarregar([{ issn: '9999-9999' }]);
+        const p = bio.aplicarMetricas({ issn: '9999-9999', qualis: 'A1', jcrEstimado: true, impactFactor: '9' });
+        assert.equal(p.qualis, 'NC');
+        assert.equal(p.impactFactor, '');
+    });
+
+    await t.test('garantirMetricas preenche as publicacoes', async () => {
+        const pubs = await bio.garantirMetricas([{ issn: '2161-783X' }, { issn: '1111-2222' }]);
+        assert.equal(pubs[0].qualis, 'A3');
+        assert.equal(pubs[1].oaQuartil, 'Q1');
+    });
+
+    await t.test('service worker fora do ar: devolve false e nao apaga nada', async () => {
+        globalThis.chrome.runtime.sendMessage = (msg, cb) => cb({ ok: false, error: 'sem base' });
+        const avisos = console.warn; console.warn = () => {};
+        const ok = await bio.precarregar([{ issn: '1234-5679' }]);
+        console.warn = avisos;
+        assert.equal(ok, false);
+        const p = bio.aplicarMetricas({ issn: '1234-5679', qualis: 'A2' });
+        assert.equal(p.qualis, 'A2');
+    });
+});
+
+test('lerArquivoDados le o arquivo real sem executa-lo', () => {
+    const fs = require('fs');
+    const texto = fs.readFileSync(path.join(__dirname, '..', 'dist', 'data', 'periodicos.js'), 'utf8');
+    const d = bio.lerArquivoDados(texto);
+    assert.equal(d.r[d.issn['00280836']][1], 'A1');
+    assert.ok(Object.keys(d.issn).length > 30000);
+    assert.throws(() => bio.lerArquivoDados('nada aqui'));
+});

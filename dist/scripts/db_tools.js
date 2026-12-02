@@ -3710,7 +3710,7 @@ window.JCRDBTools = {
             };
 
             const currentYear = new Date().getFullYear();
-            window.JCRReportUtils.atualizarMetricas(groupCvData.publications);
+            await window.JCRReportUtils.garantirMetricas(groupCvData.publications);
             const stats = window.JCRReportUtils.calculateReportStats(
                 groupCvData.publications,
                 groupCvData.rawPatents,
@@ -4057,6 +4057,7 @@ window.JCRDBTools = {
         if (usarProducoes) {
             const deProducoes = this._cvDataDeProducoes(processData, htmlProducoes);
             if (deProducoes) {
+                await window.JCRReportUtils.garantirMetricas(deProducoes.publications);
                 deProducoes.allTeamCvs = combinedCvs;
                 dadosRelatorio = deProducoes;
             }
@@ -7373,7 +7374,7 @@ window.JCRDBTools = {
         }
         // O backup sai com as métricas de periódico da base atual (Qualis, SJR,
         // OpenAlex), não com as gravadas quando o CV foi salvo.
-        db.forEach(cv => window.JCRReportUtils.atualizarMetricas(cv && cv.publications));
+        for (const cv of db) await window.JCRReportUtils.garantirMetricas(cv && cv.publications);
 
         const jsonContent = JSON.stringify(db, null, 2);
         const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });

@@ -143,11 +143,14 @@ async function main() {
   // Success! Show loading message now that we know we are on a valid CV page
   showLoading();
 
-  // Initial processing
+  // Initial processing: antes, pede ao service worker as métricas dos periódicos
+  // desta página (a base inteira não é injetada aqui).
+  await precarregarPeriodicosDaPagina();
   processLattesPage(nameLink);
 
   // Debounced processor
-  const processDebounced = debounce(() => {
+  const processDebounced = debounce(async () => {
+    await precarregarPeriodicosDaPagina();
     processLattesPage(nameLink);
   }, 1000);
 
@@ -436,6 +439,35 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
   } catch (e) {
     console.warn('[JCRLattes] Erro ao atualizar CV do piccTools na DB:', e);
   }
+}
+
+// ISSNs e nomes de periódico dos artigos desta página, lidos dos mesmos lugares que
+// JCRLattesParser.lerPublicacao usa (o cvuri e o balão do JCR), para
+// JCRBibliometrics.precarregar. Só o que ainda não foi pedido vai ao service worker.
+function precarregarPeriodicosDaPagina() {
+  const bio = window.JCRBibliometrics;
+  if (!bio || typeof bio.precarregar !== 'function') return Promise.resolve(false);
+  const itens = [];
+  articlesRoot().querySelectorAll('.artigo-completo').forEach(el => {
+    const item = { issn: '', journalName: '' };
+    const cvuri = el.querySelector('[cvuri]');
+    if (cvuri) {
+      const t = window.JCRLattesParser && window.JCRLattesParser.decodificarEntidades
+        ? window.JCRLattesParser.decodificarEntidades(cvuri.getAttribute('cvuri'))
+        : String(cvuri.getAttribute('cvuri') || '');
+      const mi = t.match(/[?&]issn=([0-9Xx-]{8,9})/);
+      if (mi) item.issn = mi[1];
+      const mp = t.match(/[?&]nomePeriodico=([^&]+)/);
+      if (mp) item.journalName = mp[1].trim();
+    }
+    const jcr = el.querySelector('.ajaxJCR');
+    if (!item.journalName && jcr) {
+      item.journalName = String(jcr.getAttribute('original-title') || '').split(/<br/i)[0]
+        .split(/ - Fator de [Ii]mpacto/)[0].replace(/\s*\([0-9X\-]{4,}\)\s*$/, '').trim();
+    }
+    if (item.issn || item.journalName) itens.push(item);
+  });
+  return bio.precarregar(itens);
 }
 
 // Onde procurar os artigos. Eles moram em #artigos-completos; a secao "Educacao e

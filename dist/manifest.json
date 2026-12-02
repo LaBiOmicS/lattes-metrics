@@ -43,7 +43,6 @@
         "https://buscatextual.cnpq.br/buscatextual/visualizacv.do*"
       ],
       "js": [
-        "data/periodicos.js",
         "scripts/bibliometrics.js",
         "scripts/report_utils.js",
         "scripts/db_tools.js",
@@ -60,7 +59,6 @@
       ],
       "all_frames": true,
       "js": [
-        "data/periodicos.js",
         "scripts/bibliometrics.js",
         "scripts/report_utils.js",
         "scripts/db_tools.js",
