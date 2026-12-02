@@ -2,6 +2,18 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [1.14.1] — 2026-12-02
+
+Versão alfa.
+
+### Novo
+- Página do projeto no GitHub Pages (https://labiomics.github.io/lattes-metrics/), com a interface real da extensão em dados fictícios (`tools/vitrine_pagina.js` → `docs/vitrine.js`), a instalação pelo release passo a passo e o Lattinho.
+- `CITATION.cff` e seção "Como citar"; autoria do LaBiOmicS (UMC), com crédito ao JCRLattes original.
+- README reescrito: instalação, atualização, problemas comuns, uso passo a passo e recursos em detalhe.
+
+### Mudado
+- Dica do Lattinho sobre a área CAPES aponta para o capítulo "Ficha da área CAPES".
+
 ## [1.14.0] — 2026-12
 
 ### Novo

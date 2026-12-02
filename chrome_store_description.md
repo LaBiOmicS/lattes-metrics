@@ -1,4 +1,4 @@
-Lattes Metrics - Versão 1.14.0
+Lattes Metrics - Versão 1.14.1
 
 Resumo:
 Injete automaticamente o Fator de Impacto (JCR), o Qualis CAPES 2021–2024, o SJR (SCImago) com quartil e o impacto OpenAlex em currículos Lattes. Centralize métricas acadêmicas, gerencie banco de dados local de pesquisadores, gere relatórios avançados de grupos de pesquisa e analise produção científica, patentes, autoria e orientações em segundos.

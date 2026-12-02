@@ -31,5 +31,4 @@ test_pages/
 # MacOS
 .DS_Store
 
-# settings.local.json e pessoal de cada maquina
 tools/fontes/

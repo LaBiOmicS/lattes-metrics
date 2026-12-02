@@ -3093,7 +3093,7 @@ window.JCRReportUtils = {
     'Os limiares de JCR Alto e Médio ficam no próprio bloco Publicações. Mude ali e as tabelas se recalculam.',
     'Em "Seus gráficos" você monta gráficos por ano: Qualis A, Q1, citações, orientações… e eles ficam salvos.',
     'Cada tabela e gráfico tem um ⤓ para exportar em XLSX, CSV, Markdown ou PNG.',
-    'Na Autoavaliação, escolha a sua área CAPES para ver os indicadores da ficha 2025–2028.',
+    'No capítulo "Ficha da área CAPES", escolha a sua área e veja o que a ficha 2025–2028 pede de cada docente.',
     'Os Destaques mostram os artigos que bateram o critério de cada métrica, no ano ou no quadriênio.',
     'Edite as suas metas na Autoavaliação: as sugeridas pela extensão são só um ponto de partida.',
     'O 🎓 marca artigos com discente ou egresso entre os coautores. Confira os casos marcados!',

@@ -1,91 +1,236 @@
-# Lattes Metrics (antigo JCRLattes)
+<p align="center"><img src="dist/images/icon-128.png" width="96" alt=""></p>
 
-**Versão 1.14.0**
+<h1 align="center">Lattes Metrics</h1>
 
-O **Lattes Metrics** é a central definitiva de inteligência bibliométrica para pesquisadores, acadêmicos, coordenadores de pós-graduação e avaliadores que buscam eficiência na análise da Plataforma Lattes e Plataforma Carlos Chagas. 
+<p align="center"><b>O seu Currículo Lattes, lido como a avaliação lê.</b><br>
+JCR, Qualis CAPES, SJR, OpenAlex, discentes e a ficha de avaliação da CAPES direto no Lattes.</p>
 
-Esta extensão automatiza a extração, anotação e visualização de métricas de impacto (JCR, Qualis CAPES 2021–2024, SJR com quartil, impacto OpenAlex, DOAJ) e indicadores de autoria diretamente no currículo Lattes (CNPq), transformando dados brutos em inteligência acadêmica instantânea, 100% privada e com design premium.
+<p align="center">
+  <img alt="versão alfa" src="https://img.shields.io/badge/vers%C3%A3o-alfa-FFC107">
+  <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest"><img alt="release" src="https://img.shields.io/github/v/release/LaBiOmicS/lattes-metrics?label=release"></a>
+  <a href="https://github.com/LaBiOmicS/lattes-metrics/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/LaBiOmicS/lattes-metrics/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue"></a>
+</p>
 
-O repositório inclui:
-1. **Extensão para Google Chrome (`/dist`)**: Adiciona funcionalidades bibliométricas completas ao currículo Lattes e ao efomento/Carlos Chagas.
-2. **Gerador da base de periódicos (`tools/build_journal_db.py`)**: baixa as fontes abertas e gera `dist/data/periodicos.js` (ver [Fontes das métricas](#-fontes-das-métricas-de-periódicos)).
-3. **Leitor do backup JSON (`tools/parse_jcr_backup.py`)**: Módulo Python que lê o backup JSON exportado pela extensão e entrega os currículos prontos para qualquer análise offline (com sumário de Qualis e Quartis e gerador de grafo de colaboração em rede).
+<p align="center">
+  <a href="https://labiomics.github.io/lattes-metrics/"><b>Página do projeto</b></a> ·
+  <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><b>Baixar a última versão</b></a> ·
+  <a href="#-instalação">Instalação</a> ·
+  <a href="#-como-usar">Como usar</a> ·
+  <a href="CHANGELOG.md">Novidades</a>
+</p>
 
----
+> [!WARNING]
+> **Versão alfa.** A extensão funciona, mas ainda está em testes e pode errar na leitura do currículo ou nos cálculos. Use os números como ponto de partida, confira na fonte antes de colocá-los num relatório oficial e [conte para nós](https://github.com/LaBiOmicS/lattes-metrics/issues) o que encontrar.
 
-## 🚀 Principais Funcionalidades (Extensão)
+O **Lattes Metrics** (antigo JCRLattes) é uma extensão gratuita e de código aberto para o Google Chrome. Ela escreve em cada artigo do Currículo Lattes o fator de impacto (JCR), o Qualis CAPES 2021–2024, os quartis do SJR e do OpenAlex, o acesso aberto (DOAJ) e se há discente ou egresso entre os autores. No topo do currículo, monta um painel com a visão geral da produção, os critérios da ficha de avaliação da sua área, a formação de pessoas e os indicadores por quadriênio CAPES.
 
-### 1. Métricas de Impacto, Qualis e Anotação Unificada em Tempo Real
-* **Lattes antigo e Lattes novo**: funciona no currículo clássico (`buscatextual.cnpq.br`) e no novo Lattes de 2026 (`busca-cv-lattes.cnpq.br/curriculo/<id>`). No novo, os dados vêm da API pública que a própria página usa: todos os artigos entram no painel (mesmo os que a página ainda não desenhou), a ordem de autoria e os discentes saem pelo ID Lattes de cada coautor, e as marcações aparecem nos artigos à medida que a página os mostra. Trocar de currículo dentro do site novo refaz o painel.
-* **Artigos por Faixa**: a divisão "JCR Alto / Médio / Baixo / Sem JCR" vale também para os estratos Qualis (A1…C), os quartis SJR e os quartis OpenAlex — uma tabela por período (total, 10 anos, 5 anos, o período customizado e um intervalo "de … até" escolhido na própria tabela) com quantidade, % e barra de distribuição, no currículo e nos relatórios. A linha "Total" faz o papel dos antigos histogramas de Qualis e quartis; o JCR por período fica só na tabela de publicações.
-* **Cards de Resumo**: No currículo e nos relatórios, % de artigos Qualis A (A1–A4), pontuação Qualis de referência, % no Q1 do SJR e do OpenAlex, % em periódicos de acesso aberto (DOAJ), média do JCR e citações/índice H WoS e Scopus, com seletor de período (carreira, 10 anos, 5 anos ou customizado).
-* **Programas de Pós-Graduação** (`programasHTML`): no topo da visão geral, os programas em que o pesquisador orienta mestrado/doutorado (curso e instituição tirados das orientações), marcados como atual (orientação em andamento), recente (conclusão nos últimos 2 anos) ou anterior.
-* **Destaques de Publicações** (`destaquesHTML`): até 2 artigos por ano (mais critérios atendidos; no empate, maior JCR, Qualis, SJR, OpenAlex) entre os que batem o critério de destaque de cada métrica (JCR ≥ limiar Alto, Qualis A, Q1 SJR, Q1 OpenAlex), no quadriênio CAPES atual ou por ano, no bloco Publicações do currículo e do relatório.
-* **Anotação por Artigo**: Badges acessíveis (paleta para daltônicos) com JCR (do Lattes), Qualis 2021–2024, SJR com quartil, impacto OpenAlex com quartil, DOAJ, CiteScore (se importado) e contagem/papel de autores. Passe o mouse para ver fonte, ano, percentil e área.
-* **Índice H em Fontes Abertas (opcional)**: além do índice H WoS e Scopus declarado no Lattes, do calculado pelas citações de cada artigo e do perfil ResearcherID/WoS, a extensão pode calcular o H pelas citações dos DOIs do currículo no OpenAlex e no Crossref, e ler o H, o i10 e as citações do perfil OpenAlex do ORCID. Desligado por padrão; o resultado fica guardado por 30 dias.
-* **Indicadores por Quadriênio CAPES**: tabela com o quadriênio em curso e os anteriores (2025–2028, 2021–2024, 2017–2020), fechados como a CAPES conta: artigos, Qualis A, pontuação Qualis por artigo, Q1 SJR e OpenAlex, artigos com discentes, média do JCR, doutorados e mestrados concluídos (orientador principal) e patentes.
-* **Produção com Discentes e Egressos**: cada artigo com orientando do pesquisador entre os coautores ganha o badge 🎓 (só orientandos de mestrado e doutorado; discente = estava no curso durante o quadriênio CAPES do artigo, inclusive quem defendeu nele; egresso = defendeu antes do início desse quadriênio, sem limite de anos), e os cards "Com discentes", "Com egressos" e "Com discentes ou egressos" (este com quantos têm os dois no mesmo artigo) dão a % de artigos assim. A identificação compara o nome da citação ("LIMA, P. R.") com o nome completo do orientando — sobrenome e iniciais — e, na dúvida, não marca. Requer os nomes dos autores, isto é, dados vindos do currículo Lattes (a página de produções do efomento só traz a quantidade de autores).
-* **Exibição por Métrica e Importação de Planilhas**: Na engrenagem (⚙️) — que guarda só o que vale para a extensão inteira: métricas, planilhas, consulta online, cores e lembrar filtros; limiares, faixas, autoria, rank e período ficam no bloco Publicações —, escolha quais métricas aparecem e importe planilhas CSV (SCImago, Scopus, JCR, Qualis) cujos valores prevalecem sobre a base embutida.
-* **Histograma de Distribuição JCR e Produção por Ano**: Gráficos dinâmicos revelando a evolução temporal do impacto.
-* **Distribuição por Rank de Autoria**: Histograma por posição de autoria (`1º`, `2º`, ...), com colunas especiais para Último Autor (`Ult`) e Grandes Colaborações (`GC`).
-* **Orientações por Ano**: Histograma de orientações concluídas de pós-graduação por ano (Pós-doutorado, Doutorado, Mestrado, IC e outras).
-* **Tabelas Estatísticas Dinâmicas**: Tabelas com Somatórios e Médias automáticas para períodos customizados.
-* **Citação e Índice H**: Consolidação automática do Índice H e número de citações para Web of Science e Scopus.
+Com um banco local de currículos, a mesma extensão vira uma ferramenta de coordenação: agrupa os docentes de um laboratório ou programa, conta cada produção uma vez só e gera relatórios de grupo com a autoavaliação e a ficha da CAPES. Tudo é calculado no seu navegador, sem conta, cadastro ou servidor.
 
-### 2. Gerenciamento e Banco de Dados Local
-* **Faixas na Lista do Banco**: colunas com barras coloridas por CV (faixas de JCR, estratos Qualis, quartis SJR e OpenAlex), com o número em destaque (JCR médio ou alto, Qualis A, Q1) que também ordena a tabela e vai para o CSV.
-* **Banco de Dados de Currículos**: Salve múltiplos currículos Lattes localmente no seu navegador para consultas futuras e análises comparativas.
-* **Consolidação Instantânea de Grupos**: Atribua IDs customizados (ex: siglas de laboratórios) aos currículos para compilar métricas integradas em tempo real. Quem participou do grupo só por um tempo pode ter o período (início e fim) registrado ao receber o ID, e o relatório do grupo conta apenas a produção desse intervalo; o padrão é toda a carreira, aceito com um Enter. 
-* **Deduplicação Inteligente**: O relatório de grupo remove de forma automática artigos, patentes e orientações em coautoria repetidos entre os membros, gerando métricas reais da produção coletiva.
-* **Tabela de Membros do Grupo**: Indicadores de cada membro num período escolhido (artigos por faixa de JCR, soma e média do JCR, orientações de doutorado e mestrado, patentes), com índice H e citações WoS da carreira toda. Ordenável por qualquer coluna e exportável para Excel (.xlsx).
-* **Backup e Portabilidade**: Exporte todo o seu banco de dados em formato JSON ou exporte os dados tabulados em CSV para análise.
+## Sumário
 
-### 3. Análise Acadêmica Avançada
-* **Seletor de Rank de Autoria Customizável**: Defina a posição de autoria a ser analisada (1º, 2º, etc.) com atualização dinâmica de cabeçalhos e contagens em todo o sistema.
-* **Papel de Autoria**: Identificação automatizada como Autor no Rank Selecionado ou Último Autor (`Ult`) em cada publicação.
-* **Média Real de Coautores**: Cálculo da média de coautores por artigo, com opção de desconsiderar Grandes Colaborações (consórcios).
-* **Portfólio de Inovação e Patentes**: Gestão de patentes classificadas por status (Depósito, Concessão).
-* **Painel de Orientações**: Resumo consolidado e gráficos de orientações (Pós-doutorado, Doutorado, Mestrado, Iniciação Científica, etc.).
-
-### 4. Relatórios, Autoavaliação e Exportação
-* **Relatório em capítulos**: o relatório individual e o de grupo contam uma história, com sumário: Visão geral → Autoavaliação → Produção → Impacto → Formação → Inovação e difusão → Equipe e rede (grupos/PPG) → Detalhes.
-* **Autoavaliação por quadriênio CAPES**: compara o quadriênio em curso (2025–2028) com o anterior (2021–2024), indicador a indicador (artigos, JCR ≥ valor escolhido, Qualis A, Q1, % Qualis A, JCR médio, % com discentes, orientações concluídas de mestrado, de doutorado e de IC, patentes, índice H), contra metas pessoais, referências da área ou metas do programa (criadas, importadas em CSV/JSON e exportadas no próprio relatório) e contra os pares do banco ou do grupo (percentil e mediana). Sem textos de avaliação: abaixo da tabela, só o aviso de metas sugeridas não editadas e de onde vêm os pares. Sem área CAPES escolhida, um cartão no lugar dos indicadores da ficha traz a escolha da área.
-* **Fichas de Avaliação CAPES 2025–2028** (capítulo "Ficha da área CAPES", `fichaCapesSecaoHTML`, logo depois da Visão geral, no painel do Lattes e no relatório; `data/fichas_capes.js` também é carregado no Lattes): o pesquisador escolhe uma ou mais áreas de avaliação. A CAPES avalia o programa, não a pessoa: no currículo individual aparece só **"Sua contribuição para a ficha de <área>"** (`contribuicaoNaFichaHTML`), com os critérios que a ficha aplica a cada docente (`criterioPorDocente`: indicador com limiar e agregação diferente de total do programa, como ≥ 1 defesa por ano, ≥ 1 artigo Q1/Q2 por ano, ≤ 8 orientandos), o valor do pesquisador nos dois quadriênios e se atende. Totais e medianas do programa, frações do corpo docente e indicadores sem limiar aparecem só no relatório de um grupo (ID), calculados com os docentes permanentes, com o limiar da ficha ou a meta do usuário. Cada indicador traz o trecho literal da ficha e, quando o cálculo da extensão se aproxima do da área, o aviso "≈" explicando a diferença. Indicadores qualitativos ou que dependem da Sucupira ficam de fora. Gerado por `tools/fichas_capes.py`.
-* **Grupo como PPG**: cada membro recebe a categoria CAPES no grupo (Permanente, Colaborador, Visitante); o relatório do grupo mostra os indicadores do programa por docente permanente no quadriênio (artigos únicos do programa, Qualis A, JCR alto e orientações por DP por ano, docentes que atingem a meta, concentração da produção, colaboração interna).
-* **Uma produção, um membro** (`_atribuirProducoesDoGrupo`): nos indicadores por membro da avaliação em grupo (tabela de membros, autoavaliação, PPG, fichas CAPES), cada artigo ou patente de vários membros conta uma vez, para o último autor, senão o 1º, senão o único membro no trabalho; com 2+ membros todos no meio, fica só no total do grupo.
-* **Exportação de tudo**: cada tabela, gráfico e seção tem o botão ⤓ (Excel, CSV para Excel, CSV para análise, Markdown, imagem PNG). O relatório inteiro sai em Excel (uma aba por tabela), **dados para análise** (.zip com um CSV "arrumado" por tabela — vírgula, ponto decimal, porcentagens como número — mais LEIA-ME com exemplo em pandas/R, pronto para o Colab), **Markdown** (texto e tabelas para usar com IA), HTML autônomo e PDF (impressão).
+- [Por que usar](#-por-que-usar)
+- [Instalação](#-instalação)
+- [Como usar](#-como-usar)
+- [Recursos em detalhe](#-recursos-em-detalhe)
+- [Fontes das métricas de periódicos](#-fontes-das-métricas-de-periódicos)
+- [Privacidade](#-privacidade)
+- [Leitor do backup JSON em Python](#-leitor-do-backup-json-toolsparse_jcr_backuppy)
+- [Desenvolvimento](#-desenvolvimento)
+- [Como citar](#-como-citar)
+- [Autoria e licença](#-autoria-e-licença)
 
 ---
 
-## 🛠️ Como Instalar e Usar a Extensão
+## 🎯 Por que usar
 
-Página com o passo a passo: **https://labiomics.github.io/lattes-metrics/**
+O Lattes registra tudo o que você publicou, orientou e patenteou, mas não diz quanto cada item vale. Para um edital, um relatório de bolsa ou a avaliação quadrienal, alguém precisa abrir artigo por artigo, procurar o periódico em cada base, contar os artigos com discentes e separar o que entra em cada quadriênio.
 
-Enquanto a extensão não está na Chrome Web Store, a instalação é pelo arquivo do release:
+| Sem a extensão | Com o Lattes Metrics |
+|---|---|
+| JCR no Lattes, Qualis na Sucupira, SJR no SCImago, OpenAlex em outro site | Todas as métricas em cada artigo, pelo ISSN do periódico |
+| Artigos com orientandos contados à mão | 🎓 marca discentes e egressos de mestrado e doutorado entre os coautores |
+| A ficha da área lida em PDF e aplicada de cabeça | Os critérios da ficha 2025–2028 da sua área, com o seu valor e se atende |
+| Uma planilha por docente a cada relatório | Banco local, grupos por ID e relatório do programa em segundos |
 
-1. Baixe o [`lattes-metrics.zip` mais recente](https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip) (ou escolha uma versão em [Releases](https://github.com/LaBiOmicS/lattes-metrics/releases)).
-2. Descompacte numa pasta fixa (que não será apagada nem movida); dentro dela fica o `manifest.json`.
-3. Abra `chrome://extensions/` e ative o **Modo do desenvolvedor** no canto superior direito.
-4. Clique em **Carregar sem compactação** (Load unpacked) e selecione a pasta do passo 2.
-5. Acesse qualquer currículo na [Plataforma Lattes](https://lattes.cnpq.br/) e a extensão injetará as métricas automaticamente.
+## 📦 Instalação
 
-Para atualizar: faça o backup do banco (JSON), extraia a nova versão **na mesma pasta** e clique em ↻ no cartão da extensão. Outra pasta vira outra extensão, com o banco vazio (use Restaurar JSON).
+A extensão **ainda não está na Chrome Web Store**. Por enquanto, a instalação é pelo arquivo publicado em cada release. A [página do projeto](https://labiomics.github.io/lattes-metrics/#instalar) mostra o passo a passo animado.
 
-Para desenvolver, carregue a pasta `dist` deste repositório da mesma forma.
+**Requisitos:** Google Chrome 110 ou mais novo, ou outro navegador baseado no Chromium (Microsoft Edge, Brave). Ainda não funciona no Firefox.
+
+1. **Baixe** o arquivo [`lattes-metrics.zip`](https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip). Esse link traz sempre a versão mais recente; as anteriores estão em [Releases](https://github.com/LaBiOmicS/lattes-metrics/releases).
+2. **Descompacte numa pasta fixa**, que não será apagada nem movida (por exemplo, `Documentos/lattes-metrics`). No Windows, botão direito → *Extrair tudo…*; no macOS, dois cliques; no Linux, `unzip lattes-metrics.zip -d ~/lattes-metrics`. Dentro da pasta fica o arquivo `manifest.json`.
+3. **Abra a página de extensões**: digite `chrome://extensions` na barra de endereço (no Edge, `edge://extensions`; no Brave, `brave://extensions`).
+4. **Ligue o Modo do desenvolvedor**, no canto superior direito (no Edge, no menu à esquerda).
+5. **Clique em *Carregar sem compactação*** (*Load unpacked*) e selecione a pasta do passo 2, a que contém o `manifest.json`.
+6. **Fixe o ícone**: no quebra-cabeça 🧩 ao lado da barra de endereço, clique no alfinete do Lattes Metrics.
+7. **Teste**: abra qualquer currículo na [Plataforma Lattes](https://lattes.cnpq.br/). O painel aparece no topo e os selos aparecem em cada artigo.
+
+> [!NOTE]
+> Ao abrir, o Chrome pode lembrar que há extensões em modo de desenvolvedor. É o comportamento normal para extensões instaladas fora da loja; basta fechar o aviso.
+
+### Atualizar para uma nova versão
+
+Instalada pelo arquivo, a extensão não se atualiza sozinha. Para atualizar **sem perder o banco de currículos**:
+
+1. No **Banco de Dados Geral de CVs** (ícone da extensão), clique em **Backup (JSON)**.
+2. Baixe o `lattes-metrics.zip` mais recente.
+3. Apague o conteúdo da pasta da instalação e extraia os arquivos novos **na mesma pasta**.
+4. Em `chrome://extensions`, clique em ↻ (recarregar) no cartão do Lattes Metrics e recarregue as abas do Lattes.
+
+> [!IMPORTANT]
+> Carregar a versão nova de **outra pasta** faz o Chrome tratá-la como outra extensão, com o banco vazio. Nesse caso, use **Restaurar (JSON)** com o backup do passo 1.
+
+### Problemas comuns
+
+| Sintoma | O que fazer |
+|---|---|
+| O painel não aparece | Confira em `chrome://extensions` se a extensão está ligada e sem erros e recarregue a página. Ela funciona nas páginas de currículo (`buscatextual.cnpq.br/buscatextual/visualizacv.do` e `busca-cv-lattes.cnpq.br`), não na página de busca. |
+| "Manifesto ausente ou ilegível" | A pasta escolhida não é a que contém o `manifest.json`. A extração às vezes cria uma pasta dentro de outra: entre nela. |
+| Banco vazio depois de atualizar | A versão nova foi carregada de outra pasta. Use **Restaurar (JSON)**. |
+| Números estranhos num artigo | Passe o mouse sobre o selo para ver a fonte e [abra uma issue](https://github.com/LaBiOmicS/lattes-metrics/issues) com o periódico e o ano. |
+
+## 🧭 Como usar
+
+### 1. Abra um currículo
+
+A extensão funciona no **Lattes clássico** (`buscatextual.cnpq.br`) e no **Lattes novo** (`busca-cv-lattes.cnpq.br/curriculo/<id>`). No Lattes novo, os dados vêm da API pública que a própria página usa, então todos os artigos entram no painel, mesmo os que a página ainda não desenhou. Ela também lê as propostas e as produções na Plataforma Carlos Chagas (efomento).
+
+### 2. Leia os selos de cada artigo
+
+Embaixo de cada artigo aparecem selos coloridos:
+
+| Selo | O que é |
+|---|---|
+| `JCR: 7.4` | Fator de impacto informado pelo Lattes, na cor da faixa (alto, médio ou baixo; os limiares são seus) |
+| `Qualis A1` | Estrato do Qualis Periódicos 2021–2024 |
+| `SJR 2,12 · Q1` | SCImago Journal Rank e o quartil na grande área |
+| `OpenAlex 8,4 · Q1` | Média de citações em 2 anos no OpenAlex e o quartil no campo |
+| `DOAJ` | Periódico de acesso aberto |
+| `🎓 Discente` / `🎓 Egresso` | Orientando de mestrado ou doutorado entre os coautores |
+| `(5 autores, Último)` | Número de autores e a sua posição |
+
+Passe o mouse sobre um selo para ver a fonte, o ano e o percentil.
+
+### 3. Navegue pelo painel
+
+O painel no topo do currículo é organizado em capítulos:
+
+1. **Visão geral**: programas de pós-graduação em que a pessoa orienta e cartões de impacto, discentes e egressos e periódicos, num período que você escolhe.
+2. **Ficha da área CAPES**: escolha a sua área de avaliação e veja os critérios por docente (ver [Ficha da área CAPES](#ficha-da-área-capes)).
+3. **Produção**: publicações por faixa de JCR e por período, uma tabela por indicador (Qualis, SJR, OpenAlex), destaques do quadriênio, gráficos de evolução, distribuição e autoria e indicadores por quadriênio.
+4. **Impacto**: citações e índice H da Web of Science e da Scopus, declarados e calculados por período.
+5. **Formação**: orientações em andamento e concluídas, com o gráfico por ano e por nível.
+6. **Inovação e difusão**: patentes, registros e eventos.
+7. **Seus gráficos**: monte gráficos por ano com os indicadores que quiser.
+
+Os limiares do JCR, as faixas, a posição de autoria e o período ficam no próprio bloco Publicações. A engrenagem ⚙ guarda só o que vale para a extensão inteira: métricas exibidas, planilhas importadas, consultas online, cores, lembrete e IA.
+
+### 4. Salve no banco e gere relatórios
+
+- No grupo de botões do banco, no topo do painel (ligado pelo 🗄️), **💾 Salvar** guarda ou atualiza o currículo no banco local; a chave **Auto-Save** salva sozinha os currículos novos que você abrir e **👁️ View DB** abre o banco.
+- O botão **📊** abre o relatório individual, em capítulos, com autoavaliação e exportação. O **💾** ao lado dos ícones do painel salva uma cópia do currículo num arquivo HTML.
+- O **ícone da extensão** abre o **Banco de Dados Geral de CVs**: lista, comparação, backup e grupos.
+
+### 5. Trabalhe com grupos e programas
+
+No banco, dê o mesmo **ID** aos membros (por exemplo, `PPG-BIO`), com o período de cada um no grupo se for o caso. Escolha o ID no **Resumo do Grupo** para abrir o relatório do grupo. Em **Avaliação do programa (PPG)**, marque a categoria de cada docente (permanente, colaborador, visitante): só os permanentes entram na ficha da CAPES.
+
+### 6. Exporte
+
+Cada tabela e gráfico tem o botão ⤓ (Excel, CSV, Markdown, PNG). O relatório inteiro sai em Excel, em CSV "arrumado" para análise (pandas, R, Colab), em Markdown, em HTML autônomo ou em PDF.
+
+### 7. Ache o Lattinho 🥚
+
+O Lattinho é o mascote escondido da extensão: uma folha de currículo de capelo e óculos. Para acordá-lo no painel ou no relatório, digite `lattes` fora de um campo de texto, faça o código Konami (↑ ↑ ↓ ↓ ← → ← → B A) ou dê cinco cliques rápidos no título. Ele fica no canto da tela dando dicas até ouvir um "Tchau, Lattinho".
 
 ---
 
-## 🧑‍💻 Desenvolvimento
+## 🔬 Recursos em detalhe
 
-* Código da extensão em `dist/` (JavaScript puro, Manifest V3, sem etapa de build).
-* Testes: `node --test` (Node 20+).
-* Pacote da Chrome Web Store: `tools/build_release.sh` → `release/lattes-metrics-<versão>.zip` (confere sintaxe, testes e o manifesto com `tools/check_manifest.js`).
-* CI no GitHub Actions (`.github/workflows/ci.yml`): roda tudo a cada push e PR; numa tag `vX.Y.Z` publica o zip como *release* do GitHub.
-* Histórico de versões em [`CHANGELOG.md`](CHANGELOG.md); política de privacidade em [`PRIVACY.md`](PRIVACY.md).
+### Métricas e anotação
+
+- **Lattes clássico e Lattes novo**: no novo, a ordem de autoria e os discentes saem pelo ID Lattes de cada coautor, e os selos aparecem à medida que a página mostra os artigos. Trocar de currículo no site novo refaz o painel.
+- **Artigos por faixa**: a divisão Alto / Médio / Baixo / Sem JCR vale também para os estratos Qualis (A1…C), os quartis SJR e os quartis OpenAlex, por período (total, 10 anos, 5 anos, período customizado e um intervalo "de… até"), com quantidade, porcentagem e barra de distribuição.
+- **Cartões de resumo**: % de artigos Qualis A, pontuação Qualis, % no Q1 do SJR e do OpenAlex, % em acesso aberto, média do JCR, citações e índice H, com seletor de período.
+- **Programas de pós-graduação**: os programas em que a pessoa orienta mestrado ou doutorado, tirados das orientações, marcados como atual, recente (últimos 2 anos) ou anterior.
+- **Destaques de publicações**: até 2 artigos por ano do quadriênio entre os que atendem algum critério (JCR ≥ limiar Alto, Qualis A, Q1 SJR, Q1 OpenAlex); ganha quem atende mais critérios e, no empate, o maior JCR.
+- **Índice H em fontes abertas (opcional, desligado)**: além do H declarado no Lattes, calcula o H pelas citações dos DOIs no OpenAlex e no Crossref e lê o perfil OpenAlex do ORCID. O resultado fica guardado por 30 dias.
+- **Indicadores por quadriênio CAPES**: o quadriênio em curso e os anteriores, contados como a CAPES conta: artigos, Qualis A, pontos Qualis por artigo, Q1, artigos com discentes, média do JCR, doutorados, mestrados e patentes.
+- **Discentes e egressos**: só orientandos de mestrado e doutorado. A referência é o quadriênio CAPES do artigo: quem estava no curso durante o quadriênio (inclusive quem defendeu nele) é **discente**; quem defendeu antes do início do quadriênio é **egresso**, sem limite de anos. A identificação compara o nome da citação ("LIMA, P. R.") com o nome completo do orientando e, na dúvida, não marca.
+- **Planilhas próprias**: importe CSV do SCImago, Scopus, JCR ou Qualis na engrenagem ⚙; os valores importados passam a valer sobre a base embutida.
+- **Gráficos**: publicações por ano por faixa, distribuição do JCR, posição de autoria (com último autor e grandes colaborações à parte), orientações concluídas por ano empilhadas por nível e gráficos montados pelo usuário.
+
+### Ficha da área CAPES
+
+- **Fichas de avaliação 2025–2028 das 50 áreas**, extraídas das fichas publicadas pela CAPES. O pesquisador escolhe uma ou mais áreas; a escolha vale para o painel e para os relatórios.
+- **No currículo individual, "Sua contribuição para a ficha"**: a CAPES avalia programas, não pessoas. Por isso aparecem só os critérios que a ficha aplica a cada docente (por exemplo, "≥ 1 defesa por ano" ou "≤ 8 orientandos"), com o valor do pesquisador no quadriênio anterior e no atual e se atende.
+- **No relatório de grupo**: todos os indicadores da ficha que dá para calcular com o Lattes, só com os docentes permanentes (com aviso quando nenhum foi marcado). Totais e medianas do programa e frações do corpo docente ficam aqui.
+- **Nada inventado**: quando a ficha não fixa um número, a extensão não cria um. No grupo, você digita a sua meta e vê se atende, com a indicação "pela sua meta"; os indicadores sem limiar são listados num aviso abaixo da tabela.
+- **Transparência**: cada indicador traz o trecho literal da ficha e, quando o cálculo com o Lattes só se aproxima do da área, o aviso "≈" explicando a diferença. Indicadores qualitativos ou que dependem da Plataforma Sucupira ficam de fora.
+
+### Autoavaliação
+
+- Compara o quadriênio em curso (2025–2028) com o anterior (2021–2024), indicador a indicador: artigos, artigos com JCR ≥ valor escolhido, Qualis A, Q1, JCR médio, % com discentes, orientações concluídas de mestrado, de doutorado e de iniciação científica, patentes e índice H.
+- As referências podem ser metas pessoais, referências da área ou metas do programa, criadas no relatório ou importadas e exportadas em CSV/JSON.
+- A comparação com os pares do banco ou do grupo mostra o percentil e a mediana.
+
+### Banco de dados, grupos e programas
+
+- **Banco local de currículos**, com colunas de faixas (JCR, Qualis, quartis) que ordenam a tabela e vão para o CSV.
+- **Grupos por ID**, com período de participação de cada membro: o relatório do grupo conta só a produção daquele intervalo.
+- **Deduplicação**: artigos, patentes e orientações repetidos entre membros contam uma vez no total do grupo.
+- **Uma produção, um membro**: nos indicadores por membro (tabela de membros, autoavaliação, programa, ficha CAPES), um trabalho com vários membros conta para o último autor; se nenhum for, para o primeiro; se só um membro estiver nele, para esse. Trabalhos com dois ou mais membros, todos no meio da lista, ficam só no total do grupo.
+- **Grupo como programa (PPG)**: categoria CAPES de cada membro e indicadores do programa por docente permanente no quadriênio, concentração da produção e colaboração interna.
+- **Tabela de membros** com indicadores no período escolhido, exportável para Excel.
+- **Backup e restauração** do banco inteiro em JSON.
+
+### Relatórios e exportação
+
+- Relatório individual e de grupo em capítulos, com sumário: Visão geral → Ficha da área CAPES → Autoavaliação → Produção → Impacto → Formação → Inovação e difusão → Equipe e rede (grupos) → Detalhes.
+- Exportação de cada tabela, gráfico e seção (Excel, CSV para Excel, CSV para análise, Markdown, PNG) e do relatório inteiro (Excel com uma aba por tabela, .zip de dados "arrumados" com LEIA-ME para pandas/R, Markdown, HTML autônomo e PDF).
+
+### Extras
+
+- **Análise com IA (opcional)**: com a sua chave do Google Gemini, a autoavaliação gera sugestões e um planejamento até o fim do quadriênio. Só vão indicadores agregados, e você vê o pacote antes de enviar.
+- **Lembrete de atualização do Lattes**: escolha de quantos em quantos meses quer ser avisado; o ícone da extensão ganha um "!" quando o currículo está desatualizado.
+- **Lattinho**: o easter egg descrito em [Como usar](#7-ache-o-lattinho-).
 
 ---
 
-## 🐍 Leitor do Backup JSON (`tools/parse_jcr_backup.py`)
+## 📊 Fontes das métricas de periódicos
+
+As métricas além do JCR vêm de `dist/data/periodicos.js`, gerado por `tools/build_journal_db.py` a partir de fontes oficiais e abertas. **Nada é estimado**: um periódico ausente da fonte fica sem a métrica.
+
+| Métrica | Fonte | Observação |
+|---|---|---|
+| Qualis CAPES | Qualis Periódicos 2021–2024 (CAPES / Plataforma Sucupira), via cópia pública [ericktokuda/avaliacao_qualis](https://github.com/ericktokuda/avaliacao_qualis) | Estrato único por periódico (é o mesmo nas 50 áreas). A CAPES anunciou a descontinuidade do Qualis Periódicos para os próximos ciclos. |
+| SJR, quartil SJR | SCImago Journal & Country Rank, ano mais recente, via [Michael-E-Rose/SCImagoJournalRankIndicators](https://github.com/Michael-E-Rose/SCImagoJournalRankIndicators) | O quartil é calculado pelo método SCImago (lista ordenada em 4 partes), mas dentro das **27 grandes áreas ASJC**, não das ~300 categorias do quartil oficial. Importe o CSV do scimagojr.com para usar o oficial. |
+| Impacto OpenAlex | [OpenAlex](https://openalex.org) Sources (CC0), snapshot público | Média de citações em 2 anos (`2yr_mean_citedness`), percentil entre periódicos do mesmo campo (com ≥ 50 trabalhos e ativos nos últimos 3 anos); multidisciplinares usam o percentil global. |
+| DOAJ, APC | OpenAlex | |
+| JCR | O próprio currículo Lattes | Não é redistribuído (dado proprietário da Clarivate). Pode vir de planilha importada pelo usuário. |
+
+Para atualizar a base (requer ~400 MB de download):
+
+```bash
+python tools/build_journal_db.py --baixar   # baixa para tools/fontes/ (fora do git) e gera
+python tools/build_journal_db.py            # só regera a partir de tools/fontes/
+```
+
+---
+
+## 🔒 Privacidade
+
+Política completa: [`PRIVACY.md`](PRIVACY.md).
+
+- **Cálculo local.** A extensão não tem servidor, conta nem cadastro. Currículos, banco e configurações ficam no armazenamento do navegador (`chrome.storage`), e as bases de periódicos vêm dentro dela.
+- **Consultas abertas, só se você ligar.** O índice H em fontes abertas (⚙ → "Consultar OpenAlex e Crossref") envia a esses serviços apenas os DOIs dos artigos e o ORCID, que já são públicos. Vem desligado.
+- **IA com a sua chave, só se você ligar.** A análise com IA (⚙ → "Análise com IA") envia ao Google Gemini, com a chave do próprio usuário e só ao clicar em gerar, o pacote de indicadores agregados da autoavaliação: nenhum nome, título, periódico ou coautor. Você vê o pacote antes de enviar.
+
+---
+
+## 🐍 Leitor do backup JSON (`tools/parse_jcr_backup.py`)
 
 O objetivo do `parse_jcr_backup.py` é ser a porta de entrada para os dados da extensão em Python: ele lê o backup JSON exportado pelo painel e devolve os currículos já organizados, para que você monte as suas próprias análises. O grafo de colaboração descrito mais abaixo é um exemplo do que dá para fazer com ele.
 
@@ -136,29 +281,53 @@ Você pode customizar a geração através do arquivo `tools/config.json` ou pas
 
 ---
 
-## 📊 Fontes das métricas de periódicos
+## 🧑‍💻 Desenvolvimento
 
-As métricas além do JCR vêm de `dist/data/periodicos.js`, gerado por `tools/build_journal_db.py` a partir de fontes oficiais e abertas. **Nada é estimado**: um periódico ausente da fonte fica sem a métrica.
-
-| Métrica | Fonte | Observação |
-|---|---|---|
-| Qualis CAPES | Qualis Periódicos 2021–2024 (CAPES / Plataforma Sucupira), via cópia pública [ericktokuda/avaliacao_qualis](https://github.com/ericktokuda/avaliacao_qualis) | Estrato único por periódico (é o mesmo nas 50 áreas). A CAPES anunciou a descontinuidade do Qualis Periódicos para os próximos ciclos. |
-| SJR, quartil SJR | SCImago Journal & Country Rank, ano mais recente, via [Michael-E-Rose/SCImagoJournalRankIndicators](https://github.com/Michael-E-Rose/SCImagoJournalRankIndicators) | O quartil é calculado pelo método SCImago (lista ordenada em 4 partes), mas dentro das **27 grandes áreas ASJC**, não das ~300 categorias do quartil oficial. Importe o CSV do scimagojr.com para usar o oficial. |
-| Impacto OpenAlex | [OpenAlex](https://openalex.org) Sources (CC0), snapshot público | Média de citações em 2 anos (`2yr_mean_citedness`), percentil entre periódicos do mesmo campo (com ≥ 50 trabalhos e ativos nos últimos 3 anos); multidisciplinares usam o percentil global. |
-| DOAJ, APC | OpenAlex | |
-| JCR | O próprio currículo Lattes | Não é redistribuído (dado proprietário da Clarivate). Pode vir de planilha importada pelo usuário. |
-
-Para atualizar a base (requer ~400 MB de download):
+| Caminho | O que é |
+|---|---|
+| `dist/` | A extensão (JavaScript puro, Manifest V3, sem etapa de build). É esta pasta que vai para o pacote. |
+| `dist/data/periodicos.js` | Base de periódicos, gerada por `tools/build_journal_db.py`. |
+| `dist/data/fichas_capes.js` | Indicadores das fichas CAPES, gerados por `tools/fichas_capes.py` a partir de `tools/fichas_capes_indicadores.json`. Não editar à mão. |
+| `tests/` | Testes com o `node:test` (Node 20+). |
+| `tools/build_release.sh` | Confere sintaxe, testes e manifesto e gera `release/lattes-metrics-<versão>.zip` e `release/lattes-metrics.zip`. |
+| `tools/check_manifest.js` | Regras da Chrome Web Store para o manifesto (descrição, permissões, recursos expostos). |
+| `tools/vitrine_pagina.js` | Gera `docs/vitrine.js`: os componentes reais da interface, com dados fictícios, para a página do projeto. |
+| `docs/` | Página do GitHub Pages (https://labiomics.github.io/lattes-metrics/). |
+| `.github/workflows/ci.yml` | CI: testes e pacote a cada push e PR; numa tag `vX.Y.Z`, publica os .zip como release. |
 
 ```bash
-python tools/build_journal_db.py --baixar   # baixa para tools/fontes/ (fora do git) e gera
-python tools/build_journal_db.py            # só regera a partir de tools/fontes/
+node --test                     # testes
+tools/build_release.sh          # pacote para a loja e para o release
+node tools/vitrine_pagina.js    # atualiza a vitrine da página depois de mudar a interface
+```
+
+Para carregar a versão em desenvolvimento, use *Carregar sem compactação* com a pasta `dist`. Para publicar uma versão: suba `version` em `dist/manifest.json`, registre as mudanças no [`CHANGELOG.md`](CHANGELOG.md), rode `node tools/vitrine_pagina.js` e crie a tag `vX.Y.Z`.
+
+---
+
+## 📝 Como citar
+
+Enquanto não há artigo publicado sobre a ferramenta, cite a versão que você usou. Os metadados estão em [`CITATION.cff`](CITATION.cff) (o GitHub mostra o botão *Cite this repository*).
+
+```bibtex
+@software{lattesmetrics,
+  author  = {{LaBiOmicS -- Laboratório de Bioinformática e Ciências Ômicas,
+              Universidade de Mogi das Cruzes}},
+  title   = {{Lattes Metrics}: métricas de periódicos e indicadores
+             da avaliação CAPES no Currículo Lattes},
+  version = {1.14.1},
+  note    = {Versão alfa},
+  year    = {2026},
+  url     = {https://github.com/LaBiOmicS/lattes-metrics}
+}
 ```
 
 ---
 
-## 🔒 Privacidade e Segurança Absoluta
+## 👥 Autoria e licença
 
-Política completa: [`PRIVACY.md`](PRIVACY.md).
+Desenvolvido no **LaBiOmicS — Laboratório de Bioinformática e Ciências Ômicas, Universidade de Mogi das Cruzes**.
 
-**Processamento 100% Local**: A extensão e o banco de dados rodam inteiramente no seu navegador utilizando `chrome.storage`. Nenhum dado é enviado para servidores externos. As bases de métricas de periódicos são embutidas na extensão e consultadas localmente. A única exceção é opcional e vem desligada: o **índice H em fontes abertas** (⚙ → "Consultar OpenAlex e Crossref") envia a esses serviços os DOIs dos artigos do currículo e o ORCID, que são dados públicos, para contar as citações. Nenhum dado seu (nome, e-mail) é enviado. A outra exceção, também opcional e desligada: a **análise com IA** (⚙ → "Análise com IA") envia ao Google Gemini, com a chave do próprio usuário e só ao clicar em gerar, o pacote de indicadores agregados da autoavaliação (`pacoteParaIA`: nenhum nome, título, periódico ou coautor), que o usuário pode ver antes de enviar.
+Baseado no **JCRLattes**, de Alejandro Pedro Ayala. Distribuído sob a [licença MIT](LICENSE).
+
+O Lattes Metrics é um projeto acadêmico independente, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha da CAPES são aproximações feitas a partir do Lattes; a referência é sempre a ficha original da área.

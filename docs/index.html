@@ -3,313 +3,974 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Lattes Metrics — JCR, Qualis, SJR e OpenAlex no Currículo Lattes</title>
-<meta name="description" content="Extensão gratuita para Chrome que mostra JCR, Qualis CAPES, SJR e OpenAlex no Currículo Lattes, com relatórios, banco local de currículos e autoavaliação CAPES.">
+<title>Lattes Metrics — JCR, Qualis, SJR e indicadores CAPES no Currículo Lattes</title>
+<meta name="description" content="Extensão gratuita e de código aberto para Chrome que mostra JCR, Qualis CAPES, SJR e OpenAlex no Currículo Lattes, com relatórios, banco local de currículos e os critérios da ficha de avaliação da CAPES. Versão alfa.">
+<meta property="og:title" content="Lattes Metrics — o seu Lattes, lido como a avaliação lê">
+<meta property="og:description" content="JCR, Qualis, SJR, OpenAlex, discentes e a ficha da CAPES direto no Currículo Lattes. Gratuito, de código aberto e 100% no navegador.">
+<meta property="og:image" content="https://labiomics.github.io/lattes-metrics/img/icone.png">
 <link rel="icon" href="img/icone.png">
+<script src="vitrine.js"></script>
 <style>
-  :root {
-    --azul: #1565C0; --azul-esc: #0D47A1; --azul-claro: #E3F2FD;
-    --texto: #1f2933; --suave: #5f6b7a; --borda: #dde3ea; --fundo: #f6f8fb;
-    --verde: #2E7D32; --amarelo: #FFF8E1; --amarelo-borda: #F2C94C;
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: var(--texto); background: #fff; line-height: 1.6; }
-  a { color: var(--azul); }
-  .cx { max-width: 1040px; margin: 0 auto; padding: 0 20px; }
+:root {
+  --azul: #1565C0; --azul-esc: #0D47A1; --noite: #0A1A33; --noite-2: #10284d;
+  --ceu: #E3F2FD; --ouro: #FFC107; --verde: #009988; --laranja: #EE7733; --rosa: #EE3377;
+  --tinta: #1b2533; --tinta-2: #3d4a5c; --suave: #6a7686; --linha: #e2e7ee; --papel: #f6f8fb;
+  --raio: 14px; --sombra: 0 24px 60px -20px rgba(10, 26, 51, .35);
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 76px; }
+body { margin: 0; font: 17px/1.65 -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; color: var(--tinta); background: #fff; -webkit-font-smoothing: antialiased; }
+a { color: var(--azul); }
+img, svg { max-width: 100%; }
+.cx { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
+.rotulo { display: inline-block; font: 600 .74rem var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--azul); margin-bottom: 10px; }
+h2 { font-size: clamp(1.8rem, 3.2vw, 2.6rem); line-height: 1.15; margin: 0 0 14px; letter-spacing: -.02em; }
+.lead { font-size: 1.12rem; color: var(--tinta-2); max-width: 760px; margin: 0 0 36px; }
+section { padding: 96px 0; position: relative; }
+section.cinza { background: var(--papel); }
+code, kbd { font-family: var(--mono); font-size: .86em; background: #eef2f7; border: 1px solid var(--linha); border-radius: 5px; padding: 1px 6px; color: var(--tinta); }
+kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 
-  header.topo { position: sticky; top: 0; z-index: 10; background: rgba(255,255,255,.95); backdrop-filter: blur(6px); border-bottom: 1px solid var(--borda); }
-  header.topo .cx { display: flex; align-items: center; justify-content: space-between; height: 58px; gap: 16px; }
-  .marca { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--texto); text-decoration: none; }
-  .marca img { width: 28px; height: 28px; }
-  nav a { margin-left: 18px; text-decoration: none; color: var(--suave); font-size: .95em; }
-  nav a:hover { color: var(--azul); }
-  @media (max-width: 720px) { nav { display: none; } }
+/* ---------- faixa alfa ---------- */
+.alfa { background: repeating-linear-gradient(-45deg, #FFE082 0 14px, #FFD54F 14px 28px); color: #4a3600; font-size: .9rem; text-align: center; padding: 8px 16px; font-weight: 500; }
+.alfa b { background: #4a3600; color: #FFE082; padding: 1px 8px; border-radius: 20px; margin-right: 6px; letter-spacing: .06em; font-size: .78rem; }
+.alfa a { color: #4a3600; font-weight: 700; }
 
-  .heroi { background: linear-gradient(160deg, #0D47A1 0%, #1565C0 55%, #1E88E5 100%); color: #fff; padding: 64px 0 72px; }
-  .heroi .cx { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; align-items: center; }
-  @media (max-width: 860px) { .heroi .cx { grid-template-columns: 1fr; } }
-  .heroi h1 { font-size: 2.5em; line-height: 1.15; margin: 0 0 14px; }
-  .heroi p.sub { font-size: 1.15em; opacity: .92; margin: 0 0 26px; }
-  .botoes { display: flex; flex-wrap: wrap; gap: 12px; }
-  .bt { display: inline-flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 1em; border: 2px solid transparent; }
-  .bt.pri { background: #fff; color: var(--azul-esc); }
-  .bt.pri:hover { background: var(--azul-claro); }
-  .bt.sec { border-color: rgba(255,255,255,.7); color: #fff; }
-  .bt.sec:hover { background: rgba(255,255,255,.12); }
-  .heroi .nota { margin-top: 18px; font-size: .9em; opacity: .85; }
-  .selo { display: inline-block; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); padding: 3px 10px; border-radius: 20px; font-size: .85em; margin-bottom: 16px; }
+/* ---------- navegação ---------- */
+.nav { position: sticky; top: 0; z-index: 50; background: rgba(10, 26, 51, .82); backdrop-filter: saturate(160%) blur(12px); -webkit-backdrop-filter: saturate(160%) blur(12px); border-bottom: 1px solid rgba(255,255,255,.08); }
+.nav .cx { display: flex; align-items: center; justify-content: space-between; height: 62px; gap: 18px; }
+.marca { white-space: nowrap; display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font-weight: 700; letter-spacing: -.01em; user-select: none; }
+.marca img { width: 30px; height: 30px; }
+.marca small { font: 600 .66rem var(--mono); color: var(--ouro); border: 1px solid rgba(255,193,7,.5); border-radius: 20px; padding: 0 7px; letter-spacing: .1em; }
+.nav nav a { color: rgba(255,255,255,.78); text-decoration: none; font-size: .92rem; margin-left: 20px; }
+.nav nav a:hover { color: #fff; }
+.nav .bt-mini { background: #fff; color: var(--azul-esc); padding: 7px 14px; border-radius: 8px; font-weight: 700; font-size: .88rem; text-decoration: none; margin-left: 20px; }
+@media (max-width: 960px) { .nav nav a:not(.bt-mini) { display: none; } }
+@media (max-width: 420px) { .marca small { display: none; } }
 
-  /* Ilustração: um artigo do Lattes com os selos da extensão (dados fictícios). */
-  .ilustra { background: #fff; color: var(--texto); border-radius: 12px; box-shadow: 0 20px 50px rgba(0,0,0,.25); padding: 18px 20px; font-size: .9em; }
-  .ilustra .rot { font-size: .75em; text-transform: uppercase; letter-spacing: .06em; color: var(--suave); margin-bottom: 8px; }
-  .ilustra .ref { margin: 0 0 10px; }
-  .ilustra .ref b { font-weight: 600; }
-  .selos { display: flex; flex-wrap: wrap; gap: 6px; }
-  .s { padding: 2px 8px; border-radius: 4px; font-size: .82em; font-weight: 600; border: 1px solid; }
-  .s1 { background: #E3F2FD; color: #0D47A1; border-color: #90CAF9; }
-  .s2 { background: #E8F5E9; color: #1B5E20; border-color: #A5D6A7; }
-  .s3 { background: #F3E5F5; color: #6A1B9A; border-color: #CE93D8; }
-  .s4 { background: #FFF3E0; color: #E65100; border-color: #FFCC80; }
-  .s5 { background: #FCE4EC; color: #880E4F; border-color: #F48FB1; }
-  .ilustra hr { border: 0; border-top: 1px solid var(--borda); margin: 14px 0; }
-  .mini { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
-  .mini div { background: var(--fundo); border-radius: 6px; padding: 8px 4px; }
-  .mini b { display: block; font-size: 1.3em; color: var(--azul-esc); }
-  .mini span { font-size: .78em; color: var(--suave); }
+/* ---------- hero ---------- */
+.heroi { position: relative; overflow: hidden; color: #fff; background: radial-gradient(1200px 600px at 85% -10%, #1E63C6 0%, transparent 60%), radial-gradient(900px 500px at -10% 110%, #0f4c8a 0%, transparent 60%), var(--noite); padding: 80px 0 110px; }
+.heroi::before { content: ""; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at 60% 30%, #000 30%, transparent 75%); -webkit-mask-image: radial-gradient(ellipse at 60% 30%, #000 30%, transparent 75%); }
+.bolha { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .45; animation: flutua 18s ease-in-out infinite; }
+.bolha.b1 { width: 420px; height: 420px; background: #1E88E5; top: -120px; right: 8%; }
+.bolha.b2 { width: 320px; height: 320px; background: var(--verde); bottom: -140px; left: 30%; animation-delay: -6s; opacity: .3; }
+.bolha.b3 { width: 220px; height: 220px; background: var(--laranja); top: 40%; left: -60px; animation-delay: -11s; opacity: .22; }
+@keyframes flutua { 0%,100% { transform: translate(0,0) scale(1); } 33% { transform: translate(40px,-30px) scale(1.08); } 66% { transform: translate(-30px,20px) scale(.95); } }
+.heroi .cx { position: relative; display: grid; grid-template-columns: 1fr 1.08fr; gap: 56px; align-items: center; }
+@media (max-width: 1020px) { .heroi .cx { grid-template-columns: 1fr; } }
+.etiqueta { display: inline-flex; align-items: center; gap: 8px; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); padding: 5px 12px 5px 6px; border-radius: 30px; font-size: .85rem; margin-bottom: 22px; }
+.etiqueta span { background: var(--ouro); color: #3a2a00; font: 700 .68rem var(--mono); padding: 2px 8px; border-radius: 20px; letter-spacing: .08em; }
+.heroi h1 { font-size: clamp(2.3rem, 4.6vw, 3.6rem); line-height: 1.06; letter-spacing: -.035em; margin: 0 0 22px; }
+.giro { font: 600 1.35rem var(--mono); color: rgba(255,255,255,.9); margin: -6px 0 18px; min-height: 1.6em; }
+.giro .gira { color: var(--ouro); }
+.giro .gira::after { content: ""; display: inline-block; width: 3px; height: .9em; background: var(--ouro); margin-left: 4px; vertical-align: -.08em; animation: cursor 1s steps(2) infinite; }
+@keyframes cursor { 50% { opacity: 0; } }
+.heroi p.sub { font-size: 1.18rem; color: rgba(255,255,255,.82); margin: 0 0 32px; max-width: 560px; }
+.botoes { display: flex; flex-wrap: wrap; gap: 12px; }
+.bt { display: inline-flex; align-items: center; gap: 10px; padding: 14px 22px; border-radius: 10px; font-weight: 700; text-decoration: none; font-size: 1rem; transition: transform .15s, box-shadow .15s, background .15s; border: 1.5px solid transparent; cursor: pointer; }
+.bt:hover { transform: translateY(-2px); }
+.bt.pri { background: var(--ouro); color: #2b2000; box-shadow: 0 10px 30px -8px rgba(255,193,7,.6); }
+.bt.pri:hover { box-shadow: 0 14px 34px -8px rgba(255,193,7,.75); }
+.bt.sec { color: #fff; border-color: rgba(255,255,255,.35); }
+.bt.sec:hover { background: rgba(255,255,255,.08); }
+.bt.azul { background: var(--azul); color: #fff; }
+.heroi .nota { margin-top: 18px; font-size: .88rem; color: rgba(255,255,255,.62); }
+.heroi .nota a { color: rgba(255,255,255,.88); }
+.confia { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 28px; font-size: .88rem; color: rgba(255,255,255,.75); }
+.confia span::before { content: "✓"; color: var(--ouro); font-weight: 700; margin-right: 6px; }
 
-  section { padding: 64px 0; }
-  section.cinza { background: var(--fundo); border-top: 1px solid var(--borda); border-bottom: 1px solid var(--borda); }
-  h2 { font-size: 1.8em; margin: 0 0 8px; }
-  .intro { color: var(--suave); margin: 0 0 32px; max-width: 760px; font-size: 1.05em; }
+/* janela de navegador simulada */
+.janela { background: #fff; border-radius: 12px; box-shadow: var(--sombra), 0 0 0 1px rgba(255,255,255,.08); overflow: hidden; color: var(--tinta); position: relative; }
+.janela .barra { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: #eef1f5; border-bottom: 1px solid #dde2e8; }
+.janela .barra i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; display: inline-block; }
+.janela .barra i:nth-child(2) { background: #febc2e; } .janela .barra i:nth-child(3) { background: #28c840; }
+.janela .url { flex: 1; margin-left: 10px; background: #fff; border-radius: 6px; padding: 4px 10px; font: .76rem var(--mono); color: #5b6675; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 1px solid #e1e5ea; }
+.janela .ext { width: 22px; height: 22px; border-radius: 5px; display: flex; align-items: center; justify-content: center; background: #fff; border: 1px solid #dde2e8; }
+.janela .ext img { width: 16px; height: 16px; }
+.janela .legenda { position: absolute; left: 12px; bottom: 12px; z-index: 3; font: 600 .68rem var(--mono); letter-spacing: .06em; background: rgba(10,26,51,.82); color: #fff; padding: 3px 9px; border-radius: 20px; }
+/* página "do currículo" na janela do hero: genérica, sem marca de terceiros */
+.cv-topo { background: linear-gradient(#2d5f99, #234d80); color: #fff; padding: 10px 16px; font: 600 .82rem Arial, sans-serif; display: flex; justify-content: space-between; }
+.cv-topo small { opacity: .75; font-weight: 400; }
+.palco { position: relative; height: 470px; overflow: hidden; background: #fff; }
+.palco .rolo { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+.painel-ext { width: 1040px; padding: 14px 16px 40px; font: 13px Arial, Helvetica, sans-serif; color: #333; background: #fff; }
+.painel-ext .cab { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 6px 2px 10px; border-bottom: 2px solid #ddd; }
+.painel-ext .cab h3 { margin: 0; font-size: 1.25em; color: #333; }
+.painel-ext .cab h3 span { color: #326C99; font-weight: 900; margin-left: 5px; }
+.painel-ext .cab .icones { display: flex; gap: 8px; }
+.painel-ext .cab .icones b { width: 30px; height: 30px; border: 1px solid #ccc; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; font-size: 16px; font-weight: normal; background: #fff; }
+.artigo-cv { padding: 8px 0 10px; border-bottom: 1px dashed #e3e3e3; line-height: 1.45; }
+.artigo-cv .ano { font-weight: bold; color: #555; margin-right: 6px; }
+.jcr-lattes-annotation { display: block; margin-top: 3px; font-size: 11px; line-height: 1.2; }
+.jcr-lattes-annotation > span > * { animation: pinga .45s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes pinga { from { transform: scale(.3) translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
 
-  .grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
-  .card { background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 20px; }
-  .card .ico { font-size: 1.6em; line-height: 1; margin-bottom: 10px; }
-  .card h3 { margin: 0 0 6px; font-size: 1.08em; }
-  .card p { margin: 0; color: var(--suave); font-size: .95em; }
+/* ---------- faixa rolante ---------- */
+.faixa { background: var(--noite-2); color: rgba(255,255,255,.85); overflow: hidden; white-space: nowrap; padding: 14px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.faixa .trilho { display: inline-flex; gap: 42px; animation: corre 40s linear infinite; padding-left: 42px; }
+.faixa span { font: 600 .82rem var(--mono); letter-spacing: .06em; text-transform: uppercase; }
+.faixa span::before { content: "◆"; color: var(--ouro); margin-right: 14px; font-size: .7em; vertical-align: .15em; }
+@keyframes corre { to { transform: translateX(-50%); } }
 
-  .aviso { background: var(--amarelo); border: 1px solid var(--amarelo-borda); border-left: 5px solid #F2A900; border-radius: 8px; padding: 14px 18px; margin: 0 0 28px; }
-  .aviso b { color: #7A5300; }
-  .info { background: var(--azul-claro); border: 1px solid #BBDEFB; border-left: 5px solid var(--azul); border-radius: 8px; padding: 14px 18px; margin: 24px 0 0; }
+/* ---------- problema ---------- */
+.problema { display: grid; grid-template-columns: 1fr 1fr; gap: 56px; align-items: start; }
+@media (max-width: 960px) { .problema { grid-template-columns: 1fr; } }
+.dores { display: grid; gap: 14px; margin-top: 8px; }
+.dor { display: grid; grid-template-columns: 44px 1fr; gap: 14px; padding: 18px; border: 1px solid var(--linha); border-radius: var(--raio); background: #fff; transition: border-color .2s, transform .2s; }
+.dor:hover { border-color: #b9cbe2; transform: translateX(4px); }
+.dor .ic { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.35rem; background: var(--ceu); }
+.dor h3 { margin: 0 0 2px; font-size: 1.02rem; }
+.dor p { margin: 0; color: var(--suave); font-size: .95rem; }
+.antes-depois { position: sticky; top: 96px; }
+.chave { display: inline-flex; background: #e9eef5; border-radius: 30px; padding: 4px; margin-bottom: 16px; }
+.chave button { border: 0; background: none; font: 600 .9rem inherit; font-family: inherit; padding: 8px 18px; border-radius: 30px; cursor: pointer; color: var(--tinta-2); transition: background .2s, color .2s; }
+.chave button[aria-pressed="true"] { background: #fff; color: var(--azul-esc); box-shadow: 0 2px 8px rgba(0,0,0,.08); }
+.cv-lista { padding: 16px 18px; font: 13px Arial, Helvetica, sans-serif; color: #333; }
+.cv-lista h4 { margin: 0 0 6px; font-size: 13px; color: #234d80; border-bottom: 1px solid #ccd6e3; padding-bottom: 4px; }
+.sem-ext .jcr-lattes-annotation { display: none; }
+.legenda-selos { margin-top: 14px; font-size: .92rem; color: var(--suave); }
 
-  ol.passos { list-style: none; counter-reset: p; padding: 0; margin: 0; display: grid; gap: 14px; }
-  ol.passos > li { counter-increment: p; position: relative; background: #fff; border: 1px solid var(--borda); border-radius: 10px; padding: 18px 20px 18px 70px; }
-  ol.passos > li::before { content: counter(p); position: absolute; left: 18px; top: 16px; width: 36px; height: 36px; border-radius: 50%; background: var(--azul); color: #fff; font-weight: 700; display: flex; align-items: center; justify-content: center; }
-  ol.passos h3 { margin: 0 0 4px; font-size: 1.05em; }
-  ol.passos p { margin: 4px 0 0; color: var(--suave); }
-  code, kbd { background: #eef2f7; border: 1px solid var(--borda); border-radius: 4px; padding: 1px 6px; font-size: .92em; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; color: var(--texto); }
-  kbd { box-shadow: inset 0 -1px 0 var(--borda); }
-  .copiar { cursor: pointer; border: 1px solid var(--borda); background: #fff; border-radius: 4px; font-size: .8em; padding: 1px 8px; margin-left: 6px; color: var(--suave); }
-  .copiar:hover { color: var(--azul); border-color: var(--azul); }
+/* ---------- como funciona ---------- */
+.passos3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; position: relative; counter-reset: p; }
+@media (max-width: 860px) { .passos3 { grid-template-columns: 1fr; } }
+.passos3::before { content: ""; position: absolute; top: 34px; left: 12%; right: 12%; height: 2px; background: linear-gradient(90deg, var(--azul), var(--verde), var(--ouro)); transform-origin: left; transform: scaleX(var(--prog, 0)); transition: transform 1.4s ease; }
+@media (max-width: 860px) { .passos3::before { display: none; } }
+.passo { position: relative; text-align: center; padding: 0 10px; }
+.passo .num { width: 68px; height: 68px; margin: 0 auto 18px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; background: #fff; border: 2px solid var(--linha); position: relative; z-index: 1; box-shadow: 0 8px 24px -10px rgba(21,101,192,.4); }
+.passo h3 { margin: 0 0 6px; font-size: 1.12rem; }
+.passo p { margin: 0; color: var(--suave); font-size: .97rem; }
 
-  .uso { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
-  .uso .card h3 { display: flex; gap: 8px; align-items: baseline; }
-  .uso .card ul { margin: 8px 0 0; padding-left: 20px; color: var(--suave); font-size: .95em; }
+/* ---------- tour ---------- */
+.abas { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.abas button { font: 600 .92rem inherit; font-family: inherit; border: 1.5px solid var(--linha); background: #fff; color: var(--tinta-2); padding: 9px 16px; border-radius: 30px; cursor: pointer; transition: all .2s; }
+.abas button:hover { border-color: var(--azul); color: var(--azul); }
+.abas button[aria-selected="true"] { background: var(--azul); border-color: var(--azul); color: #fff; box-shadow: 0 8px 20px -8px rgba(21,101,192,.6); }
+.tour { display: grid; grid-template-columns: 300px 1fr; gap: 28px; align-items: start; }
+@media (max-width: 960px) { .tour { grid-template-columns: 1fr; } }
+.tour .explica h3 { margin: 0 0 8px; font-size: 1.3rem; }
+.tour .explica p { margin: 0 0 12px; color: var(--tinta-2); }
+.tour .explica ul { margin: 0; padding-left: 18px; color: var(--suave); font-size: .95rem; }
+.tour .explica li { margin-bottom: 6px; }
+.tour .janela .tela { height: 560px; overflow: auto; background: #fff; }
+.tour .painel-ext { width: auto; min-width: 760px; }
+.tour .quadro[hidden] { display: none; }
+.tour .quadro { animation: surge .45s ease both; }
+@keyframes surge { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 
-  details { background: #fff; border: 1px solid var(--borda); border-radius: 8px; padding: 14px 18px; margin-bottom: 10px; }
-  details summary { cursor: pointer; font-weight: 600; }
-  details p, details ul { color: var(--suave); margin: 10px 0 0; }
+/* ---------- CAPES ---------- */
+.capes { display: grid; grid-template-columns: .75fr 1.25fr; gap: 48px; align-items: center; }
+@media (max-width: 960px) { .capes { grid-template-columns: 1fr; } }
+.marcas { list-style: none; padding: 0; margin: 22px 0 0; display: grid; gap: 12px; }
+.marcas li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; color: var(--tinta-2); }
+.marcas li b { color: var(--tinta); }
+.marcas .ok { width: 24px; height: 24px; border-radius: 50%; background: #E8F5E9; color: #2E7D32; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: .85rem; margin-top: 3px; }
+.capes .janela .tela { max-height: 560px; overflow: auto; }
 
-  footer { background: #0f1c2e; color: #c4ccd6; padding: 36px 0; font-size: .9em; }
-  footer a { color: #fff; }
-  footer .cx { display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; }
+/* ---------- grupos ---------- */
+.grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 18px; }
+.card { background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); padding: 24px; transition: transform .25s, box-shadow .25s, border-color .25s; }
+.card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px -22px rgba(10,26,51,.35); border-color: #c9d7ea; }
+.card .ic { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.4rem; margin-bottom: 14px; background: linear-gradient(135deg, var(--ceu), #fff); border: 1px solid #d6e6f8; }
+.card h3 { margin: 0 0 6px; font-size: 1.05rem; }
+.card p { margin: 0; color: var(--suave); font-size: .95rem; }
+
+/* ---------- instalação ---------- */
+.inst { display: grid; grid-template-columns: 380px 1fr; gap: 36px; align-items: start; }
+@media (max-width: 960px) { .inst { grid-template-columns: 1fr; } }
+.etapas { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.etapas li { border: 1.5px solid var(--linha); border-radius: 12px; background: #fff; cursor: pointer; transition: border-color .2s, box-shadow .2s; overflow: hidden; }
+.etapas li .t { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: center; padding: 12px 14px; font-weight: 700; }
+.etapas li .n { width: 34px; height: 34px; border-radius: 50%; background: #eef2f7; color: var(--tinta-2); display: flex; align-items: center; justify-content: center; font-size: .95rem; transition: all .2s; }
+.etapas li .d { display: none; padding: 0 16px 14px 60px; color: var(--tinta-2); font-size: .94rem; }
+.etapas li.ativa { border-color: var(--azul); box-shadow: 0 10px 26px -14px rgba(21,101,192,.55); }
+.etapas li.ativa .n { background: var(--azul); color: #fff; }
+.etapas li.ativa .d { display: block; }
+.etapas li.feita .n { background: #E8F5E9; color: #2E7D32; }
+.progresso { height: 3px; background: var(--linha); border-radius: 3px; overflow: hidden; margin: 14px 0 0; }
+.progresso i { display: block; height: 100%; width: 0; background: var(--azul); }
+.sim .tela { height: 420px; background: #f8f9fb; position: relative; overflow: hidden; font-size: .92rem; }
+.cena { position: absolute; inset: 0; padding: 24px; opacity: 0; transform: translateY(14px); transition: opacity .45s, transform .45s; pointer-events: none; }
+.cena.on { opacity: 1; transform: none; pointer-events: auto; }
+.gh-release { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 18px 20px; max-width: 520px; }
+.gh-release h4 { margin: 0 0 4px; font-size: 1.2rem; }
+.gh-release .tag { display: inline-block; font: 600 .75rem var(--mono); background: #DDF4FF; color: #0969da; padding: 1px 8px; border-radius: 20px; margin-right: 6px; }
+.gh-release .verde { background: #DAFBE1; color: #1a7f37; }
+.ativo-gh { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #eaeef2; padding: 9px 2px; font: .85rem var(--mono); }
+.ativo-gh.alvo { background: #FFF8C5; border-radius: 6px; padding: 9px 8px; box-shadow: 0 0 0 2px #e3b341 inset; }
+.baixando { margin-top: 18px; background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 12px 14px; max-width: 360px; font-size: .85rem; display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: center; }
+.baixando .bar { height: 5px; background: #eaeef2; border-radius: 4px; overflow: hidden; margin-top: 6px; }
+.baixando .bar i { display: block; height: 100%; background: var(--azul); width: 0; }
+.cena.on .baixando .bar i { animation: carrega 2.2s .5s ease forwards; }
+@keyframes carrega { to { width: 100%; } }
+.pastas { display: flex; gap: 26px; align-items: flex-start; flex-wrap: wrap; }
+.zip, .pasta { text-align: center; font: .8rem var(--mono); width: 110px; }
+.zip div, .pasta div.ico { font-size: 3.4rem; line-height: 1.1; }
+.seta-ext { font-size: 2rem; color: var(--azul); align-self: center; }
+.arquivos { background: #fff; border: 1px solid #d0d7de; border-radius: 10px; padding: 10px 14px; font: .8rem/1.9 var(--mono); min-width: 230px; }
+.arquivos .mf { background: #FFF8C5; border-radius: 4px; padding: 0 6px; box-shadow: 0 0 0 1.5px #e3b341 inset; }
+.cena.on .arquivos div { animation: surge .35s both; }
+.cena.on .arquivos div:nth-child(2) { animation-delay: .15s; } .cena.on .arquivos div:nth-child(3) { animation-delay: .3s; } .cena.on .arquivos div:nth-child(4) { animation-delay: .45s; } .cena.on .arquivos div:nth-child(5) { animation-delay: .6s; } .cena.on .arquivos div:nth-child(6) { animation-delay: .75s; }
+.ext-pg { background: #fff; border: 1px solid #dadce0; border-radius: 10px; overflow: hidden; }
+.ext-pg .topo { display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-bottom: 1px solid #eee; font-weight: 600; }
+.ext-pg .acoes { display: flex; gap: 8px; padding: 12px 18px; border-bottom: 1px solid #eee; }
+.ext-pg .acoes span { border: 1px solid #dadce0; color: #1a73e8; border-radius: 6px; padding: 5px 12px; font-size: .82rem; font-weight: 600; transition: all .3s; }
+.ext-pg .acoes span.alvo { background: #1a73e8; color: #fff; box-shadow: 0 0 0 4px rgba(26,115,232,.25); }
+.ext-pg .acoes.esconde { opacity: .25; }
+.chavinha { display: inline-flex; align-items: center; gap: 10px; font-size: .85rem; font-weight: 500; }
+.chavinha i { width: 36px; height: 20px; border-radius: 20px; background: #bdc1c6; position: relative; transition: background .3s; }
+.chavinha i::after { content: ""; position: absolute; width: 16px; height: 16px; top: 2px; left: 2px; border-radius: 50%; background: #fff; transition: left .3s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.chavinha.liga i { background: #1a73e8; } .chavinha.liga i::after { left: 18px; }
+.cartao-ext { margin: 16px 18px; border: 1px solid #dadce0; border-radius: 10px; padding: 14px; display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; animation: surge .5s both; }
+.cartao-ext img { width: 40px; height: 40px; }
+.cartao-ext small { color: #5f6368; display: block; font-size: .78rem; }
+.cartao-ext .lig { width: 36px; height: 20px; border-radius: 20px; background: #1a73e8; position: relative; } .cartao-ext .lig::after { content: ""; position: absolute; width: 16px; height: 16px; top: 2px; left: 18px; border-radius: 50%; background: #fff; }
+.seletor { position: absolute; right: 24px; bottom: 24px; width: 300px; background: #fff; border: 1px solid #c9ccd1; border-radius: 10px; box-shadow: 0 20px 50px -10px rgba(0,0,0,.3); font-size: .82rem; overflow: hidden; }
+.seletor .tt { background: #f1f3f4; padding: 8px 12px; font-weight: 600; }
+.seletor .it { padding: 6px 12px; } .seletor .it.sel { background: #d2e3fc; }
+.seletor .rod { display: flex; justify-content: flex-end; padding: 8px 12px; } .seletor .rod span { background: #1a73e8; color: #fff; padding: 4px 12px; border-radius: 5px; font-weight: 600; }
+.barra-ext { display: flex; justify-content: flex-end; gap: 6px; padding: 10px; }
+.menu-ext { margin: 0 10px 0 auto; width: 280px; background: #fff; border: 1px solid #dadce0; border-radius: 10px; box-shadow: 0 16px 40px -12px rgba(0,0,0,.28); padding: 8px 0; font-size: .85rem; }
+.menu-ext div { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; } .menu-ext img { width: 18px; vertical-align: middle; margin-right: 8px; }
+.menu-ext .pin { font-size: 1rem; transition: transform .3s; } .cena.on .menu-ext .pin { animation: pino 1s .8s both; }
+@keyframes pino { 40% { transform: scale(1.6) rotate(-20deg); } 100% { transform: scale(1.15); filter: hue-rotate(160deg) saturate(3); } }
+.cursor-sim { position: absolute; width: 22px; height: 22px; z-index: 5; pointer-events: none; transition: left .9s cubic-bezier(.5,0,.2,1), top .9s cubic-bezier(.5,0,.2,1); filter: drop-shadow(0 2px 2px rgba(0,0,0,.3)); }
+.cursor-sim.clica::after { content: ""; position: absolute; left: -10px; top: -10px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--azul); animation: clique .5s ease-out; }
+@keyframes clique { from { transform: scale(.2); opacity: 1; } to { transform: scale(1.2); opacity: 0; } }
+.aviso { background: #FFF8E1; border: 1px solid #F2C94C; border-left: 5px solid #F2A900; border-radius: 10px; padding: 14px 18px; margin-top: 22px; font-size: .95rem; color: #4a3b10; }
+.info { background: var(--ceu); border: 1px solid #bbdefb; border-left: 5px solid var(--azul); border-radius: 10px; padding: 14px 18px; margin-top: 22px; font-size: .95rem; color: #173a66; }
+
+/* ---------- atualizar ---------- */
+.linha-passos { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; counter-reset: a; }
+@media (max-width: 860px) { .linha-passos { grid-template-columns: 1fr 1fr; } }
+.linha-passos div { counter-increment: a; background: #fff; border: 1px solid var(--linha); border-radius: var(--raio); padding: 20px; }
+.linha-passos div::before { content: counter(a); display: inline-flex; width: 28px; height: 28px; border-radius: 50%; background: var(--azul); color: #fff; font-weight: 700; font-size: .9rem; align-items: center; justify-content: center; margin-bottom: 10px; }
+.linha-passos h3 { margin: 0 0 4px; font-size: 1rem; }
+.linha-passos p { margin: 0; color: var(--suave); font-size: .93rem; }
+
+/* ---------- Lattinho ---------- */
+.lattinho-sec { background: radial-gradient(800px 400px at 20% 0%, #FFF8E1, transparent 70%), linear-gradient(#fffdf5, #fff); overflow: hidden; }
+.lattinho-grade { display: grid; grid-template-columns: 340px 1fr; gap: 48px; align-items: center; }
+@media (max-width: 900px) { .lattinho-grade { grid-template-columns: 1fr; } }
+.palco-lattinho { position: relative; height: 340px; display: flex; align-items: flex-end; justify-content: center; }
+.palco-lattinho .boneco { cursor: pointer; animation: balanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
+.palco-lattinho .boneco svg { width: 220px; height: 275px; }
+.palco-lattinho .jcr-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
+@keyframes balanca { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-6px); } }
+@keyframes pisca { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
+.palco-lattinho .estrela { position: absolute; font-size: 1.2rem; animation: brilha 3s ease-in-out infinite; }
+@keyframes brilha { 0%,100% { opacity: .2; transform: scale(.7) rotate(0); } 50% { opacity: 1; transform: scale(1.1) rotate(20deg); } }
+.fala { position: relative; background: #fff; border: 2px solid #F9A825; border-radius: 18px; padding: 22px 26px; font-size: 1.15rem; min-height: 132px; box-shadow: 0 16px 40px -20px rgba(249,168,37,.6); }
+.fala::before { content: ""; position: absolute; left: -14px; top: 46px; border: 12px solid transparent; border-right-color: #F9A825; border-left: 0; }
+.fala::after { content: ""; position: absolute; left: -10px; top: 48px; border: 10px solid transparent; border-right-color: #fff; border-left: 0; }
+@media (max-width: 900px) { .fala::before, .fala::after { display: none; } }
+.fala .txt::after { content: "▍"; color: #F9A825; animation: cursor 1s steps(2) infinite; margin-left: 2px; }
+.fala .ctrl { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+.fala .ctrl button { font: 600 .85rem inherit; font-family: inherit; border: 1px solid #e0c27a; background: #FFFDE7; color: #6b4e00; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.fala .ctrl button:hover { background: #FFF3C4; }
+.pontos { display: flex; gap: 6px; margin-top: 14px; }
+.pontos i { width: 8px; height: 8px; border-radius: 50%; background: #f1dca0; transition: background .2s, transform .2s; }
+.pontos i.on { background: #F9A825; transform: scale(1.3); }
+.acordar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-top: 26px; }
+@media (max-width: 760px) { .acordar { grid-template-columns: 1fr; } }
+.acordar > div { background: #fff; border: 1px solid #f1e2b8; border-radius: 12px; padding: 16px; }
+.acordar h4 { margin: 0 0 8px; font-size: .95rem; }
+.acordar p { margin: 8px 0 0; font-size: .86rem; color: var(--suave); }
+.teclas { display: flex; flex-wrap: wrap; gap: 4px; }
+.teclas kbd { min-width: 26px; text-align: center; transition: background .15s, color .15s, transform .15s; }
+.teclas kbd.acesa { background: #F9A825; color: #fff; border-color: #F9A825; transform: translateY(-2px); }
+/* o Lattinho da página (o mesmo do easter egg da extensão) */
+#lattinho-flutua { position: fixed; right: 18px; bottom: 18px; z-index: 100; display: flex; align-items: flex-end; gap: 6px; animation: entra .5s ease-out; font-size: 14px; }
+#lattinho-flutua .balao { max-width: 260px; background: #FFFDE7; border: 1px solid #F9A825; border-radius: 10px; padding: 10px 12px; color: #333; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.15); position: relative; }
+#lattinho-flutua .balao::after { content: ""; position: absolute; right: -9px; bottom: 16px; border: 8px solid transparent; border-left-color: #F9A825; border-right: 0; }
+#lattinho-flutua button { font: inherit; font-size: 12px; padding: 2px 8px; margin: 8px 6px 0 0; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
+#lattinho-flutua .boneco { cursor: pointer; animation: balanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
+#lattinho-flutua .jcr-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
+@keyframes entra { from { transform: translateY(180px); } to { transform: none; } }
+.confete { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 99; pointer-events: none; animation: cai linear forwards; }
+@keyframes cai { to { transform: translateY(105vh) rotate(720deg); } }
+
+/* ---------- privacidade / dúvidas / citar ---------- */
+details { background: #fff; border: 1px solid var(--linha); border-radius: 12px; padding: 0; margin-bottom: 10px; overflow: hidden; }
+details summary { cursor: pointer; font-weight: 600; padding: 16px 20px; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+details summary::-webkit-details-marker { display: none; }
+details summary::after { content: "+"; font-size: 1.3rem; color: var(--azul); line-height: 1; transition: transform .2s; }
+details[open] summary::after { transform: rotate(45deg); }
+details p { margin: 0; padding: 0 20px 16px; color: var(--tinta-2); }
+.codigo { position: relative; background: var(--noite); color: #dfe8f5; border-radius: var(--raio); padding: 22px 24px; font: .86rem/1.7 var(--mono); overflow: auto; }
+.codigo button { position: absolute; top: 12px; right: 12px; font: 600 .75rem var(--mono); background: rgba(255,255,255,.1); color: #fff; border: 1px solid rgba(255,255,255,.25); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.copiar { cursor: pointer; border: 1px solid var(--linha); background: #fff; border-radius: 5px; font-size: .78rem; padding: 1px 8px; margin-left: 4px; color: var(--suave); font-family: inherit; }
+.copiar:hover { color: var(--azul); border-color: var(--azul); }
+.miudo { font-size: .88rem; color: var(--suave); }
+
+/* ---------- rodapé (como na página do q2-periobiome) ---------- */
+footer { border-top: 1px solid var(--linha); padding: 48px 0 60px; background: var(--papel); font-size: .93rem; color: var(--tinta-2); }
+footer .cx { display: grid; gap: 28px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { footer .cx { grid-template-columns: 2fr 1fr 1fr; } }
+footer .marca { color: var(--tinta); }
+footer p { margin: 8px 0 0; }
+footer h4 { margin: 0 0 10px; font: 600 .74rem var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--suave); }
+footer a { display: block; color: var(--tinta-2); text-decoration: none; margin: 6px 0; }
+footer a:hover { color: var(--azul); }
+
+/* ---------- aparecer ao rolar ---------- */
+.revela { opacity: 0; transform: translateY(26px); transition: opacity .7s ease, transform .7s ease; }
+.revela.visto { opacity: 1; transform: none; }
+.entra { animation: sobe .8s cubic-bezier(.2,.7,.2,1) both; }
+.entra.e1 { animation-delay: .12s; } .entra.e2 { animation-delay: .26s; } .entra.e3 { animation-delay: .4s; }
+@keyframes sobe { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
+.revela.d1 { transition-delay: .1s; } .revela.d2 { transition-delay: .2s; } .revela.d3 { transition-delay: .3s; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .revela { opacity: 1; transform: none; }
+}
 </style>
 </head>
 <body>
 
-<header class="topo">
+<div class="alfa" role="note"><b>ALFA</b> O Lattes Metrics está em versão alfa: funciona, mas ainda pode errar. Confira os números na fonte antes de usá-los num relatório e <a href="https://github.com/LaBiOmicS/lattes-metrics/issues">conte para nós</a> o que encontrar.</div>
+
+<header class="nav">
   <div class="cx">
-    <a class="marca" href="#"><img src="img/icone.png" alt="">Lattes Metrics</a>
+    <a class="marca" href="#topo" id="marca"><img src="img/icone.png" alt="">Lattes Metrics <small>ALFA</small></a>
     <nav>
-      <a href="#recursos">Recursos</a>
+      <a href="#por-que">Por que</a>
+      <a href="#tour">O painel</a>
+      <a href="#capes">Ficha CAPES</a>
       <a href="#instalar">Instalar</a>
-      <a href="#usar">Como usar</a>
-      <a href="#atualizar">Atualizar</a>
-      <a href="#privacidade">Privacidade</a>
+      <a href="#lattinho">Lattinho</a>
       <a href="#duvidas">Dúvidas</a>
+      <a class="bt-mini" href="#instalar">Baixar</a>
     </nav>
   </div>
 </header>
 
+<main id="topo">
+
+<!-- ============================== HERO ============================== -->
 <div class="heroi">
+  <i class="bolha b1"></i><i class="bolha b2"></i><i class="bolha b3"></i>
   <div class="cx">
     <div>
-      <span class="selo">Extensão gratuita e de código aberto para Google Chrome</span>
-      <h1>As métricas do seu Currículo Lattes, prontas para a avaliação CAPES</h1>
-      <p class="sub">JCR, Qualis CAPES, SJR e OpenAlex direto no Lattes, com relatórios, banco local de currículos, análise de grupos e autoavaliação por quadriênio. Tudo roda no seu navegador.</p>
-      <div class="botoes">
-        <a class="bt pri" id="bt-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip">⬇ Baixar a última versão (.zip)</a>
-        <a class="bt sec" href="#instalar">Como instalar</a>
-        <a class="bt sec" href="https://github.com/LaBiOmicS/lattes-metrics">Código no GitHub</a>
+      <div class="etiqueta entra"><span>ALFA</span> Extensão gratuita e de código aberto para Google Chrome</div>
+      <h1 class="entra e1">O seu Lattes, lido como a avaliação lê.</h1>
+      <p class="giro entra e1">Em cada artigo: <span class="gira" id="gira">JCR</span></p>
+      <p class="sub entra e2">O Lattes Metrics escreve em cada artigo do Currículo Lattes o fator de impacto, o Qualis, os quartis do SJR e do OpenAlex e se há discente entre os autores. No topo, monta um painel com o quadriênio, a formação e os critérios da ficha da CAPES. Tudo é calculado no seu navegador, sem cadastro.</p>
+      <div class="botoes entra e3">
+        <a class="bt pri js-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip">⬇ <span class="js-versao">Baixar a versão alfa (.zip)</span></a>
+        <a class="bt sec" href="#tour">Ver o painel funcionando</a>
       </div>
-      <div class="nota">Ainda não está na Chrome Web Store: por enquanto, a instalação é pelo arquivo do release (leva uns 2 minutos). <a href="https://github.com/LaBiOmicS/lattes-metrics/releases" style="color:#fff">Todas as versões</a>.</div>
+      <div class="nota entra e3">Ainda não está na Chrome Web Store. A instalação pelo arquivo leva uns dois minutos: <a href="#instalar">veja o passo a passo</a>.</div>
+      <div class="confia entra e3"><span>Sem conta nem cadastro</span><span>Dados no seu navegador</span><span>Código aberto (MIT)</span></div>
     </div>
-    <div class="ilustra" aria-label="Exemplo ilustrativo com dados fictícios">
-      <div class="rot">Exemplo ilustrativo · dados fictícios</div>
-      <p class="ref">SOUZA, A. B.; LIMA, C. D.; 🎓 ALVES, E. F. <b>Título de um artigo de exemplo.</b> Revista Exemplo, v. 12, p. 1–10, 2025.</p>
-      <div class="selos">
-        <span class="s s1">JCR 4,4</span>
-        <span class="s s2">Qualis A1</span>
-        <span class="s s3">SJR Q1</span>
-        <span class="s s4">OpenAlex Q1</span>
-        <span class="s s5">Último autor</span>
-      </div>
-      <hr>
-      <div class="mini">
-        <div><b>62%</b><span>Qualis A</span></div>
-        <div><b>48%</b><span>com discentes</span></div>
-        <div><b>3,1</b><span>JCR médio</span></div>
+    <div class="entra e2">
+      <div class="janela" aria-label="Simulação do painel da extensão num currículo fictício">
+        <div class="barra"><i></i><i></i><i></i><div class="url">Currículo Lattes · página simulada</div><div class="ext" title="Lattes Metrics"><img src="img/icone.png" alt=""></div></div>
+        <div class="cv-topo"><span>Currículo Lattes · pesquisadora fictícia</span><small>interface real da extensão · dados fictícios</small></div>
+        <div class="palco" id="palco-heroi"><div class="rolo" id="rolo-heroi"></div></div>
       </div>
     </div>
   </div>
 </div>
 
-<section id="recursos">
+<div class="faixa" aria-hidden="true"><div class="trilho" id="trilho">
+  <span>Fator de impacto JCR</span><span>Qualis CAPES 2021–2024</span><span>SJR com quartil</span><span>OpenAlex com quartil</span><span>Acesso aberto DOAJ</span><span>Discentes e egressos 🎓</span><span>Quadriênio 2025–2028</span><span>Fichas de avaliação de 50 áreas</span><span>Relatórios em PDF e Excel</span><span>Banco local de currículos</span><span>Lattes clássico e Lattes novo</span>
+</div></div>
+
+<!-- ============================== POR QUE ============================== -->
+<section id="por-que">
+  <div class="cx problema">
+    <div>
+      <span class="rotulo revela">Por que existe</span>
+      <h2 class="revela">O Lattes lista. A avaliação mede.</h2>
+      <p class="lead revela">O currículo registra tudo o que você publicou, orientou e patenteou, mas não diz quanto cada item vale. Para um edital, um relatório de bolsa ou a avaliação quadrienal, alguém abre artigo por artigo, procura o periódico em cada base e conta à mão. O Lattes Metrics faz esse levantamento na própria página do currículo.</p>
+      <div class="dores">
+        <div class="dor revela"><div class="ic">🧩</div><div><h3>Métricas espalhadas</h3><p>O JCR está no Lattes, o Qualis na Plataforma Sucupira, o SJR no SCImago e o OpenAlex em outro lugar. A extensão junta tudo pelo ISSN do periódico.</p></div></div>
+        <div class="dor revela d1"><div class="ic">📐</div><div><h3>Cada área tem a sua régua</h3><p>São 50 fichas de avaliação, cada uma com seus critérios. A extensão traz as fichas 2025–2028 e calcula o que dá para calcular com o Lattes.</p></div></div>
+        <div class="dor revela d2"><div class="ic">🔁</div><div><h3>O mesmo trabalho, de novo</h3><p>A cada relatório, a mesma planilha para cada docente. Com o banco local, os currículos ficam salvos e o relatório do programa sai em segundos.</p></div></div>
+        <div class="dor revela d3"><div class="ic">🎓</div><div><h3>Discentes que ninguém conta</h3><p>Artigos com orientandos pesam na avaliação, mas o Lattes não os marca. A extensão compara os coautores com as suas orientações de mestrado e doutorado.</p></div></div>
+      </div>
+    </div>
+    <div class="antes-depois revela d1">
+      <div class="chave" role="group" aria-label="Comparar">
+        <button type="button" aria-pressed="false" data-modo="sem">Sem a extensão</button>
+        <button type="button" aria-pressed="true" data-modo="com">Com o Lattes Metrics</button>
+      </div>
+      <div class="janela">
+        <div class="barra"><i></i><i></i><i></i><div class="url">Produções · Artigos completos publicados em periódicos</div></div>
+        <div class="cv-lista" id="cv-lista"><h4>Artigos completos publicados em periódicos</h4><div id="lista-artigos"></div></div>
+      </div>
+      <p class="legenda-selos">Estes são os selos que a extensão escreve em cada artigo: JCR na cor da faixa (alto, médio ou baixo), Qualis, SJR e OpenAlex com o quartil, DOAJ para acesso aberto, discente ou egresso e a sua posição entre os autores. Passe o mouse sobre um selo para ver de onde vem o número.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== COMO FUNCIONA ============================== -->
+<section class="cinza" id="como">
   <div class="cx">
-    <h2>O que a extensão faz</h2>
-    <p class="intro">Abra um currículo no Lattes e a extensão monta, na própria página, um painel com as métricas dos periódicos, a autoria e as orientações. Funciona no Lattes clássico e no Lattes novo.</p>
+    <span class="rotulo revela">Como funciona</span>
+    <h2 class="revela">Três passos e nenhum cadastro</h2>
+    <p class="lead revela">A extensão lê a página que você já abriu. As bases de periódicos vêm dentro dela, então o cálculo acontece no seu computador.</p>
+    <div class="passos3" id="passos3">
+      <div class="passo revela"><div class="num">🔎</div><h3>Abra um currículo</h3><p>No Lattes clássico ou no Lattes novo. A extensão reconhece a página e começa sozinha.</p></div>
+      <div class="passo revela d1"><div class="num">⚙️</div><h3>Ela cruza os dados</h3><p>Cada periódico é procurado pelo ISSN no Qualis 2021–2024, no SCImago, no OpenAlex e no DOAJ. Os coautores são comparados com os seus orientandos.</p></div>
+      <div class="passo revela d2"><div class="num">📊</div><h3>O painel aparece</h3><p>No topo do currículo: visão geral, ficha da CAPES, produção, impacto e formação. Daí você salva, gera o relatório e exporta.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== TOUR ============================== -->
+<section id="tour">
+  <div class="cx">
+    <span class="rotulo revela">O painel por dentro</span>
+    <h2 class="revela">Um passeio pela interface de verdade</h2>
+    <p class="lead revela">As janelas abaixo não são desenhos: são os componentes da extensão, gerados pelo mesmo código que roda no Lattes, para uma pesquisadora inventada. Mude o período, troque o recorte e passe o mouse sobre os números, como faria no seu currículo.</p>
+    <div class="abas revela" role="tablist" id="abas"></div>
+    <div class="tour revela">
+      <div class="explica" id="tour-explica"></div>
+      <div class="janela">
+        <div class="barra"><i></i><i></i><i></i><div class="url" id="tour-url">Painel do Lattes Metrics</div><div class="ext"><img src="img/icone.png" alt=""></div></div>
+        <div class="tela"><div class="painel-ext" id="tour-tela"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== CAPES ============================== -->
+<section class="cinza" id="capes">
+  <div class="cx capes">
+    <div>
+      <span class="rotulo revela">Ficha de avaliação CAPES</span>
+      <h2 class="revela">A ficha da sua área, aplicada ao seu currículo</h2>
+      <p class="lead revela" style="margin-bottom:0">A CAPES avalia programas, não pessoas. Por isso, no currículo individual, a extensão mostra só os critérios que a ficha aplica a cada docente, como “ao menos uma defesa por ano”, com o seu valor e se atende. No relatório de um programa, entram todos os indicadores que dá para calcular, só com os docentes permanentes.</p>
+      <ul class="marcas">
+        <li class="revela"><span class="ok">✓</span><span><b>Fichas 2025–2028 de 50 áreas</b>, escolhidas por você; dá para comparar mais de uma.</span></li>
+        <li class="revela d1"><span class="ok">✓</span><span><b>O trecho original da ficha</b> em cada indicador, para conferir de onde vem o critério.</span></li>
+        <li class="revela d2"><span class="ok">✓</span><span><b>Aviso “≈”</b> quando o cálculo com o Lattes só se aproxima do da ficha.</span></li>
+        <li class="revela d3"><span class="ok">✓</span><span><b>Nada inventado</b>: quando a ficha não dá um número, quem define a meta é você.</span></li>
+      </ul>
+    </div>
+    <div class="revela d1">
+      <div class="janela">
+        <div class="barra"><i></i><i></i><i></i><div class="url">Capítulo 2 · Ficha da área CAPES · interface real, dados fictícios</div></div>
+        <div class="tela"><div class="painel-ext" id="capes-tela" style="width:auto;min-width:640px"></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== GRUPOS ============================== -->
+<section id="grupos">
+  <div class="cx">
+    <span class="rotulo revela">Para coordenações</span>
+    <h2 class="revela">Do pesquisador ao programa</h2>
+    <p class="lead revela">Salve os currículos do laboratório ou do programa e trabalhe com o grupo inteiro, sem servidor e sem planilha.</p>
     <div class="grade">
-      <div class="card"><div class="ico">🏷️</div><h3>Métricas em cada artigo</h3><p>Fator de impacto (JCR), Qualis CAPES 2021–2024, SJR com quartil, impacto OpenAlex e acesso aberto (DOAJ), com a posição de autoria.</p></div>
-      <div class="card"><div class="ico">📊</div><h3>Resumo e gráficos</h3><p>Distribuição por faixa de JCR, estratos Qualis e quartis; produção e orientações por ano; citações e índice H. Você escolhe o período.</p></div>
-      <div class="card"><div class="ico">🎓</div><h3>Discentes e egressos</h3><p>Marca os artigos com orientandos de mestrado e doutorado entre os coautores, pela regra do quadriênio CAPES.</p></div>
-      <div class="card"><div class="ico">⭐</div><h3>Destaques de publicações</h3><p>Até 2 artigos por ano do quadriênio, escolhidos por JCR, Qualis A, Q1 SJR e Q1 OpenAlex.</p></div>
-      <div class="card"><div class="ico">📋</div><h3>Ficha da área CAPES</h3><p>Escolha sua área de avaliação e veja os critérios por docente da ficha 2025–2028: o seu valor e se atende. No grupo, todos os indicadores calculáveis, só com docentes permanentes.</p></div>
-      <div class="card"><div class="ico">🎯</div><h3>Autoavaliação por quadriênio</h3><p>Quadriênio atual × anterior, indicador a indicador, contra suas metas, as do programa ou os pares do banco.</p></div>
-      <div class="card"><div class="ico">🗂️</div><h3>Banco local de currículos</h3><p>Salve currículos no navegador, agrupe por laboratório ou programa (ID) e compare. Cada produção conta uma vez no grupo.</p></div>
-      <div class="card"><div class="ico">📤</div><h3>Relatórios e exportação</h3><p>Relatório individual e de grupo, com exportação para PDF, Excel, CSV e backup em JSON.</p></div>
+      <div class="card revela"><div class="ic">🗂️</div><h3>Banco local de currículos</h3><p>Cada currículo salvo fica no seu navegador e pode ser reaberto, comparado e exportado.</p></div>
+      <div class="card revela d1"><div class="ic">🏷️</div><h3>Grupos por ID</h3><p>Dê o mesmo ID aos membros (por exemplo, <code>PPG-BIO</code>), com o período de cada um no grupo.</p></div>
+      <div class="card revela d2"><div class="ic">☝️</div><h3>Uma produção, um membro</h3><p>Um artigo de vários membros conta uma vez: para o último autor, senão o primeiro, senão o único membro nele.</p></div>
+      <div class="card revela d3"><div class="ic">🎯</div><h3>Autoavaliação</h3><p>Quadriênio atual contra o anterior, indicador a indicador, frente às suas metas, às do programa ou aos pares do banco.</p></div>
+      <div class="card revela"><div class="ic">📑</div><h3>Relatórios completos</h3><p>Relatório individual e de grupo, com cada tabela e gráfico exportável para Excel, CSV, Markdown, PNG ou PDF.</p></div>
+      <div class="card revela d1"><div class="ic">💾</div><h3>Backup portátil</h3><p>O banco inteiro sai num arquivo JSON, que volta em outro computador ou vira análise no Python.</p></div>
+      <div class="card revela d2"><div class="ic">🤖</div><h3>Análise com IA (opcional)</h3><p>Com a sua chave do Google Gemini, sugestões e um plano até o fim do quadriênio, a partir só de indicadores agregados.</p></div>
+      <div class="card revela d3"><div class="ic">🔔</div><h3>Lembrete do Lattes</h3><p>Escolha de quantos em quantos meses quer ser avisado de que o seu currículo precisa de atualização.</p></div>
     </div>
   </div>
 </section>
 
-<section id="instalar" class="cinza">
+<!-- ============================== INSTALAR ============================== -->
+<section class="cinza" id="instalar">
   <div class="cx">
-    <h2>Como instalar (pelo arquivo do release)</h2>
-    <p class="intro">Enquanto a extensão não chega à Chrome Web Store, ela é instalada a partir do arquivo <code>.zip</code> publicado no GitHub. Funciona no Google Chrome 110 ou mais novo e em navegadores baseados no Chromium (Microsoft Edge, Brave).</p>
-
-    <div class="aviso"><b>Antes de começar:</b> o Chrome usa a pasta que você escolher no passo 4 toda vez que abre. Guarde-a num lugar fixo (por exemplo, <code>Documentos\lattes-metrics</code>) e não a apague nem mova depois de instalar.</div>
-
-    <ol class="passos">
-      <li>
-        <h3>Baixe o arquivo</h3>
-        <p>Clique em <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><b>Baixar a última versão (.zip)</b></a>. A página de <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest">releases</a> traz o arquivo da versão (<code>lattes-metrics-&lt;versão&gt;.zip</code>) e as novidades.</p>
-      </li>
-      <li>
-        <h3>Descompacte numa pasta fixa</h3>
-        <p>No Windows, clique com o botão direito no arquivo → <b>Extrair tudo…</b> e escolha a pasta. No macOS, dê dois cliques no arquivo. No Linux, use <code>unzip lattes-metrics.zip -d ~/lattes-metrics</code>. Dentro da pasta deve aparecer o arquivo <code>manifest.json</code>.</p>
-      </li>
-      <li>
-        <h3>Abra a página de extensões e ative o Modo do desenvolvedor</h3>
-        <p>Digite <code>chrome://extensions</code> na barra de endereço <button class="copiar" data-copiar="chrome://extensions">copiar</button> (no Edge: <code>edge://extensions</code>). Ligue a chave <b>Modo do desenvolvedor</b>, no canto superior direito (no Edge, no menu à esquerda).</p>
-      </li>
-      <li>
-        <h3>Carregue a extensão</h3>
-        <p>Clique em <b>Carregar sem compactação</b> (<i>Load unpacked</i>) e selecione <b>a pasta que contém o <code>manifest.json</code></b>. O cartão “Lattes Metrics” aparece na lista.</p>
-      </li>
-      <li>
-        <h3>Fixe o ícone na barra</h3>
-        <p>Clique no ícone de quebra-cabeça 🧩 ao lado da barra de endereço e no alfinete 📌 de “Lattes Metrics”. Pelo ícone você abre o <b>Banco de Dados Geral de CVs</b>.</p>
-      </li>
-      <li>
-        <h3>Teste num currículo</h3>
-        <p>Abra qualquer currículo na <a href="https://lattes.cnpq.br/">Plataforma Lattes</a>. O painel da extensão aparece no topo do currículo e os selos aparecem em cada artigo.</p>
-      </li>
-    </ol>
-
-    <div class="info"><b>Mensagem sobre o Modo do desenvolvedor:</b> ao abrir, o Chrome pode avisar que há extensões em modo de desenvolvedor. É o comportamento normal para extensões instaladas fora da loja; basta fechar o aviso. Ele some quando a extensão estiver na Chrome Web Store.</div>
-  </div>
-</section>
-
-<section id="usar">
-  <div class="cx">
-    <h2>Como usar</h2>
-    <p class="intro">O essencial em quatro tarefas. Passe o mouse sobre os números e cabeçalhos: quase tudo traz uma dica explicando o cálculo.</p>
-    <div class="uso">
-      <div class="card">
-        <h3>1. Ver as métricas de um currículo</h3>
-        <ul>
-          <li>Abra o currículo no Lattes clássico (<code>buscatextual.cnpq.br</code>) ou no Lattes novo (<code>busca-cv-lattes.cnpq.br</code>).</li>
-          <li>O painel mostra a visão geral, a ficha da área CAPES, a produção, as orientações e os gráficos.</li>
-          <li>Na engrenagem ⚙ ficam as métricas exibidas, as cores e as opções gerais; limiares do JCR e período ficam no bloco Publicações.</li>
-        </ul>
+    <span class="rotulo revela">Instalação</span>
+    <h2 class="revela">Instale em dois minutos, pelo arquivo do release</h2>
+    <p class="lead revela">Enquanto a extensão não chega à Chrome Web Store, ela é instalada a partir do arquivo publicado no GitHub. Funciona no Google Chrome 110 ou mais novo e nos navegadores baseados no Chromium, como o Microsoft Edge e o Brave. Clique em uma etapa para vê-la, ou deixe a animação seguir.</p>
+    <div class="inst">
+      <div class="revela">
+        <ol class="etapas" id="etapas">
+          <li data-i="0"><div class="t"><span class="n">1</span>Baixe o arquivo</div><div class="d">Clique em <a class="js-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><b>baixar <code>lattes-metrics.zip</code></b></a>. Ele sempre traz a versão mais recente; as anteriores ficam em <a href="https://github.com/LaBiOmicS/lattes-metrics/releases">Releases</a>.</div></li>
+          <li data-i="1"><div class="t"><span class="n">2</span>Descompacte numa pasta fixa</div><div class="d">No Windows, botão direito → <b>Extrair tudo…</b>; no macOS, dois cliques; no Linux, <code>unzip lattes-metrics.zip -d ~/lattes-metrics</code>. Use uma pasta que não será apagada nem movida, como <code>Documentos/lattes-metrics</code>. Dentro dela fica o <code>manifest.json</code>.</div></li>
+          <li data-i="2"><div class="t"><span class="n">3</span>Ligue o Modo do desenvolvedor</div><div class="d">Abra <code>chrome://extensions</code> <button class="copiar" data-copiar="chrome://extensions">copiar</button> na barra de endereço (no Edge, <code>edge://extensions</code>) e ligue a chave <b>Modo do desenvolvedor</b>.</div></li>
+          <li data-i="3"><div class="t"><span class="n">4</span>Carregue a pasta</div><div class="d">Clique em <b>Carregar sem compactação</b> e escolha a pasta que contém o <code>manifest.json</code>. O cartão do Lattes Metrics aparece na lista.</div></li>
+          <li data-i="4"><div class="t"><span class="n">5</span>Fixe o ícone e teste</div><div class="d">No quebra-cabeça 🧩 ao lado da barra de endereço, fixe o Lattes Metrics. Depois abra qualquer currículo na <a href="https://lattes.cnpq.br/">Plataforma Lattes</a>: o painel aparece no topo.</div></li>
+        </ol>
+        <div class="progresso"><i id="prog-inst"></i></div>
       </div>
-      <div class="card">
-        <h3>2. Salvar e gerar o relatório</h3>
-        <ul>
-          <li>Use <b>Salvar</b> no painel para guardar o currículo no banco local (ou ligue o salvamento automático).</li>
-          <li>O botão de relatório abre o relatório individual, com autoavaliação e exportação para PDF e Excel.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>3. Analisar um grupo ou programa</h3>
-        <ul>
-          <li>No <b>Banco de Dados Geral de CVs</b> (ícone da extensão), dê o mesmo ID aos membros (ex.: <code>PPG-BIO</code>).</li>
-          <li>Escolha o ID no “Resumo do Grupo” e abra o relatório do grupo.</li>
-          <li>Em “Avaliação do programa (PPG)”, marque quem é docente permanente: só eles entram na ficha da CAPES.</li>
-        </ul>
-      </div>
-      <div class="card">
-        <h3>4. Ficha da área CAPES</h3>
-        <ul>
-          <li>No capítulo “Ficha da área CAPES”, escolha uma ou mais áreas de avaliação.</li>
-          <li>No currículo individual: “Sua contribuição para a ficha”, com os critérios por docente, o seu valor e se atende.</li>
-          <li>No grupo: todos os indicadores calculáveis da ficha, com meta própria onde a ficha não fixa um valor.</li>
-        </ul>
+      <div class="revela d1">
+        <div class="janela sim">
+          <div class="barra"><i></i><i></i><i></i><div class="url" id="sim-url">github.com/LaBiOmicS/lattes-metrics/releases</div></div>
+          <div class="tela" id="sim">
+            <svg class="cursor-sim" id="cursor-sim" viewBox="0 0 24 24" style="left:60%;top:70%"><path d="M3 2l7 19 2.5-7.5L20 11z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
+            <div class="cena" data-cena="0">
+              <div class="gh-release">
+                <h4>Lattes Metrics <span class="js-num">1.14.1</span></h4>
+                <span class="tag verde">Latest</span><span class="tag">v<span class="js-num">1.14.1</span></span>
+                <div style="margin:12px 0 8px;font-weight:600;font-size:.9rem">Assets</div>
+                <div class="ativo-gh"><span>📦 lattes-metrics-<span class="js-num">1.14.1</span>.zip</span><span>2,3 MB</span></div>
+                <div class="ativo-gh alvo" id="alvo-zip"><span>📦 lattes-metrics.zip</span><span>2,3 MB</span></div>
+              </div>
+              <div class="baixando"><div style="font-size:1.6rem">⬇</div><div>lattes-metrics.zip<div class="bar"><i></i></div></div></div>
+            </div>
+            <div class="cena" data-cena="1">
+              <div class="pastas">
+                <div class="zip"><div>🗜️</div>lattes-metrics.zip</div>
+                <div class="seta-ext">→</div>
+                <div class="pasta"><div class="ico">📁</div>lattes-metrics</div>
+                <div class="arquivos"><div>📁 data</div><div>📁 images</div><div>📁 scripts</div><div>📄 db.html</div><div><span class="mf">📄 manifest.json</span></div><div>📄 popup.html</div></div>
+              </div>
+              <div class="info" style="max-width:520px">Guarde esta pasta: o Chrome lê a extensão daqui toda vez que abre.</div>
+            </div>
+            <div class="cena" data-cena="2">
+              <div class="ext-pg">
+                <div class="topo"><span>🧩 Extensões</span><span class="chavinha" id="chave-dev"><i></i>Modo do desenvolvedor</span></div>
+                <div class="acoes esconde" id="acoes-2"><span>Carregar sem compactação</span><span>Compactar extensão</span><span>Atualizar</span></div>
+                <div style="padding:30px 18px;color:#80868b;font-size:.85rem">As extensões instaladas aparecem aqui.</div>
+              </div>
+            </div>
+            <div class="cena" data-cena="3">
+              <div class="ext-pg">
+                <div class="topo"><span>🧩 Extensões</span><span class="chavinha liga"><i></i>Modo do desenvolvedor</span></div>
+                <div class="acoes"><span class="alvo" id="alvo-carregar">Carregar sem compactação</span><span>Compactar extensão</span><span>Atualizar</span></div>
+                <div id="cartao-ext-vem"></div>
+              </div>
+              <div class="seletor" id="seletor"><div class="tt">Selecionar a pasta da extensão</div><div class="it">📁 Downloads</div><div class="it sel">📁 lattes-metrics</div><div class="it">📁 Imagens</div><div class="rod"><span>Selecionar</span></div></div>
+            </div>
+            <div class="cena" data-cena="4">
+              <div class="barra-ext"><span style="font-size:1.2rem;border:1px solid #dadce0;border-radius:6px;padding:2px 8px;background:#fff">🧩</span></div>
+              <div class="menu-ext"><div style="color:#5f6368;font-size:.78rem">Extensões</div><div><span><img src="img/icone.png" alt="">Lattes Metrics</span><span class="pin">📌</span></div></div>
+              <div class="info" style="max-width:420px;margin:26px 10px 0 auto">Pronto. Abra um currículo no Lattes e o painel aparece no topo da página.</div>
+            </div>
+          </div>
+        </div>
+        <div class="aviso"><b>Aviso do Chrome ao abrir:</b> o navegador pode lembrar que há extensões em modo de desenvolvedor. É o normal para quem instala fora da loja; basta fechar o aviso.</div>
       </div>
     </div>
-    <div class="info"><b>Guarde um backup:</b> o banco de currículos fica só no seu navegador. Em <b>Banco de Dados → Backup (JSON)</b> você salva uma cópia, que pode ser restaurada em outro computador.</div>
   </div>
 </section>
 
-<section id="atualizar" class="cinza">
+<!-- ============================== ATUALIZAR ============================== -->
+<section id="atualizar">
   <div class="cx">
-    <h2>Como atualizar para uma nova versão</h2>
-    <p class="intro">Instalada pelo arquivo, a extensão não se atualiza sozinha. Para atualizar sem perder o banco de currículos:</p>
-    <ol class="passos">
-      <li><h3>Faça um backup</h3><p>No Banco de Dados Geral de CVs, clique em <b>Backup (JSON)</b>.</p></li>
-      <li><h3>Baixe a nova versão</h3><p>Baixe o <a href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip">.zip mais recente</a>.</p></li>
-      <li><h3>Substitua o conteúdo da mesma pasta</h3><p>Apague os arquivos de dentro da pasta da instalação e extraia os novos <b>na mesma pasta</b>. Mantendo a pasta, o Chrome mantém a extensão e os seus dados.</p></li>
-      <li><h3>Recarregue</h3><p>Em <code>chrome://extensions</code>, clique em ↻ (recarregar) no cartão do Lattes Metrics e recarregue as abas do Lattes que estiverem abertas.</p></li>
-    </ol>
-    <div class="aviso" style="margin-top:20px;margin-bottom:0"><b>Atenção:</b> se você carregar a nova versão de <b>outra pasta</b>, o Chrome a trata como outra extensão e o banco começa vazio. Nesse caso, use <b>Restaurar (JSON)</b> com o backup do passo 1.</div>
+    <span class="rotulo revela">Novas versões</span>
+    <h2 class="revela">Para atualizar sem perder o banco</h2>
+    <p class="lead revela">Instalada pelo arquivo, a extensão não se atualiza sozinha. As novidades de cada versão estão no <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CHANGELOG.md">histórico de mudanças</a>.</p>
+    <div class="linha-passos">
+      <div class="revela"><h3>Faça o backup</h3><p>No Banco de Dados Geral de CVs (ícone da extensão), clique em <b>Backup (JSON)</b>.</p></div>
+      <div class="revela d1"><h3>Baixe a versão nova</h3><p>O mesmo <a class="js-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><code>lattes-metrics.zip</code></a> traz sempre a mais recente.</p></div>
+      <div class="revela d2"><h3>Use a mesma pasta</h3><p>Apague o conteúdo da pasta da instalação e extraia os arquivos novos nela.</p></div>
+      <div class="revela d3"><h3>Recarregue</h3><p>Em <code>chrome://extensions</code>, clique em ↻ no cartão e recarregue as abas do Lattes.</p></div>
+    </div>
+    <div class="aviso revela">Carregar a versão nova de <b>outra pasta</b> cria outra extensão, com o banco vazio. Se isso acontecer, use <b>Restaurar (JSON)</b> com o backup.</div>
   </div>
 </section>
 
-<section id="privacidade">
+<!-- ============================== LATTINHO ============================== -->
+<section class="lattinho-sec" id="lattinho">
   <div class="cx">
-    <h2>Privacidade</h2>
-    <p class="intro">Os currículos, o banco e as configurações ficam no armazenamento local do seu navegador. As bases de periódicos vêm embutidas na extensão. Não há conta, cadastro nem servidor da extensão.</p>
+    <span class="rotulo revela">Easter egg</span>
+    <h2 class="revela">Conheça o Lattinho</h2>
+    <div class="lattinho-grade">
+      <div class="palco-lattinho revela">
+        <span class="estrela" style="left:12%;top:18%">✨</span><span class="estrela" style="right:10%;top:8%;animation-delay:-1s">⭐</span><span class="estrela" style="right:2%;top:52%;animation-delay:-2s">✨</span>
+        <div class="boneco" id="boneco-grande" title="Clique para ele continuar"></div>
+      </div>
+      <div class="revela d1">
+        <div class="fala" aria-live="polite">
+          <div class="txt" id="fala-txt"></div>
+          <div class="pontos" id="fala-pontos"></div>
+          <div class="ctrl"><button type="button" id="fala-volta">← Voltar</button><button type="button" id="fala-segue">Continuar →</button></div>
+        </div>
+        <div class="acordar">
+          <div><h4>Digite a palavra</h4><div class="teclas" id="t-lattes"><kbd>l</kbd><kbd>a</kbd><kbd>t</kbd><kbd>t</kbd><kbd>e</kbd><kbd>s</kbd></div><p>Em qualquer lugar fora de um campo de texto.</p></div>
+          <div><h4>Faça o código Konami</h4><div class="teclas" id="t-konami"><kbd>↑</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd><kbd>←</kbd><kbd>→</kbd><kbd>B</kbd><kbd>A</kbd></div><p>O código clássico dos videogames.</p></div>
+          <div><h4>Clique cinco vezes</h4><div class="teclas"><kbd>🖱</kbd><kbd>🖱</kbd><kbd>🖱</kbd><kbd>🖱</kbd><kbd>🖱</kbd></div><p>Rápido, no título do painel ou do relatório. Aqui, no logo lá em cima.</p></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== PRIVACIDADE ============================== -->
+<section class="cinza" id="privacidade">
+  <div class="cx">
+    <span class="rotulo revela">Privacidade</span>
+    <h2 class="revela">Os seus dados ficam com você</h2>
+    <p class="lead revela">A extensão não tem servidor, conta ou cadastro. Currículos, banco e configurações ficam no armazenamento do seu navegador, e as bases de periódicos vêm dentro dela.</p>
     <div class="grade">
-      <div class="card"><div class="ico">🔒</div><h3>Processamento local</h3><p>Nada do currículo é enviado a servidores da extensão: ela não tem servidor.</p></div>
-      <div class="card"><div class="ico">🌐</div><h3>Consultas opcionais, desligadas por padrão</h3><p>O índice H em fontes abertas envia ao OpenAlex e ao Crossref só os DOIs e o ORCID, que são públicos.</p></div>
-      <div class="card"><div class="ico">🤖</div><h3>IA opcional, com a sua chave</h3><p>A análise com IA envia ao Google Gemini só indicadores agregados (nenhum nome, título ou periódico), e você vê o pacote antes de enviar.</p></div>
+      <div class="card revela"><div class="ic">🔒</div><h3>Cálculo local</h3><p>Nada do currículo sai do seu computador para servidores da extensão: ela não tem nenhum.</p></div>
+      <div class="card revela d1"><div class="ic">🌐</div><h3>Consultas abertas, só se você ligar</h3><p>O índice H em fontes abertas envia ao OpenAlex e ao Crossref apenas os DOIs e o ORCID, que já são públicos. Vem desligado.</p></div>
+      <div class="card revela d2"><div class="ic">🤖</div><h3>IA com a sua chave</h3><p>A análise com IA envia ao Google Gemini só indicadores agregados, sem nomes nem títulos. Você vê o pacote antes de enviar.</p></div>
     </div>
-    <p style="margin-top:20px">Política completa: <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
+    <p class="miudo revela" style="margin-top:20px">Política completa em <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md">PRIVACY.md</a>.</p>
   </div>
 </section>
 
-<section id="duvidas" class="cinza">
-  <div class="cx">
-    <h2>Dúvidas frequentes</h2>
-    <details><summary>O painel não aparece no currículo.</summary>
-      <p>Confira em <code>chrome://extensions</code> se a extensão está ativada e sem erros, e recarregue a página do Lattes. A extensão funciona nas páginas de currículo (<code>buscatextual.cnpq.br/buscatextual/visualizacv.do</code> e <code>busca-cv-lattes.cnpq.br</code>), não na página de busca.</p></details>
-    <details><summary>“Manifesto ausente ou ilegível” ao carregar.</summary>
-      <p>A pasta escolhida não é a que contém o <code>manifest.json</code>. Às vezes a extração cria uma pasta dentro de outra: entre nela e selecione a que tem o <code>manifest.json</code>.</p></details>
-    <details><summary>Posso usar no Edge ou no Brave?</summary>
-      <p>Sim. O caminho é o mesmo: <code>edge://extensions</code> ou <code>brave://extensions</code>, Modo do desenvolvedor e “Carregar sem compactação”.</p></details>
-    <details><summary>De onde vêm o JCR, o Qualis e o SJR?</summary>
-      <p>O fator de impacto (JCR) é o que o próprio Lattes informa. O Qualis 2021–2024, o SJR (SCImago), o impacto OpenAlex e o DOAJ vêm de bases abertas embutidas na extensão. Você também pode importar planilhas próprias na engrenagem ⚙.</p></details>
-    <details><summary>A extensão é oficial do CNPq ou da CAPES?</summary>
-      <p>Não. É um projeto independente e de código aberto, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha CAPES são aproximações a partir do Lattes: confira sempre na ficha original da sua área.</p></details>
-    <details><summary>Encontrei um erro ou tenho uma sugestão.</summary>
-      <p>Abra uma <a href="https://github.com/LaBiOmicS/lattes-metrics/issues">issue no GitHub</a> descrevendo o que aconteceu, o navegador e a versão da extensão (aparece em <code>chrome://extensions</code>).</p></details>
+<!-- ============================== DÚVIDAS ============================== -->
+<section id="duvidas">
+  <div class="cx" style="max-width:860px">
+    <span class="rotulo revela">Dúvidas frequentes</span>
+    <h2 class="revela">Perguntas que sempre aparecem</h2>
+    <div class="revela" style="margin-top:28px">
+      <details><summary>O que quer dizer “versão alfa”?</summary><p>Que a extensão já funciona, mas ainda está em testes e pode ter erros de leitura ou de cálculo. Use os números como ponto de partida, confira na fonte antes de colocá-los num relatório oficial e avise pelo GitHub se algo parecer errado.</p></details>
+      <details><summary>O painel não apareceu no currículo.</summary><p>Confira em <code>chrome://extensions</code> se a extensão está ligada e sem erros e recarregue a página. Ela funciona nas páginas de currículo do Lattes clássico (<code>buscatextual.cnpq.br</code>) e do Lattes novo (<code>busca-cv-lattes.cnpq.br</code>), não na página de busca.</p></details>
+      <details><summary>“Manifesto ausente ou ilegível” ao carregar a pasta.</summary><p>A pasta escolhida não é a que contém o <code>manifest.json</code>. Às vezes a extração cria uma pasta dentro de outra: entre nela e selecione a que tem o arquivo.</p></details>
+      <details><summary>De onde vêm o JCR, o Qualis e o SJR?</summary><p>O fator de impacto (JCR) é o que o próprio Lattes informa. O Qualis 2021–2024, o SJR (SCImago), o impacto OpenAlex e o DOAJ vêm de bases abertas embutidas na extensão. Na engrenagem ⚙ você pode importar planilhas próprias, que passam a valer sobre as embutidas.</p></details>
+      <details><summary>A extensão tem vínculo com o CNPq ou a CAPES?</summary><p>Não. É um projeto acadêmico independente e de código aberto, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha da CAPES são aproximações feitas a partir do Lattes; a referência é sempre a ficha original da área.</p></details>
+      <details><summary>Funciona no Edge, no Brave ou no Firefox?</summary><p>No Edge e no Brave, sim, pelo mesmo caminho (<code>edge://extensions</code> ou <code>brave://extensions</code>). No Firefox, ainda não.</p></details>
+      <details><summary>Encontrei um erro ou tenho uma ideia.</summary><p>Abra uma <a href="https://github.com/LaBiOmicS/lattes-metrics/issues">issue no GitHub</a> contando o que aconteceu, o navegador e a versão da extensão (aparece em <code>chrome://extensions</code>). Na versão alfa, cada relato faz diferença.</p></details>
+    </div>
   </div>
 </section>
+
+<!-- ============================== CITAR ============================== -->
+<section class="cinza" id="citar">
+  <div class="cx" style="max-width:860px">
+    <span class="rotulo revela">Como citar</span>
+    <h2 class="revela">Usou o Lattes Metrics num trabalho?</h2>
+    <p class="lead revela">Enquanto não há artigo publicado sobre a ferramenta, cite a versão que você usou. Os metadados estão em <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CITATION.cff"><code>CITATION.cff</code></a>.</p>
+    <div class="codigo revela"><button type="button" class="js-copiar-bloco">Copiar</button><pre style="margin:0" id="bibtex">@software{lattesmetrics,
+  author  = {{LaBiOmicS -- Laboratório de Bioinformática e Ciências Ômicas,
+              Universidade de Mogi das Cruzes}},
+  title   = {{Lattes Metrics}: métricas de periódicos e indicadores
+             da avaliação CAPES no Currículo Lattes},
+  version = {<span class="js-num">1.14.1</span>},
+  note    = {Versão alfa},
+  year    = {2026},
+  url     = {https://github.com/LaBiOmicS/lattes-metrics}
+}</pre></div>
+  </div>
+</section>
+
+</main>
 
 <footer>
   <div class="cx">
-    <div><b style="color:#fff">Lattes Metrics</b> · código aberto sob a licença MIT · <a href="https://github.com/LaBiOmicS/lattes-metrics">GitHub</a> · <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CHANGELOG.md">Novidades</a></div>
-    <div>Projeto independente, sem vínculo com o CNPq ou a CAPES.</div>
+    <div>
+      <div class="marca"><img src="img/icone.png" alt="" width="26" height="26"> Lattes Metrics</div>
+      <p>Desenvolvido no LaBiOmicS — Laboratório de Bioinformática e Ciências Ômicas, Universidade de Mogi das Cruzes.</p>
+      <p>Baseado no JCRLattes, de Alejandro Pedro Ayala. Licença MIT.</p>
+      <p class="miudo">Versão alfa. Projeto independente, sem vínculo com o CNPq ou a CAPES.</p>
+    </div>
+    <div>
+      <h4>Projeto</h4>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics">Código-fonte</a>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics#readme">Documentação</a>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics/releases">Releases</a>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CHANGELOG.md">Novidades</a>
+    </div>
+    <div>
+      <h4>Comunidade</h4>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics/issues">Relatar um problema</a>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md">Política de privacidade</a>
+      <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CITATION.cff">Metadados de citação</a>
+    </div>
   </div>
 </footer>
 
 <script>
-  // Botão "copiar" do endereço chrome://extensions (o navegador não abre esse link por clique).
-  document.querySelectorAll('.copiar').forEach(function (b) {
-    b.addEventListener('click', function () {
-      navigator.clipboard.writeText(b.dataset.copiar).then(function () {
-        b.textContent = 'copiado ✓';
-        setTimeout(function () { b.textContent = 'copiar'; }, 1800);
-      });
+(function () {
+  'use strict';
+  var V = window.VITRINE || {};
+  var calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  function cabecalhoPainel() {
+    return '<div class="cab"><h3>Lattes Metrics Report <span>- ' + (V.pesquisadora || '') + ' (fictícia)</span></h3>'
+      + '<div class="icones"><b>📈</b><b>🏷️</b><b>📊</b><b>💾</b><b>⚙️</b></div></div>';
+  }
+  function artigosHTML(lista) {
+    return (lista || []).map(function (a) {
+      return '<div class="artigo-cv"><span class="ano">' + a.ano + '</span>' + a.referencia
+        + '<span class="jcr-lattes-annotation">' + a.selos + '</span></div>';
+    }).join('');
+  }
+  if (V.estilo) document.head.insertAdjacentHTML('beforeend', V.estilo);
+
+  // ---- seletores dos componentes reais (mesma lógica de ligarAlternancias) ----
+  document.addEventListener('change', function (ev) {
+    var sel = ev.target;
+    if (!sel || !sel.matches || !sel.matches('select[data-jcr-alternar]')) return;
+    var raiz = sel.closest('.jcr-alternancia');
+    if (!raiz) return;
+    $$('[data-alternativa]', raiz).forEach(function (v) {
+      if (v.closest('.jcr-alternancia') !== raiz) return;
+      v.style.display = v.getAttribute('data-alternativa') === sel.value ? '' : 'none';
     });
   });
-  // Mostra a versão mais recente no botão de download (sem falhar se a API não responder).
+
+  // ---- versão do release ----
+  function mostrarVersao(v) {
+    $$('.js-num').forEach(function (e) { e.textContent = v; });
+    $$('.js-versao').forEach(function (e) { e.textContent = 'Baixar a versão alfa ' + v + ' (.zip)'; });
+  }
+  if (V.versao) mostrarVersao(V.versao);
   fetch('https://api.github.com/repos/LaBiOmicS/lattes-metrics/releases/latest')
     .then(function (r) { return r.ok ? r.json() : null; })
-    .then(function (j) {
-      if (j && j.tag_name) document.getElementById('bt-baixar').textContent = '⬇ Baixar a versão ' + j.tag_name.replace(/^v/, '') + ' (.zip)';
-    })
+    .then(function (j) { if (j && j.tag_name) mostrarVersao(j.tag_name.replace(/^v/, '')); })
     .catch(function () {});
+
+  // ---- palavra que gira no título ----
+  var palavras = ['JCR', 'Qualis', 'SJR', 'OpenAlex', 'discentes', 'quadriênio', 'ficha CAPES'];
+  var gira = $('#gira');
+  if (gira && !calmo) {
+    var pi = 0, ci = palavras[0].length, apagando = true;
+    (function tique() {
+      var w = palavras[pi];
+      if (apagando) { ci--; if (ci <= 0) { apagando = false; pi = (pi + 1) % palavras.length; } }
+      else { ci++; if (ci >= palavras[pi].length) { apagando = true; gira.textContent = palavras[pi]; return setTimeout(tique, 2200); } }
+      gira.textContent = palavras[pi].slice(0, Math.max(ci, 0)) || ' ';
+      setTimeout(tique, apagando ? 55 : 95);
+    })();
+  }
+
+  // ---- janela do hero: o painel real, rolando devagar ----
+  var rolo = $('#rolo-heroi'), palco = $('#palco-heroi');
+  if (rolo && V.resumo) {
+    rolo.innerHTML = '<div class="painel-ext">' + cabecalhoPainel() + V.capitulos[0] + V.resumo + V.capitulos[2]
+      + '<div style="margin:6px 0 12px">' + artigosHTML(V.artigos) + '</div>' + V.publicacoes + V.graficos + '</div>';
+    var escala = 1, y = 0, parado = false, espera = 90, max = 0, visivel = true;
+    function ajusta() { escala = palco.clientWidth / 1040; max = rolo.scrollHeight - palco.clientHeight / escala; rolo.style.transform = 'scale(' + escala + ') translateY(' + (-y) + 'px)'; }
+    new IntersectionObserver(function (es) { visivel = es[0].isIntersecting; }).observe(palco);
+    ajusta(); window.addEventListener('resize', ajusta);
+    palco.addEventListener('mouseenter', function () { parado = true; });
+    palco.addEventListener('mouseleave', function () { parado = false; });
+    if (!calmo) (function anda() {
+      if (!parado && visivel) {
+        if (espera > 0) espera--;
+        else {
+          y += 0.55;
+          if (y >= max) { y = 0; espera = 120; }
+          rolo.style.transform = 'scale(' + escala + ') translateY(' + (-y) + 'px)';
+        }
+      }
+      requestAnimationFrame(anda);
+    })();
+  }
+
+  // ---- antes e depois ----
+  var lista = $('#lista-artigos'), cvLista = $('#cv-lista');
+  if (lista) {
+    lista.innerHTML = artigosHTML(V.artigos);
+    $$('.chave button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        $$('.chave button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+        var com = b.getAttribute('data-modo') === 'com';
+        cvLista.classList.toggle('sem-ext', !com);
+        if (com) $$('.jcr-lattes-annotation > span > *', cvLista).forEach(function (s, i) {
+          s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; s.style.animationDelay = (i * 0.06) + 's';
+        });
+      });
+    });
+  }
+
+  // ---- tour pelas partes do painel ----
+  var QUADROS = [
+    { id: 'visao', aba: 'Visão geral', url: 'Capítulo 1 · Visão geral',
+      t: 'Os números principais, num relance',
+      p: 'O primeiro capítulo do painel resume o currículo no período que você escolher.',
+      l: ['Programas de pós-graduação em que a pessoa orienta, tirados das orientações.', 'Cartões de impacto, discentes e egressos e periódicos (Qualis A, Q1, DOAJ).', 'Troque o “Período do resumo” e os cartões se recalculam.'],
+      html: function () { return V.capitulos[0] + V.resumo; } },
+    { id: 'producao', aba: 'Produção', url: 'Capítulo 3 · Produção',
+      t: 'Quanto, onde e com que autoria',
+      p: 'A tabela de publicações separa os artigos por faixa de JCR, por período, com a posição de autoria.',
+      l: ['Faixas Alto, Médio e Baixo com limiares que você ajusta no próprio bloco.', 'Uma tabela por indicador: estratos Qualis, quartis do SJR e do OpenAlex.', 'Primeiro e último autor, autores por artigo e grandes colaborações.'],
+      html: function () { return V.capitulos[2] + V.publicacoes + V.faixas; } },
+    { id: 'destaques', aba: 'Destaques', url: 'Capítulo 3 · Destaques de publicações',
+      t: 'O que mostrar primeiro',
+      p: 'Até dois artigos por ano do quadriênio, escolhidos pelos critérios de cada métrica.',
+      l: ['Critérios: JCR acima do limiar Alto, Qualis A, Q1 no SJR e Q1 no OpenAlex.', 'Ganha quem atende mais critérios; no empate, o maior JCR.', 'Veja o quadriênio inteiro ou um ano de cada vez.'],
+      html: function () { return V.destaques; } },
+    { id: 'graficos', aba: 'Gráficos', url: 'Capítulo 3 · Distribuição e evolução',
+      t: 'A produção no tempo',
+      p: 'Três gráficos lado a lado, nas cores das faixas de JCR.',
+      l: ['Publicações por ano, empilhadas por faixa.', 'Distribuição do fator de impacto.', 'Posição de autoria, com último autor e grandes colaborações à parte.'],
+      html: function () { return V.graficos + V.citacoes; } },
+    { id: 'formacao', aba: 'Formação', url: 'Capítulo 5 · Formação',
+      t: 'Quantas pessoas forma, e em que nível',
+      p: 'As orientações concluídas por ano, empilhadas por nível, e o quadro dos quadriênios da CAPES.',
+      l: ['Doutorado embaixo, depois mestrado, pós-doutorado, iniciação científica e outras.', 'Filtre só a pós-graduação ou só a graduação.', 'Indicadores por quadriênio: artigos, Qualis A, Q1, discentes, defesas e patentes.'],
+      html: function () { return V.capitulos[3] + V.orientacoes + V.quadrienio; } },
+    { id: 'ficha', aba: 'Ficha CAPES', url: 'Capítulo 2 · Ficha da área CAPES',
+      t: 'Sua contribuição para a ficha',
+      p: 'Os critérios que a ficha da área aplica a cada docente, com o seu valor e se atende.',
+      l: ['Quadriênio anterior e atual lado a lado.', 'Passe o mouse no indicador para ler o trecho da ficha.', 'Totais e frações do programa ficam no relatório do grupo.'],
+      html: function () { return V.capitulos[1] + V.ficha; } }
+  ];
+  var abas = $('#abas'), tela = $('#tour-tela'), explica = $('#tour-explica'), turl = $('#tour-url');
+  function mostraQuadro(i) {
+    var q = QUADROS[i];
+    $$('button', abas).forEach(function (b, k) { b.setAttribute('aria-selected', k === i ? 'true' : 'false'); });
+    explica.innerHTML = '<h3>' + q.t + '</h3><p>' + q.p + '</p><ul>' + q.l.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul>';
+    tela.innerHTML = '<div class="quadro">' + q.html() + '</div>';
+    tela.parentNode.scrollTop = 0;
+    turl.textContent = 'Painel do Lattes Metrics · ' + q.url + ' · dados fictícios';
+  }
+  if (abas && V.resumo) {
+    QUADROS.forEach(function (q, i) {
+      var b = document.createElement('button');
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.textContent = q.aba;
+      b.addEventListener('click', function () { mostraQuadro(i); });
+      abas.appendChild(b);
+    });
+    mostraQuadro(0);
+  }
+  var capesTela = $('#capes-tela');
+  if (capesTela && V.ficha) capesTela.innerHTML = V.ficha;
+
+  // ---- simulação da instalação ----
+  var etapas = $$('#etapas li'), cenas = $$('#sim .cena'), cursor = $('#cursor-sim'), prog = $('#prog-inst'), surl = $('#sim-url');
+  var URLS = ['github.com/LaBiOmicS/lattes-metrics/releases', 'Arquivos · Documentos', 'chrome://extensions', 'chrome://extensions', 'lattes.cnpq.br'];
+  var etapa = -1, autoplay = true, relogio = null;
+  function posCursor(el, dx, dy) {
+    if (!el || !cursor) return;
+    var a = $('#sim').getBoundingClientRect(), b = el.getBoundingClientRect();
+    cursor.style.left = (b.left - a.left + (dx || b.width * 0.7)) + 'px';
+    cursor.style.top = (b.top - a.top + (dy || b.height * 0.55)) + 'px';
+  }
+  function clica() { cursor.classList.remove('clica'); void cursor.offsetWidth; cursor.classList.add('clica'); }
+  function vaiPara(i) {
+    etapa = i;
+    etapas.forEach(function (li, k) { li.classList.toggle('ativa', k === i); li.classList.toggle('feita', k < i); });
+    cenas.forEach(function (c, k) { c.classList.toggle('on', k === i); });
+    surl.textContent = URLS[i];
+    prog.style.width = ((i + 1) / etapas.length * 100) + '%';
+    var dev = $('#chave-dev'), acoes = $('#acoes-2'), vem = $('#cartao-ext-vem'), seletor = $('#seletor');
+    if (i === 0) { setTimeout(function () { posCursor($('#alvo-zip')); setTimeout(clica, 900); }, 200); }
+    if (i === 1) { posCursor($('.arquivos .mf'), 40, 10); }
+    if (i === 2) { dev.classList.remove('liga'); acoes.classList.add('esconde'); setTimeout(function () { posCursor(dev, 18, 10); setTimeout(function () { clica(); dev.classList.add('liga'); acoes.classList.remove('esconde'); }, 950); }, 200); }
+    if (i === 3) {
+      vem.innerHTML = ''; seletor.style.display = 'none';
+      setTimeout(function () { posCursor($('#alvo-carregar')); setTimeout(function () { clica(); seletor.style.display = ''; setTimeout(function () { posCursor($('.seletor .rod span')); setTimeout(function () { clica(); seletor.style.display = 'none'; vem.innerHTML = '<div class="cartao-ext"><img src="img/icone.png" alt=""><div><b>Lattes Metrics</b> <small>JCR, Qualis, SJR &amp; OpenAlex · versão ' + (V.versao || '') + '</small></div><span class="lig"></span></div>'; }, 1000); }, 600); }, 950); }, 200);
+    }
+    if (i === 4) { setTimeout(function () { posCursor($('.menu-ext .pin'), 6, 6); setTimeout(clica, 900); }, 200); }
+  }
+  function proxima() { vaiPara((etapa + 1) % etapas.length); }
+  etapas.forEach(function (li, k) {
+    li.addEventListener('click', function (e) {
+      if (e.target.closest('a, button')) return;
+      autoplay = false; clearInterval(relogio); vaiPara(k);
+    });
+  });
+  if (etapas.length) {
+    var simObs = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (e.isIntersecting && etapa < 0) { vaiPara(0); if (!calmo) relogio = setInterval(function () { if (autoplay) proxima(); }, 5200); }
+      });
+    }, { threshold: .35 });
+    simObs.observe($('#sim'));
+  }
+
+  // ---- revelar ao rolar ----
+  var obs = new IntersectionObserver(function (es) {
+    es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add('visto'); obs.unobserve(e.target); } });
+  }, { threshold: .12 });
+  $$('.revela').forEach(function (el) { obs.observe(el); });
+  var p3 = $('#passos3');
+  if (p3) new IntersectionObserver(function (es, o) { es.forEach(function (e) { if (e.isIntersecting) { p3.style.setProperty('--prog', 1); o.disconnect(); } }); }, { threshold: .4 }).observe(p3);
+
+  // ---- faixa rolante sem emenda ----
+  var trilho = $('#trilho'); if (trilho) trilho.innerHTML += trilho.innerHTML;
+
+  // ---- copiar ----
+  $$('.copiar').forEach(function (b) {
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText(b.getAttribute('data-copiar')).then(function () { b.textContent = 'copiado ✓'; setTimeout(function () { b.textContent = 'copiar'; }, 1600); });
+    });
+  });
+  $$('.js-copiar-bloco').forEach(function (b) {
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText($('#bibtex').innerText).then(function () { b.textContent = 'Copiado ✓'; setTimeout(function () { b.textContent = 'Copiar'; }, 1600); });
+    });
+  });
+
+  // ================= Lattinho =================
+  var FALA = [
+    'Oi! Eu sou o Lattinho, o mascote escondido do Lattes Metrics.',
+    'Sou uma folha de currículo de capelo e óculos, com um gráfico de barras na barriga. Modéstia à parte, um currículo bem avaliado.',
+    'Eu sou um easter egg: fico quietinho dentro da extensão até alguém me chamar.',
+    'No painel do Lattes ou no relatório, digite “lattes” fora de um campo de texto e eu apareço no canto da tela.',
+    'Quem jogou videogame conhece o outro jeito: o código Konami. ↑ ↑ ↓ ↓ ← → ← → B A.',
+    'E tem o jeito secreto: cinco cliques rápidos no título do painel ou do relatório.',
+    'Acordado, eu dou dicas sobre a extensão. E fico por lá, mesmo se você fechar a página, até receber um “Tchau, Lattinho”.',
+    'Quer ver? Esta página também me esconde. Digite “lattes” aqui mesmo, ou clique cinco vezes no logo lá em cima.'
+  ];
+  var bonecoGrande = $('#boneco-grande');
+  if (bonecoGrande && V.lattinho) bonecoGrande.innerHTML = V.lattinho;
+  var fi = 0, txt = $('#fala-txt'), pontos = $('#fala-pontos'), digita = null;
+  pontos.innerHTML = FALA.map(function () { return '<i></i>'; }).join('');
+  function fala(i) {
+    fi = (i + FALA.length) % FALA.length;
+    $$('i', pontos).forEach(function (p, k) { p.classList.toggle('on', k === fi); });
+    clearInterval(digita);
+    var s = FALA[fi], n = 0;
+    if (calmo) { txt.textContent = s; return; }
+    txt.textContent = '';
+    digita = setInterval(function () { n += 2; txt.textContent = s.slice(0, n); if (n >= s.length) clearInterval(digita); }, 28);
+  }
+  $('#fala-segue').addEventListener('click', function () { fala(fi + 1); });
+  $('#fala-volta').addEventListener('click', function () { fala(fi - 1); });
+  bonecoGrande.addEventListener('click', function () { fala(fi + 1); });
+  new IntersectionObserver(function (es, o) { es.forEach(function (e) { if (e.isIntersecting) { fala(0); o.disconnect(); } }); }, { threshold: .4 }).observe($('#lattinho'));
+
+  function confete() {
+    if (calmo) return;
+    var cores = ['#1565C0', '#FFC107', '#009988', '#EE7733', '#EE3377'];
+    for (var i = 0; i < 60; i++) {
+      var c = document.createElement('i');
+      c.className = 'confete';
+      c.style.left = Math.random() * 100 + 'vw';
+      c.style.background = cores[i % cores.length];
+      c.style.animationDuration = (2.2 + Math.random() * 2) + 's';
+      c.style.animationDelay = Math.random() * .5 + 's';
+      c.style.borderRadius = Math.random() > .5 ? '50%' : '2px';
+      document.body.appendChild(c);
+      setTimeout(function (el) { el.remove(); }.bind(null, c), 5000);
+    }
+  }
+  function acordaLattinho() {
+    if ($('#lattinho-flutua')) return;
+    var dicas = V.dicasLattinho && V.dicasLattinho.length ? V.dicasLattinho : FALA;
+    var d = 0;
+    var box = document.createElement('div');
+    box.id = 'lattinho-flutua'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Lattinho');
+    box.innerHTML = '<div class="balao"><div data-dica></div><button type="button" data-outra>Outra dica</button><button type="button" data-tchau>Tchau, Lattinho</button></div>'
+      + '<div class="boneco" title="Clique para outra dica">' + (V.lattinho || '') + '</div>';
+    document.body.appendChild(box);
+    var alvo = $('[data-dica]', box);
+    var mostra = function () { alvo.textContent = d === 0 ? 'Você me achou! 🎉 ' + dicas[0] : dicas[d]; };
+    var outra = function () { d = (d + 1) % dicas.length; mostra(); };
+    mostra();
+    $('[data-outra]', box).addEventListener('click', outra);
+    $('.boneco', box).addEventListener('click', outra);
+    $('[data-tchau]', box).addEventListener('click', function () { box.remove(); });
+    confete();
+  }
+  // gatilhos iguais aos da extensão (report_utils.ligarMascote)
+  var konami = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+  var seq = [], digitado = '';
+  var kLattes = $$('#t-lattes kbd'), kKonami = $$('#t-konami kbd');
+  function acende(lista, n) { lista.forEach(function (k, i) { k.classList.toggle('acesa', i < n); }); }
+  function prefixo(alvo, atual) { for (var n = Math.min(alvo.length, atual.length); n > 0; n--) { if (atual.slice(-n).join() === alvo.slice(0, n).join()) return n; } return 0; }
+  document.addEventListener('keydown', function (e) {
+    var t = e.target;
+    if (t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''))) return;
+    var k = e.key && e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    seq = seq.concat(k).slice(-konami.length);
+    acende(kKonami, prefixo(konami, seq));
+    if (seq.join(',') === konami.join(',')) { seq = []; acordaLattinho(); setTimeout(function () { acende(kKonami, 0); }, 900); }
+    if (k && k.length === 1) {
+      digitado = (digitado + k).slice(-6);
+      acende(kLattes, prefixo('lattes'.split(''), digitado.split('')));
+      if (digitado === 'lattes') { digitado = ''; acordaLattinho(); setTimeout(function () { acende(kLattes, 0); }, 900); }
+    }
+  });
+  var cliques = [];
+  $('#marca').addEventListener('click', function (e) {
+    var agora = Date.now();
+    cliques = cliques.filter(function (t) { return agora - t < 1500; }).concat(agora);
+    if (cliques.length >= 5) { e.preventDefault(); cliques = []; acordaLattinho(); }
+  });
+})();
 </script>
 </body>
 </html>
