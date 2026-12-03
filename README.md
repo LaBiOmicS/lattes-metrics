@@ -323,7 +323,7 @@ Enquanto não há artigo publicado sobre a ferramenta, cite a versão que você 
               Universidade de Mogi das Cruzes}},
   title   = {{Lattes Metrics}: métricas de periódicos e indicadores
              da avaliação CAPES no Currículo Lattes},
-  version = {1.16.0},
+  version = {1.16.1},
   note    = {Versão alfa},
   year    = {2026},
   url     = {https://github.com/LaBiOmicS/lattes-metrics}
