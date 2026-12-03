@@ -257,6 +257,7 @@ function anotarPaginaNova(artigos, highJcr, lowJcr, orientandos) {
   // os desenhados que não casaram (não deveria acontecer) também ficam marcados,
   // senão o observador reprocessaria sem fim
   elementos.forEach(li => li.setAttribute('data-lm-visto', '1'));
+  publicarEtiquetas(fora, highJcr, lowJcr);
   return fora;
 }
 
@@ -739,39 +740,30 @@ function marcarElementoDoArtigo(el, pubInfo, highJcr, lowJcr) {
   if (pubInfo.citeScore) el.setAttribute('data-citescore', pubInfo.citeScore);
 }
 
-function injectJournalAnnotation(
-  elem,
-  issn,
-  journalInfo,
-  highJcr,
-  lowJcr,
-  authorCountStr
-) {
-  const annotElem = document.createElement('span');
-
+// Etiquetas de um artigo como dados ({texto, fundo, cor, peso, dica, classe, margem}):
+// injectJournalAnnotation as desenha na página, e publicarEtiquetas as entrega a outras
+// ferramentas da mesma página (ver publicarEtiquetas).
+function etiquetasDoArtigo(journalInfo, highJcr, lowJcr, authorCountStr) {
   const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
     ? window.LMBibliometrics
     : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
-  const badges = [];
+  const etiquetas = [];
+  const badge = (classe, cor, texto, dica, peso = 'bold') =>
+    ({ texto, fundo: cor, cor: '#ffffff', peso, dica, classe });
+  const fmt = (v, casas) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas }));
 
   // 1. JCR
   if (!journalInfo.impactFactor) {
-    badges.push(`<span style="color: ${COLORS.noJcr}; font-weight: bold; font-size: 11px;">Sem JCR</span>`);
+    etiquetas.push({ texto: 'Sem JCR', cor: COLORS.noJcr, peso: 'bold' });
   } else {
     const ifVal = parseFloat(journalInfo.impactFactor);
     let color = COLORS.lowJcr;
     if (ifVal >= highJcr) color = COLORS.highJcr;
     else if (ifVal >= lowJcr) color = COLORS.midJcr;
-
-    badges.push(`<span style="background-color: ${color}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: bold; font-size: 11px;" title="Fator de Impacto JCR: ${journalInfo.impactFactor}${journalInfo.jcrYear ? ' (' + journalInfo.jcrYear + ')' : ''}">JCR: ${journalInfo.impactFactor}</span>`);
-  }
-
-  const badge = (classe, cor, texto, dica, peso = 'bold') =>
-    `<span class="${classe}" style="background-color: ${cor}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: ${peso}; font-size: 11px;" title="${escHtml(dica)}">${escHtml(texto)}</span>`;
-  const fmt = (v, casas) => (v === null || v === undefined || v === '' ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas }));
-  if (journalInfo.jcrFonte === 'importado' && badges.length) {
-    badges[0] = badges[0].replace('title="Fator de Impacto JCR:', 'title="Fator de Impacto JCR (da planilha importada, o Lattes não informa):');
+    const origem = journalInfo.jcrFonte === 'importado' ? ' (da planilha importada, o Lattes não informa)' : '';
+    etiquetas.push(badge('', color, `JCR: ${journalInfo.impactFactor}`,
+      `Fator de Impacto JCR${origem}: ${journalInfo.impactFactor}${journalInfo.jcrYear ? ' (' + journalInfo.jcrYear + ')' : ''}`));
   }
 
   // 2. Qualis CAPES 2021-2024 (ou o informado pelo próprio CNPq)
@@ -780,9 +772,9 @@ function injectJournalAnnotation(
     const qCor = bio ? bio.qualisCor(q) : '#006655';
     const origem = journalInfo.qualisFonte === 'cnpq' ? 'informado pelo CNPq'
       : journalInfo.qualisFonte === 'importado' ? 'da planilha importada' : 'CAPES, quadriênio 2021-2024';
-    badges.push(badge('lm-metrica-qualis', qCor, `Qualis ${q}`, `Qualis Periódicos ${q} (${origem})`));
+    etiquetas.push(badge('lm-metrica-qualis', qCor, `Qualis ${q}`, `Qualis Periódicos ${q} (${origem})`));
   } else if (bio && bio.fontes()) {
-    badges.push(`<span class="lm-metrica-qualis" style="color: #9E9E9E; font-weight: bold; font-size: 11px;" title="Periódico sem classificação no Qualis 2021-2024">Sem Qualis</span>`);
+    etiquetas.push({ texto: 'Sem Qualis', cor: '#9E9E9E', peso: 'bold', dica: 'Periódico sem classificação no Qualis 2021-2024', classe: 'lm-metrica-qualis' });
   }
 
   // 3. SJR (SCImago) com quartil
@@ -792,11 +784,11 @@ function injectJournalAnnotation(
     const dicaQ = !quart ? '' : journalInfo.quartilSjrOficial
       ? `; quartil oficial ${quart} (planilha importada)`
       : `; ${quart} por grande área ASJC${journalInfo.subarea ? ' (' + journalInfo.subarea + ')' : ''}, percentil ${journalInfo.sjrPct}`;
-    badges.push(badge('lm-metrica-sjr', cor, `SJR ${fmt(journalInfo.sjr, 3)}${quart ? ' · ' + quart : ''}`,
+    etiquetas.push(badge('lm-metrica-sjr', cor, `SJR ${fmt(journalInfo.sjr, 3)}${quart ? ' · ' + quart : ''}`,
       `SCImago Journal Rank ${fmt(journalInfo.sjr, 3)}${dicaQ}`, '500'));
   }
   if (journalInfo.citeScore) {
-    badges.push(badge('', '#607d8b', `CiteScore ${fmt(journalInfo.citeScore, 1)}`, `Scopus CiteScore ${journalInfo.citeScore} (planilha importada)`, '500'));
+    etiquetas.push(badge('', '#607d8b', `CiteScore ${fmt(journalInfo.citeScore, 1)}`, `Scopus CiteScore ${journalInfo.citeScore} (planilha importada)`, '500'));
   }
 
   // 4. Impacto OpenAlex (média de citações em 2 anos) com quartil no campo
@@ -806,10 +798,10 @@ function injectJournalAnnotation(
     const dica = `OpenAlex: média de ${fmt(journalInfo.oaImpacto, 2)} citações por trabalho em 2 anos` +
       (journalInfo.oaPct != null ? `; percentil ${journalInfo.oaPct} em ${journalInfo.oaCampo || 'seu campo'} (${quart})` : '') +
       '. Métrica aberta, comparável ao fator de impacto.';
-    badges.push(badge('lm-metrica-openalex', cor, `OpenAlex ${fmt(journalInfo.oaImpacto, 2)}${quart ? ' · ' + quart : ''}`, dica, '500'));
+    etiquetas.push(badge('lm-metrica-openalex', cor, `OpenAlex ${fmt(journalInfo.oaImpacto, 2)}${quart ? ' · ' + quart : ''}`, dica, '500'));
   }
   if (journalInfo.doaj) {
-    badges.push(badge('lm-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
+    etiquetas.push(badge('lm-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
   }
 
   // 5. Discentes e egressos entre os coautores (ver LMReportUtils.discentesDoArtigo)
@@ -819,13 +811,67 @@ function injectJournalAnnotation(
     const dica = 'Coautor(es) orientado(s) pelo pesquisador: ' + journalInfo.discentes.map(d =>
       `${d.nome} (${(RU.NIVEIS_DISCENTE[d.nivel] || d.nivel)}, ${d.vinculo})`).join('; ')
       + '. Identificado pelo sobrenome e iniciais da citação.';
-    badges.push(badge('', '#EE3377', temDiscente ? '🎓 Discente' : '🎓 Egresso', dica, '500'));
+    etiquetas.push(badge('', '#EE3377', temDiscente ? '🎓 Discente' : '🎓 Egresso', dica, '500'));
   }
 
-  // 5. Autoria
+  // 6. Autoria. rotuloDeAutoria destaca "Primeiro"/"Último" com um <span> colorido: nos
+  // dados, texto e destaque vão separados (posicao, corPosicao).
   if (authorCountStr) {
-    badges.push(`<span style="color: ${COLORS.authorCount}; margin-left: 4px; font-weight: bold; font-size: 11px;">(${authorCountStr})</span>`);
+    const m = /^(.*), <span style="color: ([^;"]+); font-weight: bold;">([^<]+)<\/span>$/.exec(authorCountStr);
+    etiquetas.push(m
+      ? { texto: m[1], posicao: m[3], corPosicao: m[2], cor: COLORS.authorCount, peso: 'bold', margem: true, autoria: true }
+      : { texto: authorCountStr, cor: COLORS.authorCount, peso: 'bold', margem: true, autoria: true });
   }
+  return etiquetas;
+}
+
+function etiquetaHTML(e) {
+  if (e.autoria) {
+    const destaque = e.posicao ? `, <span style="color: ${e.corPosicao}; font-weight: bold;">${escHtml(e.posicao)}</span>` : '';
+    return `<span style="color: ${e.cor}; margin-left: 4px; font-weight: ${e.peso}; font-size: 11px;">(${escHtml(e.texto)}${destaque})</span>`;
+  }
+  const estilo = e.fundo
+    ? `background-color: ${e.fundo}; color: ${e.cor}; padding: 1px 5px; border-radius: 3px; font-weight: ${e.peso}; font-size: 11px;`
+    : `color: ${e.cor};${e.margem ? ' margin-left: 4px;' : ''} font-weight: ${e.peso}; font-size: 11px;`;
+  return `<span${e.classe ? ` class="${e.classe}"` : ''} style="${estilo}"${e.dica ? ` title="${escHtml(e.dica)}"` : ''}>${escHtml(e.texto)}</span>`;
+}
+
+// Entrega as etiquetas de todos os artigos do CV (por seqProducao, a chave da API do CNPq)
+// a outras extensões na mesma página, como o Beautiful Lattes, que redesenha o currículo e
+// esconde a lista original (onde as etiquetas seriam postas). Vai como JSON num
+// <script type="application/json">, que não executa, e um evento avisa da atualização.
+// São só dados: quem lê desenha do seu jeito, sem HTML vindo daqui.
+function publicarEtiquetas(artigos, highJcr, lowJcr) {
+  try {
+    const porSeq = {};
+    artigos.forEach(p => {
+      if (p.seqProducao === undefined || p.seqProducao === null) return;
+      porSeq[p.seqProducao] = etiquetasDoArtigo(p, highJcr, lowJcr, p.authorCountStr);
+    });
+    let el = document.getElementById('lm-etiquetas-artigos');
+    if (!el) {
+      el = document.createElement('script');
+      el.type = 'application/json';
+      el.id = 'lm-etiquetas-artigos';
+      document.documentElement.appendChild(el);
+    }
+    el.textContent = JSON.stringify({ versao: 1, cv: window.LattesMetricsNovo?.idAtual?.() || null, artigos: porSeq });
+    document.dispatchEvent(new CustomEvent('lm-etiquetas-artigos'));
+  } catch (e) {
+    console.warn('Lattes Metrics: não foi possível publicar as etiquetas dos artigos', e);
+  }
+}
+
+function injectJournalAnnotation(
+  elem,
+  issn,
+  journalInfo,
+  highJcr,
+  lowJcr,
+  authorCountStr
+) {
+  const annotElem = document.createElement('span');
+  const badges = etiquetasDoArtigo(journalInfo, highJcr, lowJcr, authorCountStr).map(etiquetaHTML);
 
   annotElem.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">${badges.join(' ')}</span>`;
 

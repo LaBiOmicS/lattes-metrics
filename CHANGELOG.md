@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [Não lançado]
+
+### Novo
+- **Etiquetas dos artigos para outras extensões**: no Lattes novo, as etiquetas de cada artigo (JCR, Qualis, SJR, OpenAlex, DOAJ, discentes e autoria) também são publicadas como dados, por `seqProducao`, num `<script type="application/json" id="lm-etiquetas-artigos">`, com o evento `lm-etiquetas-artigos` a cada atualização. Assim uma extensão que redesenha o currículo, como o Beautiful Lattes, pode mostrá-las. Vão só dados, nada de HTML; o desenho na página continua o mesmo.
+
 ## [1.16.0] — 2026-12-03
 
 Versão alfa.
