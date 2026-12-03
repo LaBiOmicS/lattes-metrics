@@ -21,6 +21,17 @@
         .btn-action.secondary { background: #fff; color: #333; border-color: #ccc; }
         .btn-action.secondary:hover { background: #f0f2f5; }
         .info-card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 10px 12px; font-size: 12px; color: #555; line-height: 1.4; }
+        /* Versão nova (só na instalação manual; scripts/atualizacao.js) */
+        .update { margin-bottom: 12px; padding: 10px 12px; border: 1px solid #F5B7B1; background: #FDECEA; border-radius: 8px; font-size: 12px; color: #444; }
+        .update strong { display: block; font-size: 13px; color: #333; margin-bottom: 4px; }
+        .update ol { margin: 0; padding-left: 18px; }
+        .update li { margin: 2px 0; }
+        .update a, .link { color: #1565C0; font-weight: 600; }
+        .link { border: 0; background: none; padding: 0; font: inherit; text-decoration: underline; cursor: pointer; }
+        .versao { margin-top: 10px; font-size: 11.5px; color: #888; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
+        .versao .link { font-weight: 500; font-size: 11.5px; }
+        .opcao { display: flex; gap: 6px; align-items: center; margin-top: 6px; font-size: 11.5px; color: #666; cursor: pointer; }
+        .opcao input { margin: 0; accent-color: #1565C0; }
     </style>
 </head>
 <body>
@@ -30,6 +41,17 @@
             <h1>Lattes Metrics</h1>
             <span>JCR, Qualis, SJR & OpenAlex</span>
         </div>
+    </div>
+
+    <div id="update" class="update" hidden>
+        <strong id="update-msg"></strong>
+        <ol>
+            <li>Por segurança, faça o <b>Backup (JSON)</b> no banco, aba Dados.</li>
+            <li><a id="update-zip" href="#" target="_blank" rel="noopener noreferrer">Baixe o .zip da versão nova</a>
+                (<a id="update-page" href="#" target="_blank" rel="noopener noreferrer">novidades</a>).</li>
+            <li>Extraia na <b>mesma pasta</b> da instalação, substituindo os arquivos.</li>
+            <li>Clique em <button type="button" id="update-reload" class="link">Recarregar extensão</button>.</li>
+        </ol>
     </div>
 
     <button id="btn-open-propostas" class="btn-action" style="display: none;">
@@ -44,6 +66,15 @@
         <strong>💡 Central Bibliométrica:</strong> Fator de Impacto (JCR), Qualis CAPES 2021–2024, SJR (SCImago) com quartil, impacto OpenAlex e análise de autoria unificados no Currículo Lattes.
     </div>
 
+    <div class="versao">
+        <span id="versao"></span>
+        <button type="button" id="update-now" class="link" hidden>Verificar agora</button>
+    </div>
+    <label class="opcao" id="update-opt" hidden>
+        <input type="checkbox" id="avisoVersao"> Avisar quando houver versão nova
+    </label>
+
+    <script src="scripts/atualizacao.js"></script>
     <script src="scripts/popup.js"></script>
 </body>
 </html>

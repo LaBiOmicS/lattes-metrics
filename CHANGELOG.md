@@ -2,6 +2,11 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [Não publicado]
+
+### Novo
+- **Aviso de versão nova na instalação manual**: no máximo uma vez por dia, a extensão consulta a última versão publicada no GitHub (sem enviar dados). Se houver uma mais nova, o ícone ganha um "1" (o "!" do lembrete do Lattes continua tendo prioridade), o painel do currículo mostra uma faixa com o link do .zip e "Agora não", e o popup traz o passo a passo, o botão "Recarregar extensão", a versão instalada, "Verificar agora" e a opção de desligar o aviso. Instalada pela Chrome Web Store, a extensão não faz essa consulta.
+
 ## [1.16.1] — 2026-12-03
 
 Versão alfa.

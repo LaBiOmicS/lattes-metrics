@@ -2,7 +2,7 @@
 // ~5 MB) e as páginas do CNPq pedem só os periódicos que mostram
 // (LMBibliometrics.precarregar). importScripts só é permitido aqui, na avaliação
 // inicial; o arquivo de dados em si é lido sob demanda, na primeira consulta.
-importScripts('armazenamento.js', 'bibliometrics.js');
+importScripts('armazenamento.js', 'bibliometrics.js', 'atualizacao.js');
 
 function extractMetrics() {
     const pageUrl = window.location.href;
@@ -482,9 +482,12 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 const CHAVE_OPCOES = 'lattes_metrics_settings';
 chrome.runtime.onStartup.addListener(() => { LMArmazenamento.migrar(null, { varrer: true }); });
 
+// Marca do ícone: o lembrete vencido ("!", laranja) tem prioridade sobre a versão nova
+// ("1", vermelho, só na instalação manual; ver atualizacao.js); o título cita os dois.
 function atualizarBadgeDoLembrete() {
-    LMArmazenamento.migrar().then(() => chrome.storage.local.get([CHAVE_OPCOES], (r) => {
+    LMArmazenamento.migrar().then(() => chrome.storage.local.get([CHAVE_OPCOES], async (r) => {
         if (chrome.runtime.lastError || !chrome.action) return;
+        const versao = await LMAtualizacao.guardado().catch(() => null);
         const l = ((r && r[CHAVE_OPCOES]) || {}).lembrete || {};
         const meses = [3, 6, 12, 24].includes(parseInt(l.meses, 10)) ? parseInt(l.meses, 10) : 0;
         let vencido = false, desde = 0;
@@ -495,13 +498,40 @@ function atualizarBadgeDoLembrete() {
             const hojeIso = hoje.toISOString().slice(0, 10);
             vencido = desde >= meses && !(l.adiadoAte && l.adiadoAte > hojeIso);
         }
-        chrome.action.setBadgeText({ text: vencido ? '!' : '' });
-        if (vencido) chrome.action.setBadgeBackgroundColor({ color: '#B26A00' });
-        chrome.action.setTitle({ title: vencido ? `Seu Lattes está há ${desde} meses sem atualização` : 'Lattes Metrics' });
+        const nova = !!(versao && versao.nova);
+        chrome.action.setBadgeText({ text: vencido ? '!' : nova ? '1' : '' });
+        if (vencido || nova) chrome.action.setBadgeBackgroundColor({ color: vencido ? '#B26A00' : '#D93025' });
+        const titulos = [];
+        if (vencido) titulos.push(`Seu Lattes está há ${desde} meses sem atualização`);
+        if (nova) titulos.push(`versão ${versao.ultima} disponível (você tem a ${versao.atual})`);
+        chrome.action.setTitle({ title: titulos.length ? `Lattes Metrics — ${titulos.join(' · ')}` : 'Lattes Metrics' });
     }));
 }
 chrome.runtime.onStartup.addListener(atualizarBadgeDoLembrete);
 chrome.runtime.onInstalled.addListener(atualizarBadgeDoLembrete);
 chrome.runtime.onMessage.addListener((request) => {
     if (request && request.action === 'lembrete_badge') atualizarBadgeDoLembrete();
+});
+
+// ---------------------------------------------------------------------------
+// Aviso de versão nova (atualizacao.js): consulta ao abrir o navegador e ao instalar
+// (no máximo uma vez por dia), e quando o painel ou o popup pedem (ação versao_nova,
+// com forcar no "Verificar agora" do popup). Responde com o resultado.
+// ---------------------------------------------------------------------------
+function verificarVersao(forcar) {
+    return LMAtualizacao.verificar({ forcar: !!forcar }).catch(() => null)
+        .then((info) => { atualizarBadgeDoLembrete(); return info; });
+}
+chrome.runtime.onStartup.addListener(() => { verificarVersao(false); });
+chrome.runtime.onInstalled.addListener(() => { verificarVersao(false); });
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || request.action !== 'versao_nova') return false;
+    verificarVersao(request.forcar).then(sendResponse, () => sendResponse(null));
+    return true;
+});
+// Ligar/desligar o aviso no popup refaz a consulta (ou limpa a marca).
+chrome.storage.onChanged.addListener((mud, area) => {
+    if (area !== 'local' || !mud[CHAVE_OPCOES]) return;
+    const antes = (mud[CHAVE_OPCOES].oldValue || {}).avisoVersao, depois = (mud[CHAVE_OPCOES].newValue || {}).avisoVersao;
+    if (antes !== depois) verificarVersao(false);
 });

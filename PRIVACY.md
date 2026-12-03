@@ -35,8 +35,19 @@ Dois recursos opcionais, **desligados por padrão**, falam direto do seu navegad
 | Consulta online | OpenAlex e Crossref | DOIs dos artigos e o ORCID do currículo aberto (dados públicos) |
 | Análise com IA | Google Gemini (com a **sua** chave de API) | Só indicadores agregados (contagens, taxas e médias por quadriênio CAPES e os indicadores da ficha da área). **Nenhum** nome, título, periódico, coautor ou o currículo. Você vê o pacote antes de enviar. |
 
-Esses serviços têm as próprias políticas de privacidade. Sem esses recursos ligados, a extensão
-não envia nada para fora do navegador.
+Esses serviços têm as próprias políticas de privacidade.
+
+### Aviso de versão nova (só na instalação manual)
+
+Instalada pelo arquivo `.zip` (e não pela Chrome Web Store), a extensão não recebe as
+atualizações do Chrome. Por isso, no máximo uma vez por dia, ela consulta
+`api.github.com/repos/LaBiOmicS/lattes-metrics/releases/latest` para saber qual é a última versão
+publicada. A consulta **não leva nenhum dado** seu nem de currículos (sem cookies); o GitHub vê
+apenas o endereço IP, como em qualquer acesso. O resultado (número da versão e data da consulta)
+fica em `chrome.storage.local` (`lm_atualizacao`). Vem ligado e é desligado no popup, em "Avisar
+quando houver versão nova". Instalada pela Chrome Web Store, a extensão não faz essa consulta.
+
+Fora isso, sem os recursos acima ligados, a extensão não envia nada para fora do navegador.
 
 ## Permissões
 
@@ -59,4 +70,6 @@ CNPq reviewers, the CNPq pages you already have access to), stores everything in
 `chrome.storage.local`, and talks to third parties only through two **opt-in** features:
 open citation lookup (OpenAlex/Crossref: DOIs and ORCID, which are public) and AI analysis
 (Google Gemini with **your own** API key: aggregated indicators only — no names, titles,
-journals, co-authors or the CV itself). Contact: https://github.com/LaBiOmicS/lattes-metrics/issues
+journals, co-authors or the CV itself). Manually installed copies (not the Chrome Web Store one)
+also ask GitHub's public API for the latest release at most once a day, sending no user or CV data;
+this can be turned off in the popup. Contact: https://github.com/LaBiOmicS/lattes-metrics/issues

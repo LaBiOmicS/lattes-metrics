@@ -996,6 +996,41 @@ function montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr) {
 }
 
 // ---------------------------------------------------------------------------
+// Aviso de versão nova da extensão (só na instalação manual). O background consulta o
+// GitHub no máximo uma vez por dia (atualizacao.js) e responde à ação versao_nova; aqui
+// só se desenha a faixa no topo do painel. "Agora não" esconde o aviso desta versão (o
+// popup e o "1" no ícone continuam lembrando).
+// ---------------------------------------------------------------------------
+function mostrarAvisoDeVersao(raiz) {
+  if (!raiz) return;
+  try {
+    chrome.runtime.sendMessage({ action: 'versao_nova' }, (info) => {
+      void chrome.runtime.lastError;
+      const antigo = raiz.querySelector('#lm-versao-nova');
+      if (antigo) antigo.remove();
+      if (!info || !info.nova || !/^[\d.]+$/.test(info.ultima || '')) return;
+      chrome.storage.local.get(['lm_atualizacao_dispensada'], (r) => {
+        if (chrome.runtime.lastError || (r && r.lm_atualizacao_dispensada === info.ultima)) return;
+        const caixa = document.createElement('div');
+        caixa.id = 'lm-versao-nova';
+        caixa.className = 'no-print lm-nao-exportar';
+        caixa.style.cssText = 'margin: 8px 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; background: #FDECEA; border: 1px solid #F5B7B1;';
+        caixa.innerHTML = `<span>🆕 A versão <b>${escHtml(info.ultima)}</b> da Lattes Metrics está disponível (você tem a ${escHtml(info.atual)}).</span>`
+          + `<a href="${escHtml(info.zip)}" target="_blank" rel="noopener" style="font-weight: bold; color: #1565C0;">Baixar o .zip</a>`
+          + `<a href="${escHtml(info.pagina)}" target="_blank" rel="noopener" style="color: #1565C0;">Novidades</a>`
+          + `<span style="color: #666; font-size: 12px;">Faça um backup do banco, extraia na mesma pasta da extensão e recarregue-a pelo popup.</span>`
+          + `<button type="button" data-dispensar class="lm-icon-btn" style="width: auto; height: auto; padding: 3px 10px; font-size: 12px;">Agora não</button>`;
+        caixa.querySelector('[data-dispensar]').addEventListener('click', () => {
+          chrome.storage.local.set({ lm_atualizacao_dispensada: info.ultima });
+          caixa.remove();
+        });
+        raiz.insertBefore(caixa, raiz.firstChild);
+      });
+    });
+  } catch (e) { /* extensão recarregada */ }
+}
+
+// ---------------------------------------------------------------------------
 // Lembrete de atualização do Lattes. Só com o lembrete ligado no ⚙. No CV que o
 // pesquisador marcou como seu, grava a data "Última atualização do currículo em";
 // em qualquer CV, se essa data passou do prazo, mostra o aviso no topo do painel.
@@ -1300,6 +1335,8 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 
   // Lembrete de atualização do próprio Lattes (⚙ → Lembrete).
   mostrarLembreteLattes(reportContent, nameLink).catch(() => {});
+  // Versão nova da extensão (só na instalação manual; atualizacao.js).
+  mostrarAvisoDeVersao(reportContent);
 
   // Ficha da área CAPES: a mesma escolha de área do relatório (avaliacao.areas).
   ligarFichaCapes(reportContent.querySelector('#lm-ficha-capes'), {

@@ -74,12 +74,14 @@ A extensão **ainda não está na Chrome Web Store**. Por enquanto, a instalaç�
 
 ### Atualizar para uma nova versão
 
-Instalada pelo arquivo, a extensão não se atualiza sozinha. Para atualizar **sem perder o banco de currículos**:
+Instalada pelo arquivo, a extensão não se atualiza sozinha, mas avisa quando sai uma versão nova: o ícone ganha um **1** vermelho, o painel do currículo mostra uma faixa com o link e o popup traz o passo a passo e o botão **Recarregar extensão**. Para isso ela consulta a página de versões do GitHub no máximo uma vez por dia, sem enviar nenhum dado seu; dá para desligar em **Avisar quando houver versão nova**, no popup.
+
+Para atualizar **sem perder o banco de currículos**:
 
 1. No **banco** (ícone da extensão), aba **Dados**, clique em **Backup (JSON)**.
 2. Baixe o `lattes-metrics.zip` mais recente.
 3. Apague o conteúdo da pasta da instalação e extraia os arquivos novos **na mesma pasta**.
-4. Em `chrome://extensions`, clique em ↻ (recarregar) no cartão do Lattes Metrics e recarregue as abas do Lattes.
+4. Clique em **Recarregar extensão** no popup (ou em ↻ no cartão do Lattes Metrics em `chrome://extensions`) e recarregue as abas do Lattes.
 
 > [!IMPORTANT]
 > Carregar a versão nova de **outra pasta** faz o Chrome tratá-la como outra extensão, com o banco vazio. Nesse caso, use **Restaurar (JSON)** com o backup do passo 1.
@@ -234,6 +236,7 @@ Política completa: [`PRIVACY.md`](PRIVACY.md).
 - **Cálculo local.** A extensão não tem servidor, conta nem cadastro. Currículos, banco e configurações ficam no armazenamento do navegador (`chrome.storage`), e as bases de periódicos vêm dentro dela.
 - **Consultas abertas, só se você ligar.** O índice H em fontes abertas (⚙ → "Consultar OpenAlex e Crossref") envia a esses serviços apenas os DOIs dos artigos e o ORCID, que já são públicos. Vem desligado.
 - **Lattes completo pela API do CNPq.** O 🧾 pede o currículo à API pública do próprio Lattes (busca-cv-lattes-api.cnpq.br), a mesma que o novo Lattes usa. Só vai o ID Lattes, que é público, e os arquivos ficam no seu computador.
+- **Aviso de versão nova (só na instalação manual).** Uma vez por dia, a extensão pergunta à API do GitHub qual é a última versão publicada. Não vai nenhum dado seu nem de currículos; dá para desligar no popup. Instalada pela Chrome Web Store, ela não faz essa consulta.
 - **IA com a sua chave, só se você ligar.** A análise com IA (⚙ → "Análise com IA") envia ao Google Gemini, com a chave do próprio usuário e só ao clicar em gerar, o pacote de indicadores agregados da autoavaliação: nenhum nome, título, periódico ou coautor. Você vê o pacote antes de enviar.
 
 ---

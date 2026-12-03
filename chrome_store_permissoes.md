@@ -106,6 +106,10 @@
 >   citation figures of the researcher's ResearcherID / Web of Science profile (only on those
 >   two hosts, listed in `host_permissions`).
 > * `downloads` — see below.
+> * Background service worker, release check — only for manually installed copies: it asks
+>   GitHub's public releases API whether a newer version exists (no user data sent). It does nothing
+>   when the extension was installed from the Chrome Web Store (the manifest then has an
+>   `update_url`), so the store build never makes this request. No extra permission.
 
 --------------------------------------------------
 
