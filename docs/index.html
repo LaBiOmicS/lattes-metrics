@@ -322,10 +322,17 @@ footer a:hover { color: var(--azul); }
 @keyframes sobe { from { opacity: 0; transform: translateY(22px); } to { opacity: 1; transform: none; } }
 .revela.d1 { transition-delay: .1s; } .revela.d2 { transition-delay: .2s; } .revela.d3 { transition-delay: .3s; }
 
+/* Com "reduzir animações" ligado no sistema, a página fica parada; o botão
+   #liga-animacoes (só nesse caso) põe a classe .anima no <html> e libera tudo. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
-  .revela { opacity: 1; transform: none; }
+  html:not(.anima) *, html:not(.anima) *::before, html:not(.anima) *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  html:not(.anima) .revela { opacity: 1; transform: none; }
 }
+#liga-animacoes { position: fixed; left: 16px; bottom: 16px; z-index: 101; display: none; align-items: center; gap: 6px;
+  padding: 8px 14px; border: 1px solid #c5cae9; border-radius: 999px; background: #fff; color: #1565C0;
+  font: 600 .85rem/1 inherit; box-shadow: 0 4px 14px rgba(0,0,0,.12); cursor: pointer; }
+#liga-animacoes:hover { background: #E3F2FD; }
+@media (prefers-reduced-motion: reduce) { #liga-animacoes { display: inline-flex; } }
 </style>
 </head>
 <body>
@@ -675,7 +682,11 @@ footer a:hover { color: var(--azul); }
 (function () {
   'use strict';
   var V = window.VITRINE || {};
-  var calmo = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var reduz = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+  var animarMesmo = false;
+  try { animarMesmo = localStorage.getItem('lm-animar') === '1'; } catch (e) {}
+  if (reduz && animarMesmo) document.documentElement.classList.add('anima');
+  var calmo = reduz && !animarMesmo;
   var $ = function (s, r) { return (r || document).querySelector(s); };
   var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
   function cabecalhoPainel() {
@@ -973,6 +984,23 @@ footer a:hover { color: var(--azul); }
     var agora = Date.now();
     cliques = cliques.filter(function (t) { return agora - t < 1500; }).concat(agora);
     if (cliques.length >= 5) { e.preventDefault(); cliques = []; acordaLattinho(); }
+  });
+})();
+</script>
+<button id="liga-animacoes" type="button" hidden></button>
+<script>
+(function () {
+  // Só aparece com "reduzir animações" ligado no sistema (ver o CSS); a escolha fica no navegador.
+  var b = document.getElementById('liga-animacoes');
+  var ligado = false;
+  try { ligado = localStorage.getItem('lm-animar') === '1'; } catch (e) {}
+  b.hidden = false;
+  b.textContent = ligado ? '⏸ Reduzir animações' : '▶ Ativar animações';
+  b.title = ligado ? 'Volta a seguir a preferência do sistema por menos movimento'
+                   : 'Seu sistema pede menos movimento, por isso a página está parada. Clique para ver as animações.';
+  b.addEventListener('click', function () {
+    try { ligado ? localStorage.removeItem('lm-animar') : localStorage.setItem('lm-animar', '1'); } catch (e) {}
+    location.reload();
   });
 })();
 </script>
