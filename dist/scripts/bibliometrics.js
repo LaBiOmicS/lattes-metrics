@@ -24,7 +24,7 @@
 (function (raiz) {
     'use strict';
 
-    const STORAGE_KEY = 'jcr_custom_bibliometrics';
+    const STORAGE_KEY = 'lm_custom_bibliometrics';
     const ESTRATOS = ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C'];
 
     // Posições do registro em data/periodicos.js (ver build_journal_db.montar)
@@ -37,7 +37,7 @@
     let customPronto = null;  // Promise da leitura das planilhas importadas
 
     // Modo parcial (páginas do CNPq): só os periódicos já pedidos ao service worker.
-    // base tem o mesmo formato de JCRPeriodicosDados; titulos traz os títulos que o
+    // base tem o mesmo formato de LMPeriodicosDados; titulos traz os títulos que o
     // service worker resolveu; os dois Sets marcam o que já foi consultado.
     let parcial = null;
 
@@ -46,11 +46,11 @@
     }
 
     function dados() {
-        return raiz.JCRPeriodicosDados || (parcial && parcial.base) || null;
+        return raiz.LMPeriodicosDados || (parcial && parcial.base) || null;
     }
 
     function baseCompleta() {
-        return !!raiz.JCRPeriodicosDados;
+        return !!raiz.LMPeriodicosDados;
     }
 
     // Normaliza ISSN para 8 caracteres sem hífen em maiúsculas (ex: '2161-783x' -> '2161783X')
@@ -158,7 +158,7 @@
         return out;
     }
 
-    const JCRBibliometrics = {
+    const LMBibliometrics = {
         ESTRATOS: ESTRATOS,
         CORES_QUALIS: {
             'A1': '#006655', 'A2': '#009988', 'A3': '#0077BB', 'A4': '#33BBEE',
@@ -266,7 +266,7 @@
             const pedido = enviarMensagem({ action: 'periodicos_consultar', issns: [...issns], titulos: [...titulos] })
                 .then(resp => {
                     if (!resp.ok) {
-                        console.warn('[JCRBibliometrics] Base de periódicos indisponível:', resp.error || resp);
+                        console.warn('[LMBibliometrics] Base de periódicos indisponível:', resp.error || resp);
                         return false;
                     }
                     mesclarParcial(resp);
@@ -303,7 +303,7 @@
          * planilhas importadas ficam na página.
          */
         extrair: function (issns, titulos) {
-            const d = raiz.JCRPeriodicosDados;
+            const d = raiz.LMPeriodicosDados;
             if (!d) return null;
             const fora = {
                 meta: { versao: d.versao, fontes: d.fontes, estratos: d.estratos,
@@ -482,12 +482,12 @@
         }
     };
 
-    JCRBibliometrics.carregarCustomizado();
+    LMBibliometrics.carregarCustomizado();
 
-    raiz.JCRBibliometrics = JCRBibliometrics;
+    raiz.LMBibliometrics = LMBibliometrics;
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = JCRBibliometrics;
-        module.exports.JCRBibliometrics = JCRBibliometrics;
+        module.exports = LMBibliometrics;
+        module.exports.LMBibliometrics = LMBibliometrics;
     }
 
 })(typeof window !== 'undefined' ? window : globalThis);

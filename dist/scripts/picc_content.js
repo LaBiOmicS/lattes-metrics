@@ -8,11 +8,11 @@
     }
 
     // Acesso ao banco de dados.
-    // O manifest injeta db_tools.js ANTES deste script, portanto window.JCRDBTools sempre existe.
+    // O manifest injeta db_tools.js ANTES deste script, portanto window.LMDBTools sempre existe.
     // Os fallbacks diretos para chrome.storage foram removidos: gravavam em chaves erradas
     // (descartando registros de CV silenciosamente) e ignoravam o parâmetro isProcessoOnly.
     function dbUnavailable(op) {
-        console.error(`[piccTools] JCRDBTools indisponível: operação "${op}" abortada.`);
+        console.error(`[piccTools] LMDBTools indisponível: operação "${op}" abortada.`);
         const statusLabel = document.getElementById('picc-tools-status');
         if (statusLabel) {
             statusLabel.innerText = 'Erro interno: módulo de banco de dados não carregado. Recarregue a página.';
@@ -21,17 +21,17 @@
     }
 
     async function safeGetDB(isProcessoOnly = true) {
-        if (window.JCRDBTools && typeof window.JCRDBTools.getDB === 'function') {
-            return await window.JCRDBTools.getDB(isProcessoOnly);
+        if (window.LMDBTools && typeof window.LMDBTools.getDB === 'function') {
+            return await window.LMDBTools.getDB(isProcessoOnly);
         }
         dbUnavailable('getDB');
         return [];
     }
 
     async function safeSaveDB(recordToSave) {
-        if (window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
+        if (window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
             const records = Array.isArray(recordToSave) ? recordToSave : [recordToSave];
-            await window.JCRDBTools.saveCVs(records);
+            await window.LMDBTools.saveCVs(records);
             return;
         }
         dbUnavailable('saveCVs');
@@ -49,7 +49,7 @@
     let cvSyncRemovals = null; // Set<key> (chaves antigas de registros que ganharam lattesId)
 
     function piccKeyOf(rec) {
-        return window.JCRDBTools._piccCvStorageKey(rec);
+        return window.LMDBTools._piccCvStorageKey(rec);
     }
 
     async function beginCvSyncBatch() {
@@ -57,9 +57,9 @@
         cvSyncByName = new Map();
         cvSyncDirty = new Map();
         cvSyncRemovals = new Set();
-        if (!(window.JCRDBTools && typeof window.JCRDBTools.getPiccCVs === 'function')) return;
+        if (!(window.LMDBTools && typeof window.LMDBTools.getPiccCVs === 'function')) return;
         try {
-            const existing = await window.JCRDBTools.getPiccCVs();
+            const existing = await window.LMDBTools.getPiccCVs();
             existing.forEach(rec => {
                 if (!rec || rec.isProcesso) return;
                 const entry = { key: piccKeyOf(rec), rec };
@@ -143,8 +143,8 @@
             if (removals.length > 0 && chrome.storage?.local) {
                 await new Promise(r => chrome.storage.local.remove(removals, r));
             }
-            if (dirty.length > 0 && window.JCRDBTools && typeof window.JCRDBTools.savePiccCVs === 'function') {
-                await window.JCRDBTools.savePiccCVs(dirty);
+            if (dirty.length > 0 && window.LMDBTools && typeof window.LMDBTools.savePiccCVs === 'function') {
+                await window.LMDBTools.savePiccCVs(dirty);
             }
         } catch (e) {
             console.warn('[piccTools] Erro ao gravar lote de CVs do piccTools:', e);
@@ -152,7 +152,7 @@
     }
 
     // Move conteúdos pesados (HTML de pareceres, base64 de anexos e do PDF, HTML do CV
-    // congelado) do registro da proposta para a chave dedicada jcr_proc_blob:<processId>.
+    // congelado) do registro da proposta para a chave dedicada lm_proc_blob:<processId>.
     // Sem isso, todo getDB() — que lê o storage inteiro — teria de desserializar megabytes
     // de base64 embutidos em cada proposta. O visualizador recarrega sob demanda.
     async function detachHeavyBlobs(record) {
@@ -179,9 +179,9 @@
         if (record.producoesHtml) { blobs.producoes = record.producoesHtml; delete record.producoesHtml; }
         if (record.pdfData) { blobs.pdfData = record.pdfData; delete record.pdfData; }
 
-        if (Object.keys(blobs).length > 0 && window.JCRDBTools && typeof window.JCRDBTools.saveProcBlobs === 'function') {
+        if (Object.keys(blobs).length > 0 && window.LMDBTools && typeof window.LMDBTools.saveProcBlobs === 'function') {
             try {
-                await window.JCRDBTools.saveProcBlobs(record.processId, blobs);
+                await window.LMDBTools.saveProcBlobs(record.processId, blobs);
             } catch (e) {
                 console.warn('[piccTools] Falha ao salvar conteúdos da proposta:', record.processId, e);
             }
@@ -294,20 +294,20 @@
     // divergirem, o mesmo pesquisador deixa de ser reconhecido entre a proposta e o
     // banco de CVs.
     function normalizeName(str) {
-        const DBm = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+        const DBm = (typeof window !== 'undefined') ? window.LMDBTools : null;
         return (DBm && typeof DBm.normalizeName === 'function') ? DBm.normalizeName(str) : '';
     }
 
     function isValidBolsa(b) {
-        const P = (typeof window !== 'undefined') ? window.JCRPiccParser : null;
+        const P = (typeof window !== 'undefined') ? window.LMPiccParser : null;
         return P ? P._ehBolsaValida(b) : false;
     }
 
     function makeSelfContainedHtml(htmlText, baseUrl) {
-        if (window.JCRReportUtils && typeof window.JCRReportUtils.makeSelfContainedHtml === 'function') {
-            return window.JCRReportUtils.makeSelfContainedHtml(htmlText, baseUrl);
+        if (window.LMReportUtils && typeof window.LMReportUtils.makeSelfContainedHtml === 'function') {
+            return window.LMReportUtils.makeSelfContainedHtml(htmlText, baseUrl);
         }
-        console.warn('[piccTools] JCRReportUtils.makeSelfContainedHtml indisponível.');
+        console.warn('[piccTools] LMReportUtils.makeSelfContainedHtml indisponível.');
         return htmlText || '';
     }
 
@@ -341,13 +341,13 @@
     }
 
     // Helper to format project folder path: Downloads/piccData/<ProcessId> - <NomeProponente>/
-    // Implementacao unica em JCRDBTools._projectFolderPath (db_tools.js), para que a
+    // Implementacao unica em LMDBTools._projectFolderPath (db_tools.js), para que a
     // gravacao e as mensagens do relatorio apontem sempre para a mesma pasta.
     function getProjectFolderPath(item) {
-        if (window.JCRDBTools && typeof window.JCRDBTools._projectFolderPath === 'function') {
-            return window.JCRDBTools._projectFolderPath(item);
+        if (window.LMDBTools && typeof window.LMDBTools._projectFolderPath === 'function') {
+            return window.LMDBTools._projectFolderPath(item);
         }
-        console.warn('[piccTools] JCRDBTools._projectFolderPath indisponivel.');
+        console.warn('[piccTools] LMDBTools._projectFolderPath indisponivel.');
         return 'piccData/processo';
     }
 
@@ -484,7 +484,7 @@
     // Helper to fetch and parse process details directly from PDF arrayBuffer
     async function parseProcessFromPDF(arrayBuffer, pdfUrl) {
         // A leitura do PDF mora em picc_parser.js.
-        const P = (typeof window !== 'undefined') ? window.JCRPiccParser : null;
+        const P = (typeof window !== 'undefined') ? window.LMPiccParser : null;
         if (!P) throw new Error("picc_parser.js nao carregado");
         const itensPdf = await P.itensDoPdf(arrayBuffer);
         if (!itensPdf) throw new Error("pdfjsLib não disponível");
@@ -524,7 +524,7 @@
         // Acha o proponente na tabela da equipe pelo nome (o PDF nao traz o ID dele). Usa
         // a regra de nomes do banco (_nomesCompativeis); a comparacao que havia aqui, por
         // letras, casava "Ana Silva" com "Luciana Silva" e herdava o ID Lattes errado.
-        const DBn = window.JCRDBTools;
+        const DBn = window.LMDBTools;
         const normPropName = normalizeName(propName);
         if (normPropName) {
             const compativeis = (a, b) => (DBn && typeof DBn._nomesCompativeis === 'function')
@@ -723,8 +723,8 @@
             if (!htmlText) return vazio;
             // Os DOIs vivem em onclick="abrirDOI(...)" e makeSelfContainedHtml remove
             // todos os on*: sem converter ANTES, o DOI sumiria da copia salva.
-            const comDoi = (window.JCRProducoes && typeof window.JCRProducoes.converterLinksDoi === 'function')
-                ? window.JCRProducoes.converterLinksDoi(htmlText)
+            const comDoi = (window.LMProducoes && typeof window.LMProducoes.converterLinksDoi === 'function')
+                ? window.LMProducoes.converterLinksDoi(htmlText)
                 : htmlText;
             return { html: makeSelfContainedHtml(comDoi, link), bruto: comCharsetUtf8(htmlText) };
         } catch (e) {
@@ -733,12 +733,12 @@
         }
     }
 
-    // Resultado e justificativa do parecer. Implementacao unica em JCRDBTools
+    // Resultado e justificativa do parecer. Implementacao unica em LMDBTools
     // (db_tools.js), carregado antes deste script, porque o relatorio da proposta
     // tambem precisa dela para completar pareceres importados antes desta leitura.
     function extrairAvaliacaoAdHoc(htmlText) {
-        return (window.JCRDBTools && typeof window.JCRDBTools._lerAvaliacaoParecer === 'function')
-            ? window.JCRDBTools._lerAvaliacaoParecer(htmlText)
+        return (window.LMDBTools && typeof window.LMDBTools._lerAvaliacaoParecer === 'function')
+            ? window.LMDBTools._lerAvaliacaoParecer(htmlText)
             : { resultado: '', justificativa: '' };
     }
 
@@ -798,8 +798,8 @@
     // piccTools comeca desabilitado: so age quando o usuario liga explicitamente.
     async function piccEstaDesabilitado() {
         if (typeof chrome === 'undefined' || !chrome.storage?.local) return false;
-        const res = await new Promise(r => chrome.storage.local.get(['jcr_picctools_disabled'], r));
-        return (res && res.jcr_picctools_disabled !== undefined) ? !!res.jcr_picctools_disabled : true;
+        const res = await new Promise(r => chrome.storage.local.get(['lm_picctools_disabled'], r));
+        return (res && res.lm_picctools_disabled !== undefined) ? !!res.lm_picctools_disabled : true;
     }
 
     // Baixa o PDF pelo service worker (evita CORS) e cai para um fetch direto se preciso.
@@ -901,7 +901,7 @@
             }
             // Qual coluna e a da chamada quem decide e o leitor, com a mesma regra que
             // a extracao da carteira usa — antes esta funcao tinha a sua propria copia.
-            const idx = window.JCRPiccParser.colunasDaPlanilha(
+            const idx = window.LMPiccParser.colunasDaPlanilha(
                 cabecalho.map(c => (c.innerText || c.textContent || ''))).chamada;
             if (idx === -1) return '';
 
@@ -920,7 +920,7 @@
     }
 
     async function guardarChamada(valor) {
-        const DB = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+        const DB = (typeof window !== 'undefined') ? window.LMDBTools : null;
         if (!DB || typeof DB.setPiccChamada !== 'function') return;
         try {
             await DB.setPiccChamada(chamadaColunaAtual, valor);
@@ -945,7 +945,7 @@
         if (daColuna) chamadaColunaAtual = daColuna;
 
         let guardado = '';
-        const DB = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+        const DB = (typeof window !== 'undefined') ? window.LMDBTools : null;
         if (DB && typeof DB.getPiccChamadas === 'function') {
             try {
                 const mapa = await DB.getPiccChamadas();
@@ -1185,7 +1185,7 @@
         }
     }
 
-    const CA_AUTH_KEY = 'jcr_ca_member_auth';
+    const CA_AUTH_KEY = 'lm_ca_member_auth';
     const CA_AUTH_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 1 week (7 days)
 
     // Save CA member authorization key when accessing Planilha de Julgamento
@@ -1208,7 +1208,7 @@
     // A verificacao da autorizacao de membro do CA mora em db_tools, que tambem
     // precisa dela no relatorio. A chave e a mesma (CA_AUTH_KEY).
     async function isCaMemberAuthValid() {
-        const DBm = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+        const DBm = (typeof window !== 'undefined') ? window.LMDBTools : null;
         if (!DBm || typeof DBm.isCaMemberAuthValid !== 'function') return false;
         return DBm.isCaMemberAuthValid();
     }
@@ -1238,7 +1238,7 @@
     // deduplicacao das linhas repetidas) e renderCVReport monta o relatorio. As secoes
     // sem dados — equipe, coautoria, patentes, eventos — se omitem sozinhas.
     function gerarRelatorioDaPaginaDeProducoes(botao) {
-        const DB = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+        const DB = (typeof window !== 'undefined') ? window.LMDBTools : null;
         if (!DB || typeof DB._cvDataDeProducoes !== 'function' || typeof DB.renderCVReport !== 'function') {
             alert('As ferramentas do Lattes Metrics não foram carregadas nesta página.');
             return;
@@ -1253,8 +1253,8 @@
             try {
                 dados = DB._cvDataDeProducoes(null, document.documentElement.outerHTML);
                 // Métricas dos periódicos: a base fica no service worker.
-                if (dados && window.JCRReportUtils && window.JCRReportUtils.garantirMetricas) {
-                    await window.JCRReportUtils.garantirMetricas(dados.publications);
+                if (dados && window.LMReportUtils && window.LMReportUtils.garantirMetricas) {
+                    await window.LMReportUtils.garantirMetricas(dados.publications);
                 }
             } catch (e) {
                 console.warn('[piccTools] Falha ao ler as produções desta página:', e);
@@ -1316,9 +1316,9 @@
         // Check if piccTools is disabled (Defaults to true/disabled unless explicitly set to false by user)
         let isPiccDisabled = true;
         if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-            const res = await new Promise(r => chrome.storage.local.get(['jcr_picctools_disabled'], r));
-            if (res && res.jcr_picctools_disabled !== undefined) {
-                isPiccDisabled = !!res.jcr_picctools_disabled;
+            const res = await new Promise(r => chrome.storage.local.get(['lm_picctools_disabled'], r));
+            if (res && res.lm_picctools_disabled !== undefined) {
+                isPiccDisabled = !!res.lm_picctools_disabled;
             }
         }
 
@@ -1423,7 +1423,7 @@
 
                 const iconToggle = createJcrToggleIcon(true, (newDisabledState) => {
                     if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-                        chrome.storage.local.set({ jcr_picctools_disabled: newDisabledState }, () => {
+                        chrome.storage.local.set({ lm_picctools_disabled: newDisabledState }, () => {
                             renderToolbar(newDisabledState);
                         });
                     } else {
@@ -1630,8 +1630,8 @@
             viewDbBtn.onmouseover = () => viewDbBtn.style.backgroundColor = '#d68910';
             viewDbBtn.onmouseout = () => viewDbBtn.style.backgroundColor = '#f39c12';
             viewDbBtn.addEventListener('click', () => {
-                if (window.JCRDBTools) {
-                    window.JCRDBTools.viewDB(null, { processOnly: true });
+                if (window.LMDBTools) {
+                    window.LMDBTools.viewDB(null, { processOnly: true });
                 } else {
                     alert("dbTools não carregado.");
                 }
@@ -1643,7 +1643,7 @@
             // Add Lattes Metrics icon button at far right
             const iconToggle = createJcrToggleIcon(false, (newDisabledState) => {
                 if (typeof chrome !== 'undefined' && chrome.storage?.local) {
-                    chrome.storage.local.set({ jcr_picctools_disabled: newDisabledState }, () => {
+                    chrome.storage.local.set({ lm_picctools_disabled: newDisabledState }, () => {
                         renderToolbar(newDisabledState);
                     });
                 } else {
@@ -1727,7 +1727,7 @@
         // qual — mora em picc_parser.js, junto com o resto da leitura da Plataforma.
         const textosDoCabecalho = Array.from(table.querySelectorAll('thead th, thead td'))
             .map(th => (th.innerText || th.textContent || ''));
-        const colIndexes = window.JCRPiccParser.colunasDaPlanilha(textosDoCabecalho);
+        const colIndexes = window.LMPiccParser.colunasDaPlanilha(textosDoCabecalho);
 
         // Parse requested process list from filter input if provided (space-separated)
         const filterInput = document.getElementById('picc-process-filter-input');
@@ -2024,7 +2024,7 @@
                     existing.lattesId = lattesId || existing.lattesId || '';
                     // Reimportar atualiza os dados, mas nao apaga o que foi corrigido a mao
                     // no relatorio (membros acrescentados, editados ou removidos).
-                    const DBm = (typeof window !== 'undefined') ? window.JCRDBTools : null;
+                    const DBm = (typeof window !== 'undefined') ? window.LMDBTools : null;
                     existing.proponente = (DBm && typeof DBm.mesclarProponente === 'function')
                         ? DBm.mesclarProponente(item.proponente, existing.proponente)
                         : item.proponente;

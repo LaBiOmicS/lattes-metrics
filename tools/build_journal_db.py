@@ -328,7 +328,7 @@ def main():
         "// Gerado por tools/build_journal_db.py. Não editar à mão.\n"
         f"// Fontes: {base['fontes']['qualis']}; {base['fontes']['sjr']}; {base['fontes']['openalex']}.\n"
         "(function (raiz) {\n"
-        f"  raiz.JCRPeriodicosDados = JSON.parse({json.dumps(corpo, ensure_ascii=False)});\n"
+        f"  raiz.LMPeriodicosDados = JSON.parse({json.dumps(corpo, ensure_ascii=False)});\n"
         "})(typeof window !== 'undefined' ? window : globalThis);\n",
         encoding="utf-8",
     )

@@ -91,7 +91,7 @@ def main():
     os.makedirs(os.path.dirname(os.path.abspath(destino)), exist_ok=True)
     with open(destino, 'w', encoding='utf-8') as f:
         f.write('// Gerado por tools/fichas_capes.py a partir de tools/fichas_capes_indicadores.json. Não editar à mão.\n')
-        f.write('(function (raiz) {\n  raiz.JCRFichasCapes = ')
+        f.write('(function (raiz) {\n  raiz.LMFichasCapes = ')
         f.write(json.dumps(dados, ensure_ascii=False, separators=(',', ':')))
         f.write(';\n})(typeof window !== "undefined" ? window : globalThis);\n')
     for a in areas:

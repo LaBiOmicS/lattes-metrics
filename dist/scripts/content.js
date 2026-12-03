@@ -1,6 +1,6 @@
 // Private metrics have been moved to private_tools.js
-let COLORS = window.JCRReportUtils.COLORS;
-let GRAPH_COLORS = window.JCRReportUtils.GRAPH_COLORS;
+let COLORS = window.LMReportUtils.COLORS;
+let GRAPH_COLORS = window.LMReportUtils.GRAPH_COLORS;
 
 
 let observer;
@@ -58,16 +58,16 @@ async function saveSettings() {
   // não conhece (métricas, consulta online, autoavaliação, gráficos, IA, lembrete),
   // e um set() inteiro apagava tudo isso a cada mudança de filtro.
   try {
-    await window.JCRReportUtils.salvarOpcoes(settings);
+    await window.LMReportUtils.salvarOpcoes(settings);
   } catch (e) {
     console.warn('[Lattes Metrics] Exception saving settings', e);
   }
 }
 
 async function loadSettings() {
-  // JCRReportUtils.lerOpcoes lê a chave e migra a das versões antigas
+  // LMReportUtils.lerOpcoes lê a chave e migra a das versões antigas
   try {
-    const s = await window.JCRReportUtils.lerOpcoes();
+    const s = await window.LMReportUtils.lerOpcoes();
     return s && Object.keys(s).length ? s : null;
   } catch (e) {
     console.warn('[Lattes Metrics] Exception loading settings', e);
@@ -96,9 +96,9 @@ async function main() {
     console.log('[Lattes Metrics] Captcha page detected. Aborting.');
     hideLoading(true); // Ensure it's hidden if somehow it was shown
 
-    if (window.JCRDBTools) {
-      await window.JCRDBTools.loadSettings();
-      if (window.JCRDBTools.isUnlocked) {
+    if (window.LMDBTools) {
+      await window.LMDBTools.loadSettings();
+      if (window.LMDBTools.isUnlocked) {
         const btn = document.createElement('div');
         btn.innerHTML = '🗄️';
         btn.title = 'Abrir Banco de Dados do Lattes Metrics';
@@ -122,7 +122,7 @@ async function main() {
         `;
         btn.onmouseover = () => btn.style.transform = 'scale(1.1)';
         btn.onmouseout = () => btn.style.transform = 'scale(1)';
-        btn.onclick = () => window.JCRDBTools.viewDB();
+        btn.onclick = () => window.LMDBTools.viewDB();
         document.body.appendChild(btn);
       }
     }
@@ -139,7 +139,7 @@ async function main() {
   processLattesPage(nameLink);
 
   // Consulta online ligada/desligada na ⚙: refaz a tabela do índice H sem recarregar.
-  window.addEventListener('jcr-consulta-online', () => {
+  window.addEventListener('lm-consulta-online', () => {
     if (window.ultimoLattesInfo) atualizarHAbertos(nameLink, window.ultimoLattesInfo);
   });
 
@@ -204,7 +204,7 @@ async function mainNovo() {
     idEmUso = id;
     cvNovo = null;
     window.cachedHAbertos = null;
-    if (window.JCRDBTools) window.JCRDBTools.currentCvData = null;
+    if (window.LMDBTools) window.LMDBTools.currentCvData = null;
     const velho = document.getElementById('annotation-alert-div');
     if (velho) velho.remove();
     if (!id) return;
@@ -212,7 +212,7 @@ async function mainNovo() {
     try {
       const bruto = await N.carregar(id);
       if (id !== N.idAtual()) return;
-      const bio = window.JCRBibliometrics;
+      const bio = window.LMBibliometrics;
       if (bio && typeof bio.precarregar === 'function') await bio.precarregar(N.itensParaMetricas(bruto));
       const d = N.dados(bruto);
       if (!d.nameLink.name) { hideLoading(true); return; }
@@ -225,7 +225,7 @@ async function mainNovo() {
     }
   };
 
-  window.addEventListener('jcr-consulta-online', () => {
+  window.addEventListener('lm-consulta-online', () => {
     if (cvNovo && window.ultimoLattesInfo) atualizarHAbertos(cvNovo.nameLink, window.ultimoLattesInfo);
   });
 
@@ -244,7 +244,7 @@ function anotarPaginaNova(artigos, highJcr, lowJcr, orientandos) {
   const elementos = window.LattesMetricsNovo.elementosDosArtigos();
   const fora = [];
   artigos.forEach(pubInfo => {
-    if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
+    if (orientandos) window.LMReportUtils.discentesDoArtigo(pubInfo, orientandos);
     pubInfo.authorCountStr = rotuloDeAutoria(pubInfo);
     if (isNaN(pubInfo.year)) return;
     fora.push(pubInfo);
@@ -256,7 +256,7 @@ function anotarPaginaNova(artigos, highJcr, lowJcr, orientandos) {
   });
   // os desenhados que não casaram (não deveria acontecer) também ficam marcados,
   // senão o observador reprocessaria sem fim
-  elementos.forEach(li => li.setAttribute('data-jcr-visto', '1'));
+  elementos.forEach(li => li.setAttribute('data-lm-visto', '1'));
   return fora;
 }
 
@@ -291,9 +291,9 @@ function debounce(func, wait) {
   };
 }
 
-// Mesma funcao que JCRReportUtils._esc; delega para nao manter duas copias.
+// Mesma funcao que LMReportUtils._esc; delega para nao manter duas copias.
 function escHtml(str) {
-  return window.JCRReportUtils._esc(str);
+  return window.LMReportUtils._esc(str);
 }
 
 async function processLattesPage(nameLink) {
@@ -311,9 +311,9 @@ async function processLattesPage(nameLink) {
 
   // Cores: as gravadas, ou a paleta padrao (opcoesEfetivas reconhece a paleta antiga
   // gravada sem escolha do usuario e a troca pela nova)
-  const opcoesSalvas = window.JCRReportUtils.opcoesEfetivas(saved);
+  const opcoesSalvas = window.LMReportUtils.opcoesEfetivas(saved);
   lembrarFiltrosAtual = opcoesSalvas.lembrarFiltros;
-  window.JCRReportUtils.aplicarCores(opcoesSalvas.cores);
+  window.LMReportUtils.aplicarCores(opcoesSalvas.cores);
 
   // Update from current on-page inputs if they exist
   const colorHigh = document.getElementById('color-jcr-high');
@@ -358,14 +358,14 @@ async function processLattesPage(nameLink) {
       if (cvNovo) {
         const d = window.LattesMetricsNovo.dados(cvNovo.bruto);
         supervisions = d.supervisions;
-        lattesInfo = anotarPaginaNova(d.artigos, highJcr, lowJcr, window.JCRReportUtils.orientandosDe(supervisions.raw));
+        lattesInfo = anotarPaginaNova(d.artigos, highJcr, lowJcr, window.LMReportUtils.orientandosDe(supervisions.raw));
         patents = d.patents;
         events = d.events;
         declared = d.declared;
       } else {
         const authorNames = window.LattesMetricsParser.lerApelidos(document);
         supervisions = window.LattesMetricsParser.lerOrientacoes(document);
-        const orientandos = window.JCRReportUtils.orientandosDe(supervisions.raw);
+        const orientandos = window.LMReportUtils.orientandosDe(supervisions.raw);
         lattesInfo = annotateLattesPage(highJcr, lowJcr, authorNames, orientandos);
         patents = window.LattesMetricsParser.lerPatentes(document);
         events = window.LattesMetricsParser.lerEventos(document);
@@ -379,7 +379,7 @@ async function processLattesPage(nameLink) {
         const startYearLast10 = currentYear - 10;
         const startYearCustom = currentYear - customYears;
 
-        const finalStats = window.JCRReportUtils.calculateReportStats(
+        const finalStats = window.LMReportUtils.calculateReportStats(
           lattesInfo, patents, events, supervisions, declared,
           currentYear, customYears, startYearRecent, startYearLast10, startYearCustom, highJcr, lowJcr, targetAuthorRank
         );
@@ -400,7 +400,7 @@ async function processLattesPage(nameLink) {
 }
 
 async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, supervisions = null, patents = null, lattesInfo = []) {
-  if (!nameLink || !nameLink.name || !window.JCRDBTools) return;
+  if (!nameLink || !nameLink.name || !window.LMDBTools) return;
 
   const targetName = nameLink.name.trim();
   const lattesId = (nameLink.link || '').match(/\b\d{16}\b/)?.[0] || '';
@@ -408,15 +408,15 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
   if (!targetName) return;
 
   try {
-    const db = (await window.JCRDBTools.getDB(true)) || [];
+    const db = (await window.LMDBTools.getDB(true)) || [];
 
     let piccCvData = null;
-    if (window.JCRDBTools.currentCvData && window.JCRDBTools.currentCvData.name) {
-      piccCvData = Object.assign({}, window.JCRDBTools.currentCvData);
-    } else if (finalStats && lattesInfo && typeof window.JCRDBTools.extractData === 'function') {
-      window.JCRDBTools.extractData(nameLink, finalStats, lattesInfo, null);
-      if (window.JCRDBTools.currentCvData) {
-        piccCvData = Object.assign({}, window.JCRDBTools.currentCvData);
+    if (window.LMDBTools.currentCvData && window.LMDBTools.currentCvData.name) {
+      piccCvData = Object.assign({}, window.LMDBTools.currentCvData);
+    } else if (finalStats && lattesInfo && typeof window.LMDBTools.extractData === 'function') {
+      window.LMDBTools.extractData(nameLink, finalStats, lattesInfo, null);
+      if (window.LMDBTools.currentCvData) {
+        piccCvData = Object.assign({}, window.LMDBTools.currentCvData);
       }
     }
 
@@ -455,13 +455,13 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
     // Check if matching proposal entry has a frozen cvCongelado URL
     let frozenUrl = '';
     db.forEach(entry => {
-      if (entry.proponente && entry.proponente.name && window.JCRDBTools.cvMatches(piccCvData, entry.proponente.name, entry.proponente.lattesId)) {
+      if (entry.proponente && entry.proponente.name && window.LMDBTools.cvMatches(piccCvData, entry.proponente.name, entry.proponente.lattesId)) {
         if (entry.proponente.cvCongelado) frozenUrl = entry.proponente.cvCongelado;
         else if (entry.proponente.cvLink && !entry.proponente.cvLink.includes('lattes.cnpq.br')) frozenUrl = entry.proponente.cvLink;
       }
       if (Array.isArray(entry.teamMembers)) {
         entry.teamMembers.forEach(tm => {
-          if (tm && tm.name && window.JCRDBTools.cvMatches(piccCvData, tm.name, tm.lattesId)) {
+          if (tm && tm.name && window.LMDBTools.cvMatches(piccCvData, tm.name, tm.lattesId)) {
             if (tm.cvCongelado) frozenUrl = tm.cvCongelado;
             else if (tm.cvLink && !tm.cvLink.includes('lattes.cnpq.br')) frozenUrl = tm.cvLink;
           }
@@ -472,15 +472,15 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
       piccCvData.cvCongelado = frozenUrl;
     }
 
-    // O CV completo vai para a base dedicada do piccTools (jcr_picc_cv:), e SÓ para ela.
+    // O CV completo vai para a base dedicada do piccTools (lm_picc_cv:), e SÓ para ela.
     //
     // Esta função roda sozinha, toda vez que se abre no Lattes o CV de alguém que está
     // numa proposta — tipicamente para alimentar a proposta, não para colecionar o CV.
     // Por isso ela não marca inGeneralDb: quem decide que um CV entra na lista pessoal é
     // saveCurrentCV, que só roda quando o usuário manda salvar (ou ligou o salvamento
     // automático). Marcar aqui enchia o banco geral de membros de equipe.
-    if (window.JCRDBTools.savePiccCV) {
-      await window.JCRDBTools.savePiccCV(piccCvData);
+    if (window.LMDBTools.savePiccCV) {
+      await window.LMDBTools.savePiccCV(piccCvData);
     }
 
     // Update matching proposal entries with Lattes ID and Fellowship string
@@ -491,7 +491,7 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
 
         // 1. Proponente match
         if (entry.proponente && entry.proponente.name) {
-          if (window.JCRDBTools.cvMatches({ name: targetName, lattesId }, entry.proponente.name, entry.proponente.lattesId)) {
+          if (window.LMDBTools.cvMatches({ name: targetName, lattesId }, entry.proponente.name, entry.proponente.lattesId)) {
             // cvMatches so casa IDs iguais quando os dois tem: aqui basta preencher o que falta
             if (lattesId && !entry.proponente.lattesId) {
               entry.proponente.lattesId = lattesId;
@@ -510,7 +510,7 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
         // Com o teste membro a membro, dois membros sem ID de nomes parecidos ("Maria
         // Silva" e "Maria J. Silva") recebiam os dois o ID e a bolsa deste CV.
         if (Array.isArray(entry.teamMembers)) {
-          const member = window.JCRDBTools._acharPesquisador(entry.teamMembers, targetName, lattesId, m => !!m.name);
+          const member = window.LMDBTools._acharPesquisador(entry.teamMembers, targetName, lattesId, m => !!m.name);
           if (member) {
             if (lattesId && !member.lattesId) {
               member.lattesId = lattesId;
@@ -528,7 +528,7 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
     });
 
     if (updatedEntries.length > 0) {
-      await window.JCRDBTools.saveCVs(updatedEntries);
+      await window.LMDBTools.saveCVs(updatedEntries);
       console.log(`[Lattes Metrics] Processos do piccTools atualizados no Banco de Dados para: ${targetName}`);
     }
 
@@ -544,18 +544,18 @@ async function checkAndUpdateProponenteLattesId(nameLink, finalStats = null, sup
 // por H_ABERTOS_VALIDADE_DIAS enquanto o número de DOIs não mudar. Como o painel é
 // redesenhado a cada processamento, a tabela é reinjetada a partir do cache.
 // ---------------------------------------------------------------------------
-const H_ABERTOS_CHAVE = 'jcr_h_abertos';
+const H_ABERTOS_CHAVE = 'lm_h_abertos';
 
 function injetarHAbertos(h) {
   const antiga = document.getElementById('h-abertos-table');
   if (antiga) antiga.remove();
   if (!h) return;
   const ancora = document.getElementById('rid-stats-table') || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
-  if (ancora) ancora.insertAdjacentHTML('afterend', window.JCRReportUtils.generateHAbertosTableHTML(h));
+  if (ancora) ancora.insertAdjacentHTML('afterend', window.LMReportUtils.generateHAbertosTableHTML(h));
 }
 
 async function atualizarHAbertos(nameLink, lattesInfo) {
-  const RU = window.JCRReportUtils;
+  const RU = window.LMReportUtils;
   const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
   if (!opcoes.consultaOnline) { nameLink.hAbertos = null; injetarHAbertos(null); return; }
 
@@ -598,9 +598,9 @@ async function atualizarHAbertos(nameLink, lattesInfo) {
 
 // ISSNs e nomes de periódico dos artigos desta página, lidos dos mesmos lugares que
 // LattesMetricsParser.lerPublicacao usa (o cvuri e o balão do JCR), para
-// JCRBibliometrics.precarregar. Só o que ainda não foi pedido vai ao service worker.
+// LMBibliometrics.precarregar. Só o que ainda não foi pedido vai ao service worker.
 function precarregarPeriodicosDaPagina() {
-  const bio = window.JCRBibliometrics;
+  const bio = window.LMBibliometrics;
   if (!bio || typeof bio.precarregar !== 'function') return Promise.resolve(false);
   const itens = [];
   articlesRoot().querySelectorAll('.artigo-completo').forEach(el => {
@@ -669,7 +669,7 @@ function annotateLattesPage(highJcr, lowJcr, authorNames, orientandos) {
       console.warn('[Lattes Metrics] Leitor de publicações indisponível (lattes_parser.js).');
       continue;
     }
-    if (orientandos) window.JCRReportUtils.discentesDoArtigo(pubInfo, orientandos);
+    if (orientandos) window.LMReportUtils.discentesDoArtigo(pubInfo, orientandos);
 
     // Insert year separator if year changed and extra info is not hidden
     if (!isExtraInfoHidden && !isNaN(pubInfo.year)) {
@@ -749,9 +749,9 @@ function injectJournalAnnotation(
 ) {
   const annotElem = document.createElement('span');
 
-  const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-    ? window.JCRBibliometrics
-    : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+  const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+    ? window.LMBibliometrics
+    : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
   const badges = [];
 
@@ -780,9 +780,9 @@ function injectJournalAnnotation(
     const qCor = bio ? bio.qualisCor(q) : '#006655';
     const origem = journalInfo.qualisFonte === 'cnpq' ? 'informado pelo CNPq'
       : journalInfo.qualisFonte === 'importado' ? 'da planilha importada' : 'CAPES, quadriênio 2021-2024';
-    badges.push(badge('jcr-metrica-qualis', qCor, `Qualis ${q}`, `Qualis Periódicos ${q} (${origem})`));
+    badges.push(badge('lm-metrica-qualis', qCor, `Qualis ${q}`, `Qualis Periódicos ${q} (${origem})`));
   } else if (bio && bio.fontes()) {
-    badges.push(`<span class="jcr-metrica-qualis" style="color: #9E9E9E; font-weight: bold; font-size: 11px;" title="Periódico sem classificação no Qualis 2021-2024">Sem Qualis</span>`);
+    badges.push(`<span class="lm-metrica-qualis" style="color: #9E9E9E; font-weight: bold; font-size: 11px;" title="Periódico sem classificação no Qualis 2021-2024">Sem Qualis</span>`);
   }
 
   // 3. SJR (SCImago) com quartil
@@ -792,7 +792,7 @@ function injectJournalAnnotation(
     const dicaQ = !quart ? '' : journalInfo.quartilSjrOficial
       ? `; quartil oficial ${quart} (planilha importada)`
       : `; ${quart} por grande área ASJC${journalInfo.subarea ? ' (' + journalInfo.subarea + ')' : ''}, percentil ${journalInfo.sjrPct}`;
-    badges.push(badge('jcr-metrica-sjr', cor, `SJR ${fmt(journalInfo.sjr, 3)}${quart ? ' · ' + quart : ''}`,
+    badges.push(badge('lm-metrica-sjr', cor, `SJR ${fmt(journalInfo.sjr, 3)}${quart ? ' · ' + quart : ''}`,
       `SCImago Journal Rank ${fmt(journalInfo.sjr, 3)}${dicaQ}`, '500'));
   }
   if (journalInfo.citeScore) {
@@ -806,15 +806,15 @@ function injectJournalAnnotation(
     const dica = `OpenAlex: média de ${fmt(journalInfo.oaImpacto, 2)} citações por trabalho em 2 anos` +
       (journalInfo.oaPct != null ? `; percentil ${journalInfo.oaPct} em ${journalInfo.oaCampo || 'seu campo'} (${quart})` : '') +
       '. Métrica aberta, comparável ao fator de impacto.';
-    badges.push(badge('jcr-metrica-openalex', cor, `OpenAlex ${fmt(journalInfo.oaImpacto, 2)}${quart ? ' · ' + quart : ''}`, dica, '500'));
+    badges.push(badge('lm-metrica-openalex', cor, `OpenAlex ${fmt(journalInfo.oaImpacto, 2)}${quart ? ' · ' + quart : ''}`, dica, '500'));
   }
   if (journalInfo.doaj) {
-    badges.push(badge('jcr-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
+    badges.push(badge('lm-metrica-openalex', '#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
   }
 
-  // 5. Discentes e egressos entre os coautores (ver JCRReportUtils.discentesDoArtigo)
+  // 5. Discentes e egressos entre os coautores (ver LMReportUtils.discentesDoArtigo)
   if (Array.isArray(journalInfo.discentes) && journalInfo.discentes.length) {
-    const RU = window.JCRReportUtils;
+    const RU = window.LMReportUtils;
     const temDiscente = journalInfo.discentes.some(d => d.vinculo === 'discente');
     const dica = 'Coautor(es) orientado(s) pelo pesquisador: ' + journalInfo.discentes.map(d =>
       `${d.nome} (${(RU.NIVEIS_DISCENTE[d.nivel] || d.nivel)}, ${d.vinculo})`).join('; ')
@@ -853,7 +853,7 @@ function injectYearSeparator(pubElem, year) {
   });
 
   separator.innerHTML = `
-    <div class="jcr-year-sep-inner" style="
+    <div class="lm-year-sep-inner" style="
       padding: 8px 15px;
       background: linear-gradient(to right, #f8f9fa, #ffffff);
       border-left: 5px solid ${COLORS.midJcr};
@@ -867,12 +867,12 @@ function injectYearSeparator(pubElem, year) {
       <span style="font-size: 1.4em; font-weight: bold; color: #333; font-family: inherit;">${year}</span>
       <div style="display: flex; align-items: center;">
         <span style="font-size: 0.85em; color: #777; font-weight: 500; text-transform: uppercase; letter-spacing: 0.5px; margin-right: 8px;">Publicações de ${year}</span>
-        <span class="jcr-collapse-icon" style="display: inline-block; width: 20px; font-size: 1.1em; font-weight: bold; color: ${COLORS.midJcr}; text-align: center;">${isPreviouslyCollapsed ? '▸' : '▾'}</span>
+        <span class="lm-collapse-icon" style="display: inline-block; width: 20px; font-size: 1.1em; font-weight: bold; color: ${COLORS.midJcr}; text-align: center;">${isPreviouslyCollapsed ? '▸' : '▾'}</span>
       </div>
     </div>
   `;
 
-  const innerDiv = separator.querySelector('.jcr-year-sep-inner');
+  const innerDiv = separator.querySelector('.lm-year-sep-inner');
   if (innerDiv) {
     innerDiv.addEventListener('mouseover', () => { innerDiv.style.background = 'linear-gradient(to right, #eef1f4, #ffffff)'; });
     innerDiv.addEventListener('mouseout',  () => { innerDiv.style.background = 'linear-gradient(to right, #f8f9fa, #ffffff)'; });
@@ -883,7 +883,7 @@ function injectYearSeparator(pubElem, year) {
     const newState = !isCollapsed;
     separator.setAttribute('data-collapsed', newState);
     
-    const iconSpan = separator.querySelector('.jcr-collapse-icon');
+    const iconSpan = separator.querySelector('.lm-collapse-icon');
     if (iconSpan) {
         iconSpan.innerText = newState ? '▸' : '▾';
     }
@@ -929,18 +929,18 @@ function injectYearSeparator(pubElem, year) {
 // recebe o que precisa e devolve HTML. Os quatro graficos vem prontos do
 // report_utils; aqui eles so sao embalados no layout da pagina.
 function montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr) {
-  const histogramHTML = window.JCRReportUtils.generateHistogramHTML(lattesInfo, highJcr, lowJcr);
-  const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(lattesInfo, highJcr, lowJcr);
-  const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(lattesInfo, highJcr, lowJcr, true, true);
-  const quadrienioHTML = window.JCRReportUtils.generateQuadrienioTableHTML(lattesInfo, stats.supervisions, stats.patents);
+  const histogramHTML = window.LMReportUtils.generateHistogramHTML(lattesInfo, highJcr, lowJcr);
+  const papersPerYearHTML = window.LMReportUtils.generatePapersPerYearGraphHTML(lattesInfo, highJcr, lowJcr);
+  const authorRankHistogramHTML = window.LMReportUtils.generateAuthorRankHistogramHTML(lattesInfo, highJcr, lowJcr, true, true);
+  const quadrienioHTML = window.LMReportUtils.generateQuadrienioTableHTML(lattesInfo, stats.supervisions, stats.patents);
 
   return `
     ${quadrienioHTML}
     <div style="width: 100%;" id="graphs-wrapper">
-      ${window.JCRReportUtils.cartaoHTML({
+      ${window.LMReportUtils.cartaoHTML({
         titulo: 'Distribuição e evolução', idCorpo: 'cartao-corpo-graficos', corpoOculto: !!jcrTablesState.graficos,
         prefixo: `<span class="toggle-table-btn" data-target="graficos">${jcrTablesState.graficos ? '▸' : '▾'}</span>`,
-        corpo: window.JCRReportUtils.gradeHTML([
+        corpo: window.LMReportUtils.gradeHTML([
           { id: 'papers-year-container', html: papersPerYearHTML },
           { id: 'histogram-container', html: histogramHTML },
           { id: 'author-rank-histogram-container', html: authorRankHistogramHTML }
@@ -956,9 +956,9 @@ function montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr) {
 // O ícone da extensão ganha um "!" (background.js, ação lembrete_badge).
 // ---------------------------------------------------------------------------
 async function mostrarLembreteLattes(raiz, nameLink) {
-  const RU = window.JCRReportUtils;
+  const RU = window.LMReportUtils;
   if (!raiz) return;
-  const antigo = raiz.querySelector('#jcr-lembrete');
+  const antigo = raiz.querySelector('#lm-lembrete');
   if (antigo) antigo.remove();
   const salvo = await loadSettings();
   let lem = RU.lembreteEfetivo(salvo && salvo.lembrete);
@@ -968,7 +968,7 @@ async function mostrarLembreteLattes(raiz, nameLink) {
   const badge = () => { try { chrome.runtime.sendMessage({ action: 'lembrete_badge' }, () => void chrome.runtime.lastError); } catch (e) { /* extensão recarregada */ } };
   const gravar = async (parcial) => {
     lem = Object.assign(lem, parcial);
-    await window.JCRReportUtils.salvarOpcoes({ lembrete: lem });
+    await window.LMReportUtils.salvarOpcoes({ lembrete: lem });
     badge();
   };
   if (lem.id && lem.id === idAtual && dataPagina && dataPagina !== lem.ultimaAtualizacao) {
@@ -976,19 +976,19 @@ async function mostrarLembreteLattes(raiz, nameLink) {
   }
 
   const caixa = document.createElement('div');
-  caixa.id = 'jcr-lembrete';
+  caixa.id = 'lm-lembrete';
   caixa.style.cssText = 'margin: 8px 0; padding: 8px 12px; border-radius: 6px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;';
-  const botao = (attr, texto) => `<button type="button" ${attr} class="jcr-icon-btn" style="width: auto; height: auto; padding: 3px 10px; font-size: 12px;">${texto}</button>`;
+  const botao = (attr, texto) => `<button type="button" ${attr} class="lm-icon-btn" style="width: auto; height: auto; padding: 3px 10px; font-size: 12px;">${texto}</button>`;
 
   if (!lem.id && idAtual) {
-    if (sessionStorage.getItem('jcr-lembrete-nao-e-meu-' + idAtual)) return;
+    if (sessionStorage.getItem('lm-lembrete-nao-e-meu-' + idAtual)) return;
     caixa.style.background = '#E3F2FD'; caixa.style.border = '1px solid #90CAF9';
     caixa.innerHTML = `<span>🔔 Lembrete de atualização ligado. Este é o <b>seu</b> currículo?</span>${botao('data-sim', 'Sim, é o meu')}${botao('data-nao', 'Não')}`;
     caixa.querySelector('[data-sim]').addEventListener('click', async () => {
       await gravar({ id: idAtual, nome: (nameLink && nameLink.name) || '', ultimaAtualizacao: dataPagina, adiadoAte: '' });
       mostrarLembreteLattes(raiz, nameLink);
     });
-    caixa.querySelector('[data-nao]').addEventListener('click', () => { sessionStorage.setItem('jcr-lembrete-nao-e-meu-' + idAtual, '1'); caixa.remove(); });
+    caixa.querySelector('[data-nao]').addEventListener('click', () => { sessionStorage.setItem('lm-lembrete-nao-e-meu-' + idAtual, '1'); caixa.remove(); });
   } else {
     const sit = RU.situacaoDoLembrete(lem);
     if (!sit.vencido) return;
@@ -1020,17 +1020,17 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
       opacity: 1;
     }
   </style>
-  ${window.JCRReportUtils.estiloPadraoHTML()}
-  ${window.JCRReportUtils.tabelaPublicacoesHTML(stats, anosTabela, rotuloCustom, {
+  ${window.LMReportUtils.estiloPadraoHTML()}
+  ${window.LMReportUtils.tabelaPublicacoesHTML(stats, anosTabela, rotuloCustom, {
     titulo: 'Publicações: JCR e autoria', alto: highJcr, baixo: lowJcr, rank: targetAuthorRank, chave: 'publicacoes', recolhida: !!jcrTablesState.publicacoes,
     direita: `<label style="cursor: pointer;" title="Recalcular as estatísticas com base nos filtros selecionados"><input type="checkbox" id="tbl-chk-filtrar" style="margin: 0 3px 0 0; vertical-align: middle;"><span style="vertical-align: middle;">Filtrar</span></label>`
   })}`;
 
-  const citationTableHTML = window.JCRReportUtils.tabelaCartaoHTML({
+  const citationTableHTML = window.LMReportUtils.tabelaCartaoHTML({
     titulo: 'Citações', chave: 'citacoes', recolhida: !!jcrTablesState.citacoes,
     dica: 'Citações por artigo vindas do Lattes (Web of Science e Scopus)',
-    cabecalho: window.JCRReportUtils.cabecalhoCitacoesHTML(),
-    corpo: window.JCRReportUtils.corpoCitacoesHTML(stats, anosTabela, rotuloCustom.replace(/ - /g, '–'))
+    cabecalho: window.LMReportUtils.cabecalhoCitacoesHTML(),
+    corpo: window.LMReportUtils.corpoCitacoesHTML(stats, anosTabela, rotuloCustom.replace(/ - /g, '–'))
   });
 
   // Supervision Table
@@ -1099,41 +1099,41 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
               `;
       });
 
-      supervisionTableHTML = window.JCRReportUtils._tabelaDeOrientacoes(rows, customYears, { chave: 'orientacoes', recolhida: !!jcrTablesState.orientacoes });
+      supervisionTableHTML = window.LMReportUtils._tabelaDeOrientacoes(rows, customYears, { chave: 'orientacoes', recolhida: !!jcrTablesState.orientacoes });
     }
   }
 
-  const patentTableHTML = window.JCRReportUtils.generatePatentTableHTML(stats, customYears, { chave: 'patentes', recolhida: !!jcrTablesState.patentes });
-  const eventTableHTML = window.JCRReportUtils.generateEventTableHTML(stats, customYears, { chave: 'eventos', recolhida: !!jcrTablesState.eventos });
+  const patentTableHTML = window.LMReportUtils.generatePatentTableHTML(stats, customYears, { chave: 'patentes', recolhida: !!jcrTablesState.patentes });
+  const eventTableHTML = window.LMReportUtils.generateEventTableHTML(stats, customYears, { chave: 'eventos', recolhida: !!jcrTablesState.eventos });
 
   const headerHTML = `
     <style>
-      .jcr-icon-toggle, .jcr-icon-btn {
+      .lm-icon-toggle, .lm-icon-btn {
         cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
         width: 30px; height: 30px; border: 1px solid #ccc; border-radius: 6px;
         background: #fff; font-size: 16px; padding: 0; transition: background 0.2s;
       }
-      .jcr-icon-toggle:hover, .jcr-icon-btn:hover { background: #eef1f4; }
-      .jcr-icon-toggle input { display: none; }
+      .lm-icon-toggle:hover, .lm-icon-btn:hover { background: #eef1f4; }
+      .lm-icon-toggle input { display: none; }
       /* Marcado = recurso oculto: ícone esmaecido (estado "off") */
-      .jcr-icon-toggle input:checked ~ .jcr-icon-face { filter: grayscale(1); opacity: 0.35; }
+      .lm-icon-toggle input:checked ~ .lm-icon-face { filter: grayscale(1); opacity: 0.35; }
     </style>
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 6px 2px 10px; border-bottom: 2px solid #ddd;">
-      <h2 data-jcr-mascote style="margin: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="jcr-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
+      <h2 data-lm-mascote style="margin: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="lm-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
       <div style="display: flex; gap: 8px; align-items: center;">
-        <span id="jcr-db-tools-mount" style="display: inline-flex; gap: 8px; margin-right: 10px;"></span>
-        <label class="jcr-icon-toggle" title="Mostrar/Ocultar Tabelas e Gráficos do relatório">
+        <span id="lm-db-tools-mount" style="display: inline-flex; gap: 8px; margin-right: 10px;"></span>
+        <label class="lm-icon-toggle" title="Mostrar/Ocultar Tabelas e Gráficos do relatório">
           <input type="checkbox" id="toggle-disable-report">
-          <span class="jcr-icon-face">📈</span>
+          <span class="lm-icon-face">📈</span>
         </label>
-        <label class="jcr-icon-toggle" title="Mostrar/Ocultar Anotações Adicionais (fator de impacto, autoria, separadores de ano)">
+        <label class="lm-icon-toggle" title="Mostrar/Ocultar Anotações Adicionais (fator de impacto, autoria, separadores de ano)">
           <input type="checkbox" id="toggle-disable-extra-info">
-          <span class="jcr-icon-face">🏷️</span>
+          <span class="lm-icon-face">🏷️</span>
         </label>
-        <button id="btn-view-cv-report" class="jcr-icon-btn" title="Abrir relatório individual deste CV">📊</button>
-        <button id="btn-save-cv-html" class="jcr-icon-btn" title="Salvar este CV completo num arquivo HTML (Downloads/lattesData/)">💾</button>
-        <button id="btn-save-cv-xml" class="jcr-icon-btn" title="Baixar o Lattes completo em XML (esquema do CNPq) e em JSON (Downloads/lattesData/)">🧾</button>
-        <button id="btn-jcr-opcoes" class="jcr-icon-btn" title="Configurações: métricas de periódicos, consulta online, cores e lembrar filtros (limiares, faixas, autoria e período ficam no cartão Publicações)">⚙️</button>
+        <button id="btn-view-cv-report" class="lm-icon-btn" title="Abrir relatório individual deste CV">📊</button>
+        <button id="btn-save-cv-html" class="lm-icon-btn" title="Salvar este CV completo num arquivo HTML (Downloads/lattesData/)">💾</button>
+        <button id="btn-save-cv-xml" class="lm-icon-btn" title="Baixar o Lattes completo em XML (esquema do CNPq) e em JSON (Downloads/lattesData/)">🧾</button>
+        <button id="btn-jcr-opcoes" class="lm-icon-btn" title="Configurações: métricas de periódicos, consulta online, cores e lembrar filtros (limiares, faixas, autoria e período ficam no cartão Publicações)">⚙️</button>
       </div>
     </div>
   `;
@@ -1144,35 +1144,35 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
 
   // Capítulos na ordem do relatório: cada gráfico ao lado da tabela que ele
   // detalha, e os gráficos do pesquisador por último. Capítulo vazio não entra.
-  // Os slots (#jcr-slot-*) são preenchidos em injectReportTable, que tem as
+  // Os slots (#lm-slot-*) são preenchidos em injectReportTable, que tem as
   // opções gravadas; os ids dos contêineres de gráfico são os que
   // refreshPubFilters redesenha.
-  const RU = window.JCRReportUtils;
+  const RU = window.LMReportUtils;
   const temOrient = !!(stats.supervisions && stats.supervisions.raw && stats.supervisions.raw.length) || supervisionTableHTML !== '';
   const capitulos = [
     { titulo: 'Visão geral', pergunta: 'Os números principais, num relance',
-      html: `${RU.programasHTML(stats.supervisions, currentYear)}<div id="jcr-resumo-topo">${RU.generateExecutiveSummaryHTML(stats, lattesInfo.length, { rotulos: {
+      html: `${RU.programasHTML(stats.supervisions, currentYear)}<div id="lm-resumo-topo">${RU.generateExecutiveSummaryHTML(stats, lattesInfo.length, { rotulos: {
         all: `Toda a carreira (${minYear}–${maxYear})`, last10: `10 anos (${startYearLast10}–${maxYear})`,
         recent: `5 anos (${startYearRecent}–${maxYear})`, custom: rotuloCustom.replace(/ - /g, '–') } })}</div>` },
     { titulo: 'Ficha da área CAPES', pergunta: 'Como está diante dos indicadores da ficha de avaliação da sua área',
-      html: RU.fichasCapes() ? '<div id="jcr-ficha-capes"></div>' : '' },
+      html: RU.fichasCapes() ? '<div id="lm-ficha-capes"></div>' : '' },
     { titulo: 'Produção', pergunta: 'Quanto, onde e com que autoria publica',
       html: `${tableHTML}
          ${RU.tabelasPorIndicadorHTML(lattesInfo,
            { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent, custom: startYearCustom },
            rotuloCustom, highJcr, lowJcr)}
          ${RU.destaquesHTML(lattesInfo, { alto: highJcr, anoAtual: currentYear })}
-         <div id="jcr-slot-distribuicao" style="display: flex; flex-direction: column; gap: 12px;"></div>` },
+         <div id="lm-slot-distribuicao" style="display: flex; flex-direction: column; gap: 12px;"></div>` },
     { titulo: 'Impacto', pergunta: 'Quanto a produção é citada', html: citationTableHTML },
     { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível',
       html: temOrient ? `${supervisionTableHTML}<div id="supervisions-year-container">${RU.generateSupervisionsPerYearGraphHTML(stats.supervisions)}</div>` : '' },
     { titulo: 'Inovação e difusão', pergunta: 'Patentes, registros e participação em eventos', html: patentTableHTML + eventTableHTML },
-    { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com os dados deste currículo', html: '<div id="jcr-graficos-pessoais"></div>' }
+    { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com os dados deste currículo', html: '<div id="lm-graficos-pessoais"></div>' }
   ].filter(c => String(c.html || '').trim());
 
   return headerHTML + `
-    <div id="jcr-report-content">
-      <div id="jcr-report-tables" style="display: flex; flex-direction: column; gap: 12px;">
+    <div id="lm-report-content">
+      <div id="lm-report-tables" style="display: flex; flex-direction: column; gap: 12px;">
         ${capitulos.map((c, i) => RU.capituloHTML(i + 1, c.titulo, c.pergunta) + c.html).join('')}
       </div>
     </div>
@@ -1203,16 +1203,16 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     mainContentDiv.insertBefore(alertDiv, mainContentDiv.firstChild);
   }
 
-  const prevDbMount = document.getElementById('jcr-db-tools-mount');
+  const prevDbMount = document.getElementById('lm-db-tools-mount');
 
   alertDiv.innerHTML = painelHTML;
 
   if (prevDbMount && prevDbMount.childNodes.length > 0) {
-    const newMount = alertDiv.querySelector('#jcr-db-tools-mount');
+    const newMount = alertDiv.querySelector('#lm-db-tools-mount');
     if (newMount) newMount.replaceWith(prevDbMount);
   }
 
-  const reportContent = alertDiv.querySelector('#jcr-report-content');
+  const reportContent = alertDiv.querySelector('#lm-report-content');
 
   // --- Section Toggles ---
   const sections = getSections();
@@ -1226,7 +1226,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   setupGeneralInfoGroup(sections);
 
   const savedOpcoes = await loadSettings();
-  const opcoes = window.JCRReportUtils.opcoesEfetivas(savedOpcoes);
+  const opcoes = window.LMReportUtils.opcoesEfetivas(savedOpcoes);
   lembrarFiltrosAtual = opcoes.lembrarFiltros;
   // os valores desta montagem (que podem ter vindo dos campos, antes de gravar)
   Object.assign(opcoes, { highJcr, lowJcr, customYears, targetAuthorRank });
@@ -1237,39 +1237,39 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   // de os ouvintes abaixo procurarem os campos pelos ids.
   const corpoPub = alertDiv.querySelector('#cartao-corpo-publicacoes');
   if (corpoPub) corpoPub.insertAdjacentHTML('afterbegin',
-    window.JCRReportUtils.controlesPublicacoesHTML({ ids: IDS_OPCOES_CV, o: opcoes, comPeriodo: true }));
+    window.LMReportUtils.controlesPublicacoesHTML({ ids: IDS_OPCOES_CV, o: opcoes, comPeriodo: true }));
 
   // Distribuição da produção (quadriênio + gráficos) no capítulo Produção, e o
   // diálogo ⚙ (oculto até a engrenagem) no fim do painel.
-  const slotDistribuicao = reportContent.querySelector('#jcr-slot-distribuicao');
+  const slotDistribuicao = reportContent.querySelector('#lm-slot-distribuicao');
   if (slotDistribuicao) slotDistribuicao.innerHTML = montarAreaDeGraficos(lattesInfo, stats, highJcr, lowJcr);
   const toggleContainer = document.createElement('div');
   toggleContainer.innerHTML = togglesHTML;
   reportContent.appendChild(toggleContainer);
 
   // Easter egg: o Lattinho (Konami, "lattes" ou 5 cliques no título do painel).
-  window.JCRReportUtils.ligarMascote(document);
+  window.LMReportUtils.ligarMascote(document);
   // Seletores do período do resumo e dos Destaques.
-  window.JCRReportUtils.ligarAlternancias(document);
+  window.LMReportUtils.ligarAlternancias(document);
 
   // Lembrete de atualização do próprio Lattes (⚙ → Lembrete).
   mostrarLembreteLattes(reportContent, nameLink).catch(() => {});
 
   // Ficha da área CAPES: a mesma escolha de área do relatório (avaliacao.areas).
-  ligarFichaCapes(reportContent.querySelector('#jcr-ficha-capes'), {
+  ligarFichaCapes(reportContent.querySelector('#lm-ficha-capes'), {
     publications: lattesInfo, supervisions: stats.supervisions, rawPatents: Array.isArray(stats.patents) ? stats.patents : [],
     wosHIndex: stats.declaredCitations ? stats.declaredCitations.wosHIndex : undefined,
     wosCitations: stats.declaredCitations ? stats.declaredCitations.wosCitations : undefined
   }, highJcr, lowJcr).catch(e => console.error('[Lattes Metrics] ficha CAPES', e));
 
   // "Seus gráficos": o pesquisador escolhe indicador, divisão, tipo e anos.
-  window.JCRReportUtils.ligarCriadorDeGraficos(reportContent.querySelector('#jcr-graficos-pessoais'), {
+  window.LMReportUtils.ligarCriadorDeGraficos(reportContent.querySelector('#lm-graficos-pessoais'), {
     publications: lattesInfo, supervisions: stats.supervisions, patents: stats.patents, events: stats.events,
     alto: highJcr, baixo: lowJcr, anoAtual: currentYear
   });
 
   // Botão ⤓ (CSV, Excel, PNG) em cada cartão do painel
-  window.JCRReportUtils.ligarExportacoes(alertDiv, { prefixo: () => (nameLink && nameLink.name) || 'cv' });
+  window.LMReportUtils.ligarExportacoes(alertDiv, { prefixo: () => (nameLink && nameLink.name) || 'cv' });
 
   // --- Cache DB Elements ---
   const cachedPubElems = Array.from(articlesRoot().querySelectorAll('.artigo-completo')).map(el => {
@@ -1301,7 +1301,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     if (disableReportCb && saved.toggles.disableReport !== undefined) {
       disableReportCb.checked = saved.toggles.disableReport;
       reportContent.style.display = isReportHidden ? 'none' : '';
-      const nameSpan = document.getElementById('jcr-report-name');
+      const nameSpan = document.getElementById('lm-report-name');
       if (nameSpan) nameSpan.style.display = isReportHidden ? 'none' : '';
     }
 
@@ -1324,7 +1324,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 
     // 3. JCR Levels (os filtros so voltam se "lembrar filtros" estiver ligado; o
     // dialogo ja nasce com os valores efetivos, aqui so os campos da tabela)
-    const filtrosEfetivos = window.JCRReportUtils.opcoesEfetivas(saved).filtros;
+    const filtrosEfetivos = window.LMReportUtils.opcoesEfetivas(saved).filtros;
     ['high', 'mid', 'low', 'none'].forEach(level => {
       const savedVal = filtrosEfetivos.jcr[level];
       const cb = document.getElementById(`toggle-jcr-${level}`);
@@ -1366,7 +1366,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 
   }
 
-  window.JCRReportUtils.ligarDialogoOpcoes(document, IDS_OPCOES_CV);
+  window.LMReportUtils.ligarDialogoOpcoes(document, IDS_OPCOES_CV);
   const lembrarCb = document.getElementById(IDS_OPCOES_CV.lembrar);
   if (lembrarCb) lembrarCb.addEventListener('change', () => {
     lembrarFiltrosAtual = lembrarCb.checked;
@@ -1389,7 +1389,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   document.querySelectorAll('.toggle-table-btn').forEach(btn => {
     const targetId = btn.getAttribute('data-target');
     // celula do cabecalho (fallback para o proprio icone, se a estrutura mudar)
-    const header = btn.closest('.jcr-cartao-cab') || btn.closest('th') || btn.parentElement || btn;
+    const header = btn.closest('.lm-cartao-cab') || btn.closest('th') || btn.parentElement || btn;
     header.style.cursor = 'pointer';
     header.style.userSelect = 'none';
 
@@ -1417,7 +1417,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     disableReportCb.addEventListener('change', () => {
       const isHidden = disableReportCb.checked;
       reportContent.style.display = isHidden ? 'none' : '';
-      const nameSpan = document.getElementById('jcr-report-name');
+      const nameSpan = document.getElementById('lm-report-name');
       if (nameSpan) nameSpan.style.display = isHidden ? 'none' : '';
 
       // As secoes do CV nao dependem mais deste toggle: elas sao recolhidas/expandidas
@@ -1446,8 +1446,8 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
   const viewCvReportBtn = document.getElementById('btn-view-cv-report');
   if (viewCvReportBtn) {
     viewCvReportBtn.addEventListener('click', () => {
-      if (window.JCRDBTools && typeof window.JCRDBTools.viewCurrentReport === 'function') {
-        window.JCRDBTools.viewCurrentReport();
+      if (window.LMDBTools && typeof window.LMDBTools.viewCurrentReport === 'function') {
+        window.LMDBTools.viewCurrentReport();
       }
     });
   }
@@ -1588,12 +1588,12 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       const papersYearContainer = document.getElementById('papers-year-container');
       const supervisionsYearContainer = document.getElementById('supervisions-year-container');
 
-      if (histogramContainer) histogramContainer.innerHTML = window.JCRReportUtils.generateHistogramHTML(filteredLattesInfo, highJcr, lowJcr);
-      if (papersYearContainer) papersYearContainer.innerHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(filteredLattesInfo, highJcr, lowJcr);
+      if (histogramContainer) histogramContainer.innerHTML = window.LMReportUtils.generateHistogramHTML(filteredLattesInfo, highJcr, lowJcr);
+      if (papersYearContainer) papersYearContainer.innerHTML = window.LMReportUtils.generatePapersPerYearGraphHTML(filteredLattesInfo, highJcr, lowJcr);
 
       if (supervisionsYearContainer && stats && stats.supervisions) {
         const rawFiltered = (stats.supervisions.raw || []).filter(item => isNaN(item.year) || item.year >= cutoffYear);
-        supervisionsYearContainer.innerHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(rawFiltered);
+        supervisionsYearContainer.innerHTML = window.LMReportUtils.generateSupervisionsPerYearGraphHTML(rawFiltered);
       }
     }
 
@@ -1601,7 +1601,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
     if (authorRankHistogramContainer) {
       const showLast = selectedRoles ? selectedRoles.last !== false : true;
       const showGc = selectedRoles ? selectedRoles.gc !== false : true;
-      authorRankHistogramContainer.innerHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(filteredLattesInfo, highJcr, lowJcr, showLast, showGc);
+      authorRankHistogramContainer.innerHTML = window.LMReportUtils.generateAuthorRankHistogramHTML(filteredLattesInfo, highJcr, lowJcr, showLast, showGc);
     }
 
     const tbody = document.getElementById('tbody-publicacoes');
@@ -1620,8 +1620,8 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
       if (isTableFiltered) {
         const targetRank = parseInt(document.getElementById('target-author-rank-input')?.value) || targetAuthorRank || 1;
         const filteredForStats = lattesInfo.filter(pub => {
-          const impactFactorStr = window.JCRReportUtils.valorJcr(pub);
-          const category = window.JCRReportUtils.faixaDeJcr(impactFactorStr, highJcr, lowJcr);
+          const impactFactorStr = window.LMReportUtils.valorJcr(pub);
+          const category = window.LMReportUtils.faixaDeJcr(impactFactorStr, highJcr, lowJcr);
           const ifVal = category === 'noJcr' ? 0 : parseFloat(impactFactorStr);
 
           let passesRole = false;
@@ -1647,14 +1647,14 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
           return passesRole && passesJcr;
         });
 
-        tableStats = window.JCRReportUtils.calculateReportStats(
+        tableStats = window.LMReportUtils.calculateReportStats(
             filteredForStats, stats.patents, stats.events, stats.supervisions, stats.declaredCitations,
             currentYear, currentCustomYears, startYearRecent, startYearLast10, startYearCustom, highJcr, lowJcr, targetRank
         );
       }
 
       tbody.innerHTML = `
-        ${window.JCRReportUtils.corpoTabelaPublicacoes(tableStats,
+        ${window.LMReportUtils.corpoTabelaPublicacoes(tableStats,
           { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
           `${currentCustomYears} ${currentCustomYears == 1 || currentCustomYears == 0 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`, highJcr, lowJcr)}
       `;
@@ -1702,7 +1702,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
               const existing = document.getElementById('rid-stats-table');
               if (existing) existing.remove();
               
-              const ridHtml = window.JCRReportUtils.generateRidTableHTML(ridStats, nameLink.researcherIdLink, isUnlocked);
+              const ridHtml = window.LMReportUtils.generateRidTableHTML(ridStats, nameLink.researcherIdLink, isUnlocked);
               citationContainer.insertAdjacentHTML('afterend', ridHtml);
           }
       };
@@ -1711,8 +1711,8 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
           if (window.cachedRidStats) {
               const ridStatsOrNull = window.cachedRidStats._failed ? null : window.cachedRidStats;
               if (ridStatsOrNull) injectRidTable(ridStatsOrNull);
-              if (typeof window.JCRDBTools !== 'undefined') {
-                  window.JCRDBTools.init('jcr-db-tools-mount', nameLink, stats, lattesInfo, ridStatsOrNull);
+              if (typeof window.LMDBTools !== 'undefined') {
+                  window.LMDBTools.init('lm-db-tools-mount', nameLink, stats, lattesInfo, ridStatsOrNull);
               }
           } else if (!window.isFetchingRidStats) {
               window.isFetchingRidStats = true;
@@ -1752,22 +1752,22 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
                   }
               );
           } else {
-              // Currently fetching in the background. Init JCRDBTools so UI is rendered.
+              // Currently fetching in the background. Init LMDBTools so UI is rendered.
               // It will be re-initialized when the fetch completes.
-              if (typeof window.JCRDBTools !== 'undefined') {
-                  window.JCRDBTools.init('jcr-db-tools-mount', nameLink, stats, lattesInfo, null);
+              if (typeof window.LMDBTools !== 'undefined') {
+                  window.LMDBTools.init('lm-db-tools-mount', nameLink, stats, lattesInfo, null);
               }
           }
       } else {
-          if (typeof window.JCRDBTools !== 'undefined') {
-              window.JCRDBTools.init('jcr-db-tools-mount', nameLink, stats, lattesInfo, null);
+          if (typeof window.LMDBTools !== 'undefined') {
+              window.LMDBTools.init('lm-db-tools-mount', nameLink, stats, lattesInfo, null);
           }
       }
   };
 
-  if (typeof window.JCRDBTools !== 'undefined') {
-      window.JCRDBTools.loadSettings().then(() => {
-          performRidExtractionAndInitPrivateTools(window.JCRDBTools.isUnlocked);
+  if (typeof window.LMDBTools !== 'undefined') {
+      window.LMDBTools.loadSettings().then(() => {
+          performRidExtractionAndInitPrivateTools(window.LMDBTools.isUnlocked);
       });
   } else {
       performRidExtractionAndInitPrivateTools(false);
@@ -1790,7 +1790,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 async function buildStandaloneCvHtml() {
   const clone = document.documentElement.cloneNode(true);
   clone.querySelectorAll(
-    '#annotation-alert-div, #lattes-metrics-loader, #jcr-db-tools-mount, #lattes-metrics-extra-info-style, #jcr-private-toast'
+    '#annotation-alert-div, #lattes-metrics-loader, #lm-db-tools-mount, #lattes-metrics-extra-info-style, #lm-private-toast'
   ).forEach(el => el.remove());
 
   // A copia salva deve conter o CV COMPLETO: desfaz na copia (nunca na pagina) tudo o
@@ -1807,16 +1807,16 @@ async function buildStandaloneCvHtml() {
 
   // Secoes recolhidas pelo clique no titulo voltam a aparecer na copia, devolvendo o
   // display que tinham antes (preserva o que o proprio Lattes mantem oculto).
-  clone.querySelectorAll('[data-jcr-collapsed]').forEach(el => {
-    el.style.display = el.getAttribute('data-jcr-prev-display') || '';
-    el.removeAttribute('data-jcr-collapsed');
-    el.removeAttribute('data-jcr-prev-display');
+  clone.querySelectorAll('[data-lm-collapsed]').forEach(el => {
+    el.style.display = el.getAttribute('data-lm-prev-display') || '';
+    el.removeAttribute('data-lm-collapsed');
+    el.removeAttribute('data-lm-prev-display');
   });
 
   // Remove os controles de recolher injetados pela extensao (marcador e titulo do Resumo)
-  clone.querySelectorAll('.jcr-section-toggle, h1.jcr-section-title, .jcr-group-header').forEach(el => el.remove());
-  clone.querySelectorAll('[data-jcr-collapsible]').forEach(wrapper => {
-    wrapper.removeAttribute('data-jcr-collapsible');
+  clone.querySelectorAll('.lm-section-toggle, h1.lm-section-title, .lm-group-header').forEach(el => el.remove());
+  clone.querySelectorAll('[data-lm-collapsible]').forEach(wrapper => {
+    wrapper.removeAttribute('data-lm-collapsible');
     const titulo = wrapper.querySelector('h1, h2, h3');
     if (titulo) {
       titulo.style.cursor = '';
@@ -1828,7 +1828,7 @@ async function buildStandaloneCvHtml() {
   // Separadores de ano recolhidos passam a aparecer expandidos na copia
   clone.querySelectorAll('.lattes-metrics-year-separator[data-collapsed="true"]').forEach(sep => {
     sep.setAttribute('data-collapsed', 'false');
-    const icone = sep.querySelector('.jcr-collapse-icon');
+    const icone = sep.querySelector('.lm-collapse-icon');
     if (icone) icone.textContent = '▾';
   });
 
@@ -1877,7 +1877,7 @@ async function buildStandaloneCvHtml() {
     } catch (e) { resolve(null); }
   });
 
-  const utils = window.JCRReportUtils;
+  const utils = window.LMReportUtils;
   if (utils && typeof utils.embedAssets === 'function') {
     html = await utils.embedAssets(html, location.href, viaBackground('fetch_arraybuffer'), viaBackground('fetch_url'));
   }
@@ -1901,7 +1901,7 @@ function cvDadosProntos() {
 
 async function saveCvToProposalFolders(nameLink, tentativa = 0) {
   if (window.__jcrCvProposalSaveDone) return;
-  const DB = window.JCRDBTools;
+  const DB = window.LMDBTools;
   if (!DB || typeof DB.findProposalsForResearcher !== 'function') return;
 
   const lattesId = (DB.currentCvData && DB.currentCvData.lattesId) || '';
@@ -1976,7 +1976,7 @@ async function saveCvToProposalFolders(nameLink, tentativa = 0) {
 // embutidos), mas vai para Downloads/lattesData/, valha o CV para proposta ou nao.
 async function saveCvHtmlFile(nameLink, btn) {
   if (btn && btn.disabled) return;
-  const DB = window.JCRDBTools;
+  const DB = window.LMDBTools;
   const lattesId = (DB && DB.currentCvData && DB.currentCvData.lattesId)
     || ((nameLink && nameLink.link) || '').match(/\b\d{16}\b/)?.[0] || '';
   const nome = (nameLink && nameLink.name) || '';
@@ -2026,7 +2026,7 @@ async function saveCvHtmlFile(nameLink, btn) {
 // pública: LattesMetricsXml) e o mesmo conteúdo em JSON, para Downloads/lattesData/.
 async function saveCvXmlJson(nameLink, btn) {
   if (btn && btn.disabled) return;
-  const DB = window.JCRDBTools, LX = window.LattesMetricsXml;
+  const DB = window.LMDBTools, LX = window.LattesMetricsXml;
   const lattesId = (DB && DB.currentCvData && DB.currentCvData.lattesId)
     || ((nameLink && nameLink.link) || '').match(/\b\d{16}\b/)?.[0] || '';
   const avisar = (msg, cor) => {
@@ -2070,7 +2070,7 @@ async function saveCvXmlJson(nameLink, btn) {
 function setupCollapsibleSections(sections) {
   sections.forEach(section => {
     const wrapper = section.element;
-    if (!wrapper || wrapper.getAttribute('data-jcr-collapsible') === 'true') return;
+    if (!wrapper || wrapper.getAttribute('data-lm-collapsible') === 'true') return;
 
     // O cabecalho pode ser <a name><h1></a> ou apenas <h1>. Na secao "Resumo" o <h1> vem
     // vazio e oculto (ui-hidden), entao injetamos um titulo proprio para haver onde clicar.
@@ -2081,7 +2081,7 @@ function setupCollapsibleSections(sections) {
                       (clickable.className || '').includes('ui-hidden');
     if (semTitulo) {
       const titulo = document.createElement('h1');
-      titulo.className = 'jcr-section-title';
+      titulo.className = 'lm-section-title';
       titulo.textContent = section.label || 'Resumo';
       wrapper.insertBefore(titulo, wrapper.firstChild);
       headerHost = titulo;
@@ -2095,7 +2095,7 @@ function setupCollapsibleSections(sections) {
     if (conteudo.length === 0) return;
 
     const icone = document.createElement('span');
-    icone.className = 'jcr-section-toggle';
+    icone.className = 'lm-section-toggle';
     icone.style.cssText = `display: inline-block; margin-right: 10px; font-size: 0.6em; font-weight: bold; font-family: monospace; vertical-align: middle; letter-spacing: -0.5px; color: ${COLORS.midJcr};`;
     clickable.insertBefore(icone, clickable.firstChild);
 
@@ -2106,19 +2106,19 @@ function setupCollapsibleSections(sections) {
     const aplicar = (recolhido) => {
       // Guarda o display anterior ao recolher e o devolve ao expandir. Sem isso, expandir
       // faria display='' em todos os filhos e revelaria o que o PROPRIO Lattes mantem
-      // oculto. O atributo data-jcr-collapsed ainda marca o que foi escondido por nos,
+      // oculto. O atributo data-lm-collapsed ainda marca o que foi escondido por nos,
       // para o salvamento do CV saber o que reexpandir.
       const marcar = (el) => {
         if (recolhido) {
-          if (!el.hasAttribute('data-jcr-collapsed')) {
-            el.setAttribute('data-jcr-prev-display', el.style.display || '');
-            el.setAttribute('data-jcr-collapsed', 'true');
+          if (!el.hasAttribute('data-lm-collapsed')) {
+            el.setAttribute('data-lm-prev-display', el.style.display || '');
+            el.setAttribute('data-lm-collapsed', 'true');
             el.style.display = 'none';
           }
-        } else if (el.hasAttribute('data-jcr-collapsed')) {
-          el.style.display = el.getAttribute('data-jcr-prev-display') || '';
-          el.removeAttribute('data-jcr-collapsed');
-          el.removeAttribute('data-jcr-prev-display');
+        } else if (el.hasAttribute('data-lm-collapsed')) {
+          el.style.display = el.getAttribute('data-lm-prev-display') || '';
+          el.removeAttribute('data-lm-collapsed');
+          el.removeAttribute('data-lm-prev-display');
         }
       };
       conteudo.forEach(marcar);
@@ -2138,7 +2138,7 @@ function setupCollapsibleSections(sections) {
       saveSettings();
     });
 
-    wrapper.setAttribute('data-jcr-collapsible', 'true');
+    wrapper.setAttribute('data-lm-collapsible', 'true');
   });
 }
 
@@ -2170,19 +2170,19 @@ function setupGeneralInfoGroup(sections) {
   const marcar = (el, recolhido) => {
     if (!el) return;
     if (recolhido) {
-      if (!el.hasAttribute('data-jcr-collapsed')) {
-        el.setAttribute('data-jcr-prev-display', el.style.display || '');
-        el.setAttribute('data-jcr-collapsed', 'true');
+      if (!el.hasAttribute('data-lm-collapsed')) {
+        el.setAttribute('data-lm-prev-display', el.style.display || '');
+        el.setAttribute('data-lm-collapsed', 'true');
       }
       el.style.display = 'none';
-    } else if (el.hasAttribute('data-jcr-collapsed')) {
-      el.style.display = el.getAttribute('data-jcr-prev-display') || '';
-      el.removeAttribute('data-jcr-collapsed');
-      el.removeAttribute('data-jcr-prev-display');
+    } else if (el.hasAttribute('data-lm-collapsed')) {
+      el.style.display = el.getAttribute('data-lm-prev-display') || '';
+      el.removeAttribute('data-lm-collapsed');
+      el.removeAttribute('data-lm-prev-display');
     }
   };
 
-  let cabecalho = document.getElementById('jcr-group-info-gerais');
+  let cabecalho = document.getElementById('lm-group-info-gerais');
   let icone;
 
   if (!cabecalho) {
@@ -2190,8 +2190,8 @@ function setupGeneralInfoGroup(sections) {
     if (!primeiro || !primeiro.parentNode) return;
 
     cabecalho = document.createElement('div');
-    cabecalho.id = 'jcr-group-info-gerais';
-    cabecalho.className = 'title-wrapper jcr-group-header';
+    cabecalho.id = 'lm-group-info-gerais';
+    cabecalho.className = 'title-wrapper lm-group-header';
 
     const titulo = document.createElement('h1');
     titulo.textContent = 'Informações Gerais';
@@ -2200,7 +2200,7 @@ function setupGeneralInfoGroup(sections) {
     titulo.title = 'Clique para recolher/expandir todas as informações gerais';
 
     icone = document.createElement('span');
-    icone.className = 'jcr-section-toggle';
+    icone.className = 'lm-section-toggle';
     icone.style.cssText = `display: inline-block; margin-right: 10px; font-size: 0.6em; font-weight: bold; font-family: monospace; vertical-align: middle; letter-spacing: -0.5px; color: ${COLORS.midJcr};`;
     titulo.insertBefore(icone, titulo.firstChild);
 
@@ -2215,7 +2215,7 @@ function setupGeneralInfoGroup(sections) {
       saveSettings();
     });
   } else {
-    icone = cabecalho.querySelector('.jcr-section-toggle');
+    icone = cabecalho.querySelector('.lm-section-toggle');
   }
 
   function aplicarGrupo(recolhido) {
@@ -2289,20 +2289,20 @@ function getSections() {
 // Ids dos controles de opcoes no CV. Sao os mesmos de antes, quando ficavam na faixa
 // "Opcoes e Filtros" e na tabela de publicacoes: a logica que reage a eles (filtros,
 // cores, recalculo) continua a mesma; so mudaram de lugar, para o dialogo da
-// engrenagem, que e o mesmo dos relatorios (JCRReportUtils.dialogoOpcoesHTML).
+// engrenagem, que e o mesmo dos relatorios (LMReportUtils.dialogoOpcoesHTML).
 const IDS_OPCOES_CV = {
-  dialogo: 'jcr-opcoes-dialogo', abrir: 'btn-jcr-opcoes',
+  dialogo: 'lm-opcoes-dialogo', abrir: 'btn-jcr-opcoes',
   high: 'high-jcr-input', low: 'low-jcr-input', custom: 'custom-year-input',
   rank: 'target-author-rank-input', rotuloRank: 'lbl-toggle-author-first',
   jcr: { high: 'toggle-jcr-high', mid: 'toggle-jcr-mid', low: 'toggle-jcr-low', none: 'toggle-jcr-none' },
   cor: { high: 'color-jcr-high', mid: 'color-jcr-mid', low: 'color-jcr-low', none: 'color-jcr-none' },
   autor: { first: 'toggle-author-first', last: 'toggle-author-last', others: 'toggle-author-others', gc: 'toggle-author-gc' },
-  periodo: 'toggle-period', restaurar: 'jcr-opcoes-restaurar', lembrar: 'jcr-opcoes-lembrar'
+  periodo: 'toggle-period', restaurar: 'lm-opcoes-restaurar', lembrar: 'lm-opcoes-lembrar'
 };
 
 // Dialogo de opcoes do CV, com os valores em uso nesta montagem do painel.
 function generateSectionToggles(o) {
-  return window.JCRReportUtils.dialogoOpcoesHTML({ ids: IDS_OPCOES_CV, o, comPeriodo: true });
+  return window.LMReportUtils.dialogoOpcoesHTML({ ids: IDS_OPCOES_CV, o, comPeriodo: true });
 }
 
 function setAttributes(elem, attrs) {
@@ -2425,10 +2425,10 @@ function extractDeclaredCitations() {
 }
 
 // Capítulo "Ficha da área CAPES" do painel do currículo. Calcula com as mesmas
-// funções do relatório (JCRDBTools._cfgFicha) e grava a área no mesmo lugar
+// funções do relatório (LMDBTools._cfgFicha) e grava a área no mesmo lugar
 // (lattes_metrics_settings.avaliacao.areas), então a escolha vale nos dois.
 async function ligarFichaCapes(cont, fonte, alto, baixo) {
-  const RU = window.JCRReportUtils, DB = window.JCRDBTools;
+  const RU = window.LMReportUtils, DB = window.LMDBTools;
   if (!cont || !RU || !RU.fichasCapes() || !DB) return;
   const desenhar = async () => {
     const aval = RU.avaliacaoEfetiva((await RU.lerOpcoes()).avaliacao);
@@ -2443,8 +2443,8 @@ async function ligarFichaCapes(cont, fonte, alto, baixo) {
     await desenhar();
   };
   await desenhar();
-  if (cont.hasAttribute('data-jcr-ligado')) return;
-  cont.setAttribute('data-jcr-ligado', '1');
+  if (cont.hasAttribute('data-lm-ligado')) return;
+  cont.setAttribute('data-lm-ligado', '1');
   cont.addEventListener('change', async (e) => {
     const t = e.target;
     if (t && t.hasAttribute && t.hasAttribute('data-ficha-meta')) {

@@ -131,8 +131,8 @@ describe('_chaveProposta', () => {
 });
 
 describe('_cvStorageKey', () => {
-    const cvPrefix = B.cvKeyPrefix || 'jcr_cv:';
-    const procPrefix = B.procKeyPrefix || 'jcr_proc:';
+    const cvPrefix = B.cvKeyPrefix || 'lm_cv:';
+    const procPrefix = B.procKeyPrefix || 'lm_proc:';
 
     test('CV com lattesId usa a chave por id', () => {
         assert.strictEqual(B._cvStorageKey({ lattesId: '1234567890123456' }), cvPrefix + 'id:1234567890123456');
@@ -736,7 +736,7 @@ describe('_filtrarPublicacoes', () => {
 });
 
 // Um pesquisador pode ser membro de uma proposta do piccTools e ter o CV salvo pelo
-// usuario. O registro fica numa chave so (jcr_picc_cv:) e aparece no banco geral
+// usuario. O registro fica numa chave so (lm_picc_cv:) e aparece no banco geral
 // SOMENTE com inGeneralDb === true, a marca de "o usuario mandou salvar".
 //
 // Ter o CV analisado nao basta: abrir no Lattes o CV de um membro de equipe analisa o
@@ -776,48 +776,48 @@ describe('CV do piccTools visivel no banco geral', () => {
 
     // O caso que motivou a regra: membro de equipe com o CV analisado para a proposta.
     test('CV analisado para a proposta NAO entra na lista pessoal', async () => {
-        comStorage({ 'jcr_picc_cv:id:1111111111111111': soAnalisado('Maria', '1111111111111111') });
+        comStorage({ 'lm_picc_cv:id:1111111111111111': soAnalisado('Maria', '1111111111111111') });
         assert.deepStrictEqual(await B.getDB(false), []);
     });
 
     test('CV salvo de proposito entra na lista pessoal', async () => {
-        comStorage({ 'jcr_picc_cv:id:1111111111111111': salvoDeProposito('Maria', '1111111111111111') });
+        comStorage({ 'lm_picc_cv:id:1111111111111111': salvoDeProposito('Maria', '1111111111111111') });
         const db = await B.getDB(false);
         assert.strictEqual(db.length, 1);
         assert.strictEqual(db[0].name, 'Maria');
     });
 
     test('esqueleto criado pela importacao da proposta nao polui o banco geral', async () => {
-        comStorage({ 'jcr_picc_cv:id:2222222222222222': esqueleto('Joao', '2222222222222222') });
+        comStorage({ 'lm_picc_cv:id:2222222222222222': esqueleto('Joao', '2222222222222222') });
         assert.deepStrictEqual(await B.getDB(false), []);
     });
 
     test('inGeneralDb:false esconde o registro do banco geral', async () => {
         const cv = salvoDeProposito('Ana', '3333333333333333');
         cv.inGeneralDb = false;
-        comStorage({ 'jcr_picc_cv:id:3333333333333333': cv });
+        comStorage({ 'lm_picc_cv:id:3333333333333333': cv });
         assert.deepStrictEqual(await B.getDB(false), []);
     });
 
     test('inGeneralDb:true mostra ate um registro sem dados analisados', async () => {
         const cv = esqueleto('Paulo', '4444444444444444');
         cv.inGeneralDb = true;
-        comStorage({ 'jcr_picc_cv:id:4444444444444444': cv });
+        comStorage({ 'lm_picc_cv:id:4444444444444444': cv });
         assert.strictEqual((await B.getDB(false)).length, 1);
     });
 
     test('nao duplica quando o mesmo CV esta nos dois bancos', async () => {
         comStorage({
-            'jcr_cv:id:5555555555555555': salvoDeProposito('Rita', '5555555555555555'),
-            'jcr_picc_cv:id:5555555555555555': salvoDeProposito('Rita', '5555555555555555')
+            'lm_cv:id:5555555555555555': salvoDeProposito('Rita', '5555555555555555'),
+            'lm_picc_cv:id:5555555555555555': salvoDeProposito('Rita', '5555555555555555')
         });
         assert.strictEqual((await B.getDB(false)).length, 1);
     });
 
     test('a proposta continua vendo so o seu banco', async () => {
         comStorage({
-            'jcr_picc_cv:id:6666666666666666': salvoDeProposito('Luis', '6666666666666666'),
-            'jcr_proc:proc:404040': { name: 'Projeto', isProcesso: true, processId: '404040' }
+            'lm_picc_cv:id:6666666666666666': salvoDeProposito('Luis', '6666666666666666'),
+            'lm_proc:proc:404040': { name: 'Projeto', isProcesso: true, processId: '404040' }
         });
         const propostas = await B.getDB(true);
         assert.strictEqual(propostas.length, 1);
@@ -825,7 +825,7 @@ describe('CV do piccTools visivel no banco geral', () => {
     });
 
     test('excluir do geral nao apaga o CV de que a proposta depende', async () => {
-        const chave = 'jcr_picc_cv:id:7777777777777777';
+        const chave = 'lm_picc_cv:id:7777777777777777';
         const store = comStorage({ [chave]: salvoDeProposito('Clara', '7777777777777777') });
         const db = await B.getDB(false);
         await B.removeCVs(db);
@@ -835,19 +835,19 @@ describe('CV do piccTools visivel no banco geral', () => {
     });
 
     test('a marca da chave do picc nao vai para o storage nem para o backup', async () => {
-        comStorage({ 'jcr_picc_cv:id:8888888888888888': salvoDeProposito('Ines', '8888888888888888') });
+        comStorage({ 'lm_picc_cv:id:8888888888888888': salvoDeProposito('Ines', '8888888888888888') });
         const cv = (await B.getDB(false))[0];
-        assert.strictEqual(cv._piccOnlyKey, 'jcr_picc_cv:id:8888888888888888');
+        assert.strictEqual(cv._piccOnlyKey, 'lm_picc_cv:id:8888888888888888');
         assert.ok(!Object.keys(cv).includes('_piccOnlyKey'));
         assert.ok(!JSON.stringify(cv).includes('_piccOnlyKey'));
     });
 });
 
 // Editar pelo banco geral um registro emprestado do piccTools nao pode criar uma
-// segunda copia em jcr_cv:, que depois divergiria da que a proposta usa.
+// segunda copia em lm_cv:, que depois divergiria da que a proposta usa.
 describe('gravacao de CV emprestado do piccTools', () => {
     test('saveCVs grava de volta na chave de origem', async () => {
-        const chave = 'jcr_picc_cv:id:9999999999999999';
+        const chave = 'lm_picc_cv:id:9999999999999999';
         const store = {
             [chave]: { name: 'Bruno', lattesId: '9999999999999999', hasFullCv: true, publications: [{ year: 2024 }], inGeneralDb: true }
         };
@@ -1292,40 +1292,40 @@ describe('unificarCvPorLattesId', () => {
 
     test('esqueleto sem ID e CV ja existente com o ID viram um so, na chave do ID', async () => {
         const store = comStorage({
-            'jcr_picc_cv:nm:maria da silva': { name: 'Maria da Silva', hasFullCv: false, bolsa: 'PQ 1A', dateAdded: '2026-06-01' },
-            ['jcr_cv:id:' + ID]: { name: 'Maria da Silva', lattesId: ID, hasFullCv: true, publications: [{ year: 2024 }], customId: 'LAB', dateAdded: '2026-01-01' },
-            'jcr_cv:id:9999999999999999': { name: 'Maria da Silva', lattesId: '9999999999999999', hasFullCv: true }
+            'lm_picc_cv:nm:maria da silva': { name: 'Maria da Silva', hasFullCv: false, bolsa: 'PQ 1A', dateAdded: '2026-06-01' },
+            ['lm_cv:id:' + ID]: { name: 'Maria da Silva', lattesId: ID, hasFullCv: true, publications: [{ year: 2024 }], customId: 'LAB', dateAdded: '2026-01-01' },
+            'lm_cv:id:9999999999999999': { name: 'Maria da Silva', lattesId: '9999999999999999', hasFullCv: true }
         });
         const r = await B.unificarCvPorLattesId(['Maria da Silva'], ID);
         assert.strictEqual(r.copias, 2);
-        const unico = store['jcr_picc_cv:id:' + ID];
+        const unico = store['lm_picc_cv:id:' + ID];
         assert.ok(unico);
         assert.strictEqual(unico.lattesId, ID);
         assert.strictEqual(unico.publications.length, 1);
         assert.strictEqual(unico.bolsa, 'PQ 1A');
         assert.strictEqual(unico.customId, 'LAB');
         assert.strictEqual(unico.inGeneralDb, true);
-        assert.strictEqual(store['jcr_picc_cv:nm:maria da silva'], undefined);
-        assert.strictEqual(store['jcr_cv:id:' + ID], undefined);
+        assert.strictEqual(store['lm_picc_cv:nm:maria da silva'], undefined);
+        assert.strictEqual(store['lm_cv:id:' + ID], undefined);
         // homonimo com outro ID nao e tocado
-        assert.ok(store['jcr_cv:id:9999999999999999']);
+        assert.ok(store['lm_cv:id:9999999999999999']);
     });
 
     test('o nome antigo do membro tambem e procurado; nome so parecido nao', async () => {
         const store = comStorage({
-            'jcr_picc_cv:nm:m silva': { name: 'M Silva', hasFullCv: false },
-            'jcr_picc_cv:nm:maria silva santos': { name: 'Maria Silva Santos', hasFullCv: false }
+            'lm_picc_cv:nm:m silva': { name: 'M Silva', hasFullCv: false },
+            'lm_picc_cv:nm:maria silva santos': { name: 'Maria Silva Santos', hasFullCv: false }
         });
         await B.unificarCvPorLattesId(['M Silva', 'Maria Silva'], ID);
-        assert.ok(store['jcr_picc_cv:id:' + ID]);
-        assert.strictEqual(store['jcr_picc_cv:nm:m silva'], undefined);
-        assert.ok(store['jcr_picc_cv:nm:maria silva santos']);
+        assert.ok(store['lm_picc_cv:id:' + ID]);
+        assert.strictEqual(store['lm_picc_cv:nm:m silva'], undefined);
+        assert.ok(store['lm_picc_cv:nm:maria silva santos']);
     });
 
     test('ID invalido nao faz nada', async () => {
-        const store = comStorage({ 'jcr_picc_cv:nm:ana': { name: 'Ana' } });
+        const store = comStorage({ 'lm_picc_cv:nm:ana': { name: 'Ana' } });
         assert.strictEqual(await B.unificarCvPorLattesId(['Ana'], '123'), null);
-        assert.ok(store['jcr_picc_cv:nm:ana']);
+        assert.ok(store['lm_picc_cv:nm:ana']);
     });
 });
 
@@ -1333,7 +1333,7 @@ describe('_migrarMembroParaLattesId', () => {
     const ID = '1234567890123456';
     test('HTML guardado pelo nome passa ao ID e a exclusao do consolidado acompanha', async () => {
         const store = {
-            'jcr_proc_blob:P1': { 'memberCv_nm:maria silva': '<html>cv</html>', pdf: 'x' }
+            'lm_proc_blob:P1': { 'memberCv_nm:maria silva': '<html>cv</html>', pdf: 'x' }
         };
         globalThis.chrome = {
             runtime: { id: 'teste', lastError: null },
@@ -1345,23 +1345,23 @@ describe('_migrarMembroParaLattesId', () => {
         const proc = { processId: 'P1', excludedCvKeys: ['Maria Silva', 'Outro'] };
         await B._migrarMembroParaLattesId(proc, ['Maria Silva'], '', ID);
         assert.deepStrictEqual(proc.excludedCvKeys, ['Outro', ID]);
-        assert.strictEqual(store['jcr_proc_blob:P1']['memberCv_id:' + ID], '<html>cv</html>');
-        assert.strictEqual(store['jcr_proc_blob:P1']['memberCv_nm:maria silva'], undefined);
-        assert.strictEqual(store['jcr_proc_blob:P1'].pdf, 'x');
+        assert.strictEqual(store['lm_proc_blob:P1']['memberCv_id:' + ID], '<html>cv</html>');
+        assert.strictEqual(store['lm_proc_blob:P1']['memberCv_nm:maria silva'], undefined);
+        assert.strictEqual(store['lm_proc_blob:P1'].pdf, 'x');
     });
 });
 
-// O conteudo pesado das propostas mora fora do registro, em jcr_proc_blob:<processId>:
+// O conteudo pesado das propostas mora fora do registro, em lm_proc_blob:<processId>:
 // PDF em base64, HTML dos pareceres, CV congelado e os CVs dos membros. Essa chave NAO
-// comeca com 'jcr_proc:' (o separador e '_', nao ':'), entao escapava dos dois botoes de
+// comeca com 'lm_proc:' (o separador e '_', nao ':'), entao escapava dos dois botoes de
 // limpar e ficava no storage sem nenhuma forma de apagar.
 describe('clearDB apaga tambem os blobs das propostas', () => {
     function comStorage() {
         const store = {
-            'jcr_cv:id:1111111111111111': { name: 'CV pessoal', lattesId: '1111111111111111', publications: [] },
-            'jcr_picc_cv:id:2222222222222222': { name: 'CV de membro', lattesId: '2222222222222222' },
-            'jcr_proc:proc:404040': { name: 'Proposta', isProcesso: true, processId: '404040' },
-            'jcr_proc_blob:404040': { cvHtml: '<html>pesado</html>', pdfData: 'JVBERi0...' },
+            'lm_cv:id:1111111111111111': { name: 'CV pessoal', lattesId: '1111111111111111', publications: [] },
+            'lm_picc_cv:id:2222222222222222': { name: 'CV de membro', lattesId: '2222222222222222' },
+            'lm_proc:proc:404040': { name: 'Proposta', isProcesso: true, processId: '404040' },
+            'lm_proc_blob:404040': { cvHtml: '<html>pesado</html>', pdfData: 'JVBERi0...' },
             'lattes_metrics_settings': { highJcr: 7 }
         };
         globalThis.chrome = {
@@ -1378,19 +1378,19 @@ describe('clearDB apaga tambem os blobs das propostas', () => {
     test('limpar as propostas leva o blob junto', async () => {
         const store = comStorage();
         await B.clearDB(true, true);            // silencioso, so propostas
-        assert.ok(!store['jcr_proc_blob:404040'], 'o blob tem de sair com a proposta');
-        assert.ok(!store['jcr_proc:proc:404040']);
-        assert.ok(!store['jcr_picc_cv:id:2222222222222222']);
+        assert.ok(!store['lm_proc_blob:404040'], 'o blob tem de sair com a proposta');
+        assert.ok(!store['lm_proc:proc:404040']);
+        assert.ok(!store['lm_picc_cv:id:2222222222222222']);
         // o banco pessoal nao e tocado por esse botao
-        assert.ok(store['jcr_cv:id:1111111111111111']);
+        assert.ok(store['lm_cv:id:1111111111111111']);
     });
 
     test('limpar tudo leva o blob junto', async () => {
         const store = comStorage();
         await B.clearDB(true, false);           // silencioso, tudo
-        assert.ok(!store['jcr_proc_blob:404040'], 'o blob tem de sair na limpeza geral');
-        assert.ok(!store['jcr_cv:id:1111111111111111']);
-        assert.ok(!store['jcr_proc:proc:404040']);
+        assert.ok(!store['lm_proc_blob:404040'], 'o blob tem de sair na limpeza geral');
+        assert.ok(!store['lm_cv:id:1111111111111111']);
+        assert.ok(!store['lm_proc:proc:404040']);
     });
 
     // As configuracoes nao sao dados: limpar o banco nao pode zerar os limiares de JCR.

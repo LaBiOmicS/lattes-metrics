@@ -256,7 +256,7 @@ kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 .palco-lattinho { position: relative; height: 340px; display: flex; align-items: flex-end; justify-content: center; }
 .palco-lattinho .boneco { cursor: pointer; animation: balanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
 .palco-lattinho .boneco svg { width: 220px; height: 275px; }
-.palco-lattinho .jcr-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
+.palco-lattinho .lm-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
 @keyframes balanca { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-6px); } }
 @keyframes pisca { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(.1); } }
 .palco-lattinho .estrela { position: absolute; font-size: 1.2rem; animation: brilha 3s ease-in-out infinite; }
@@ -286,7 +286,7 @@ kbd { box-shadow: inset 0 -2px 0 var(--linha); }
 #lattinho-flutua .balao::after { content: ""; position: absolute; right: -9px; bottom: 16px; border: 8px solid transparent; border-left-color: #F9A825; border-right: 0; }
 #lattinho-flutua button { font: inherit; font-size: 12px; padding: 2px 8px; margin: 8px 6px 0 0; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
 #lattinho-flutua .boneco { cursor: pointer; animation: balanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
-#lattinho-flutua .jcr-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
+#lattinho-flutua .lm-mascote-olhos { animation: pisca 4s infinite; transform-origin: 60px 70px; }
 @keyframes entra { from { transform: translateY(180px); } to { transform: none; } }
 .confete { position: fixed; top: -12px; width: 9px; height: 14px; z-index: 99; pointer-events: none; animation: cai linear forwards; }
 @keyframes cai { to { transform: translateY(105vh) rotate(720deg); } }
@@ -469,12 +469,12 @@ footer a:hover { color: var(--azul); }
     <p class="lead revela">Salve os currículos do laboratório ou do programa e trabalhe com o grupo inteiro, sem servidor e sem planilha.</p>
     <div class="grade grade-3">
       <div class="card revela"><div class="ic">🗂️</div><h3>Banco local de currículos</h3><p>Cada currículo salvo fica no seu navegador e pode ser reaberto, comparado e exportado.</p></div>
-      <div class="card revela d1"><div class="ic">🏷️</div><h3>Grupos por ID</h3><p>Dê o mesmo ID aos membros (por exemplo, <code>PPG-BIO</code>), com o período de cada um no grupo.</p></div>
-      <div class="card revela d2"><div class="ic">☝️</div><h3>Uma produção, um membro</h3><p>Um artigo de vários membros conta uma vez: para o último autor, senão o primeiro, senão o único membro nele.</p></div>
+      <div class="card revela d1"><div class="ic">🏷️</div><h3>Programas com membros</h3><p>Cadastre o programa ou o grupo com seus docentes, a categoria CAPES, o ano de entrada e os cursos que contam.</p></div>
+      <div class="card revela d2"><div class="ic">☝️</div><h3>Avaliação por docente</h3><p>Cada critério da ficha aplicado a cada permanente, com o que falta até o fim do quadriênio. Cada coautor recebe o crédito; no total do programa, o artigo conta uma vez.</p></div>
       <div class="card revela d3"><div class="ic">🎯</div><h3>Autoavaliação sob medida</h3><p>Quadriênio atual contra o anterior, com metas tiradas do seu próprio histórico: o que você já fez, 10% a mais. Ou as suas metas, as do programa e os pares do banco.</p></div>
-      <div class="card revela"><div class="ic">📑</div><h3>Relatórios completos</h3><p>Relatório individual e de grupo, com cada tabela e gráfico exportável para Excel, CSV, Markdown, PNG ou PDF.</p></div>
+      <div class="card revela"><div class="ic">📑</div><h3>Relatórios completos</h3><p>Relatório individual e do programa, com cada tabela e gráfico exportável para Excel, CSV, Markdown, PNG ou PDF.</p></div>
       <div class="card revela d1"><div class="ic">💾</div><h3>Backup portátil</h3><p>O banco inteiro sai num arquivo JSON, que volta em outro computador ou vira análise no Python.</p></div>
-      <div class="card revela d2"><div class="ic">🧾</div><h3>Lattes completo em XML e JSON</h3><p>O currículo inteiro no formato XML do CNPq, e o mesmo em JSON, sem captcha: de um pesquisador ou do grupo todo, num .zip.</p></div>
+      <div class="card revela d2"><div class="ic">🧾</div><h3>Lattes completo em XML e JSON</h3><p>O currículo inteiro no formato XML do CNPq, e o mesmo em JSON, sem captcha: de um pesquisador ou do programa todo, num .zip.</p></div>
       <div class="card revela d2"><div class="ic">🤖</div><h3>Análise com IA (opcional)</h3><p>Com a sua chave do Google Gemini, sugestões e um plano até o fim do quadriênio, a partir só de indicadores agregados.</p></div>
       <div class="card revela d3"><div class="ic">🔔</div><h3>Lembrete do Lattes</h3><p>Escolha de quantos em quantos meses quer ser avisado de que o seu currículo precisa de atualização.</p></div>
     </div>
@@ -505,10 +505,10 @@ footer a:hover { color: var(--azul); }
             <svg class="cursor-sim" id="cursor-sim" viewBox="0 0 24 24" style="left:60%;top:70%"><path d="M3 2l7 19 2.5-7.5L20 11z" fill="#fff" stroke="#111" stroke-width="1.6" stroke-linejoin="round"/></svg>
             <div class="cena" data-cena="0">
               <div class="gh-release">
-                <h4>Lattes Metrics <span class="js-num">1.15.0</span></h4>
-                <span class="tag verde">Latest</span><span class="tag">v<span class="js-num">1.15.0</span></span>
+                <h4>Lattes Metrics <span class="js-num">1.16.0</span></h4>
+                <span class="tag verde">Latest</span><span class="tag">v<span class="js-num">1.16.0</span></span>
                 <div style="margin:12px 0 8px;font-weight:600;font-size:.9rem">Assets</div>
-                <div class="ativo-gh"><span>📦 lattes-metrics-<span class="js-num">1.15.0</span>.zip</span><span>2,3 MB</span></div>
+                <div class="ativo-gh"><span>📦 lattes-metrics-<span class="js-num">1.16.0</span>.zip</span><span>2,3 MB</span></div>
                 <div class="ativo-gh alvo" id="alvo-zip"><span>📦 lattes-metrics.zip</span><span>2,3 MB</span></div>
               </div>
               <div class="baixando"><div style="font-size:1.6rem">⬇</div><div>lattes-metrics.zip<div class="bar"><i></i></div></div></div>
@@ -557,7 +557,7 @@ footer a:hover { color: var(--azul); }
     <h2 class="revela">Para atualizar sem perder o banco</h2>
     <p class="lead revela">Instalada pelo arquivo, a extensão não se atualiza sozinha. As novidades de cada versão estão no <a href="https://github.com/LaBiOmicS/lattes-metrics/blob/main/CHANGELOG.md">histórico de mudanças</a>.</p>
     <div class="linha-passos">
-      <div class="revela"><h3>Faça o backup</h3><p>No Banco de Dados Geral de CVs (ícone da extensão), clique em <b>Backup (JSON)</b>.</p></div>
+      <div class="revela"><h3>Faça o backup</h3><p>No banco (ícone da extensão), aba <b>Dados</b>, clique em <b>Backup (JSON)</b>.</p></div>
       <div class="revela d1"><h3>Baixe a versão nova</h3><p>O mesmo <a class="js-baixar" href="https://github.com/LaBiOmicS/lattes-metrics/releases/latest/download/lattes-metrics.zip"><code>lattes-metrics.zip</code></a> traz sempre a mais recente.</p></div>
       <div class="revela d2"><h3>Use a mesma pasta</h3><p>Apague o conteúdo da pasta da instalação e extraia os arquivos novos nela.</p></div>
       <div class="revela d3"><h3>Recarregue</h3><p>Em <code>chrome://extensions</code>, clique em ↻ no cartão e recarregue as abas do Lattes.</p></div>
@@ -617,7 +617,7 @@ footer a:hover { color: var(--azul); }
       <details><summary>O que quer dizer “versão alfa”?</summary><p>Que a extensão já funciona, mas ainda está em testes e pode ter erros de leitura ou de cálculo. Use os números como ponto de partida, confira na fonte antes de colocá-los num relatório oficial e avise pelo GitHub se algo parecer errado.</p></details>
       <details><summary>O painel não apareceu no currículo.</summary><p>Confira em <code>chrome://extensions</code> se a extensão está ligada e sem erros e recarregue a página. Ela funciona nas páginas de currículo do Lattes clássico (<code>buscatextual.cnpq.br</code>) e do Lattes novo (<code>busca-cv-lattes.cnpq.br</code>), não na página de busca.</p></details>
       <details><summary>“Manifesto ausente ou ilegível” ao carregar a pasta.</summary><p>A pasta escolhida não é a que contém o <code>manifest.json</code>. Às vezes a extração cria uma pasta dentro de outra: entre nela e selecione a que tem o arquivo.</p></details>
-      <details><summary>Dá para baixar o Lattes em XML?</summary><p>Sim, sem captcha. O botão 🧾 no topo do painel baixa o currículo completo em XML, no formato do CNPq (raiz <code>CURRICULO-VITAE</code>), e o mesmo conteúdo em JSON, para a pasta Downloads/lattesData. No banco, o 🧾 do Resumo do Grupo faz isso para todos os currículos do grupo ou os selecionados, num .zip. O arquivo é montado com as seções da API pública do Lattes; dados que o CNPq não publica, como CPF e endereço residencial, vêm vazios.</p></details>
+      <details><summary>Dá para baixar o Lattes em XML?</summary><p>Sim, sem captcha. O botão 🧾 no topo do painel baixa o currículo completo em XML, no formato do CNPq (raiz <code>CURRICULO-VITAE</code>), e o mesmo conteúdo em JSON, para a pasta Downloads/lattesData. No banco, o 🧾 do cartão do programa faz isso para todos os membros, num .zip. O arquivo é montado com as seções da API pública do Lattes; dados que o CNPq não publica, como CPF e endereço residencial, vêm vazios.</p></details>
       <details><summary>De onde vêm o JCR, o Qualis e o SJR?</summary><p>O fator de impacto (JCR) é o que o próprio Lattes informa. O Qualis 2021–2024, o SJR (SCImago), o impacto OpenAlex e o DOAJ vêm de bases abertas embutidas na extensão. Na engrenagem ⚙ você pode importar planilhas próprias, que passam a valer sobre as embutidas.</p></details>
       <details><summary>A extensão tem vínculo com o CNPq ou a CAPES?</summary><p>Não. É um projeto acadêmico independente e de código aberto, sem vínculo com o CNPq, a CAPES, a Clarivate ou a SCImago. Os cálculos da ficha da CAPES são aproximações feitas a partir do Lattes; a referência é sempre a ficha original da área.</p></details>
       <details><summary>Funciona no Edge, no Brave ou no Firefox?</summary><p>No Edge e no Brave, sim, pelo mesmo caminho (<code>edge://extensions</code> ou <code>brave://extensions</code>). No Firefox, ainda não.</p></details>
@@ -637,7 +637,7 @@ footer a:hover { color: var(--azul); }
               Universidade de Mogi das Cruzes}},
   title   = {{Lattes Metrics}: métricas de periódicos e indicadores
              da avaliação CAPES no Currículo Lattes},
-  version = {<span class="js-num">1.15.0</span>},
+  version = {<span class="js-num">1.16.0</span>},
   note    = {Versão alfa},
   year    = {2026},
   url     = {https://github.com/LaBiOmicS/lattes-metrics}
@@ -693,11 +693,11 @@ footer a:hover { color: var(--azul); }
   // ---- seletores dos componentes reais (mesma lógica de ligarAlternancias) ----
   document.addEventListener('change', function (ev) {
     var sel = ev.target;
-    if (!sel || !sel.matches || !sel.matches('select[data-jcr-alternar]')) return;
-    var raiz = sel.closest('.jcr-alternancia');
+    if (!sel || !sel.matches || !sel.matches('select[data-lm-alternar]')) return;
+    var raiz = sel.closest('.lm-alternancia');
     if (!raiz) return;
     $$('[data-alternativa]', raiz).forEach(function (v) {
-      if (v.closest('.jcr-alternancia') !== raiz) return;
+      if (v.closest('.lm-alternancia') !== raiz) return;
       v.style.display = v.getAttribute('data-alternativa') === sel.value ? '' : 'none';
     });
   });
@@ -797,7 +797,7 @@ footer a:hover { color: var(--azul); }
     { id: 'ficha', aba: 'Ficha CAPES', url: 'Capítulo 2 · Ficha da área CAPES',
       t: 'Sua contribuição para a ficha',
       p: 'Os critérios que a ficha da área aplica a cada docente, com o seu valor e se atende.',
-      l: ['Quadriênio anterior e atual lado a lado.', 'Passe o mouse no indicador para ler o trecho da ficha.', 'Totais e frações do programa ficam no relatório do grupo.'],
+      l: ['Quadriênio anterior e atual lado a lado.', 'Passe o mouse no indicador para ler o trecho da ficha.', 'Totais e frações do programa ficam no relatório do programa.'],
       html: function () { return V.capitulos[1] + V.ficha; } }
   ];
   var abas = $('#abas'), tela = $('#tour-tela'), explica = $('#tour-explica'), turl = $('#tour-url');

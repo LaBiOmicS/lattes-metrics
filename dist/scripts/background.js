@@ -1,8 +1,8 @@
 // Métricas de periódicos: o service worker guarda a base inteira (data/periodicos.js,
 // ~5 MB) e as páginas do CNPq pedem só os periódicos que mostram
-// (JCRBibliometrics.precarregar). importScripts só é permitido aqui, na avaliação
+// (LMBibliometrics.precarregar). importScripts só é permitido aqui, na avaliação
 // inicial; o arquivo de dados em si é lido sob demanda, na primeira consulta.
-importScripts('bibliometrics.js');
+importScripts('armazenamento.js', 'bibliometrics.js');
 
 function extractMetrics() {
     const pageUrl = window.location.href;
@@ -150,22 +150,23 @@ function extractMetrics() {
 // Ferramentas de Banco de Dados (DB) devem vir habilitadas por padrão. Instalações antigas
 // podem ter 'isUnlocked: false' persistido no storage; forçamos a reativação uma única vez
 // nesta atualização (chave de migração dedicada evita reforçar caso o usuário desative de novo).
-const DB_FORCE_ENABLE_MIGRATION_KEY = 'jcr_db_force_enable_1_5_10';
+const DB_FORCE_ENABLE_MIGRATION_KEY = 'lm_db_force_enable_1_5_10';
 
 chrome.runtime.onInstalled.addListener((details) => {
     if (details.reason !== 'update' && details.reason !== 'install') return;
 
-    chrome.storage.local.get(['jcr_private_settings', DB_FORCE_ENABLE_MIGRATION_KEY], (result) => {
+    // depois da migração das chaves, para achar a marca já com o nome novo
+    LMArmazenamento.migrar(null, { varrer: true }).then(() => chrome.storage.local.get(['lm_private_settings', DB_FORCE_ENABLE_MIGRATION_KEY], (result) => {
         if (result[DB_FORCE_ENABLE_MIGRATION_KEY]) return;
 
-        const settings = result.jcr_private_settings || {};
+        const settings = result.lm_private_settings || {};
         settings.isUnlocked = true;
 
         chrome.storage.local.set({
-            jcr_private_settings: settings,
+            lm_private_settings: settings,
             [DB_FORCE_ENABLE_MIGRATION_KEY]: true
         });
-    });
+    }));
 });
 
  chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -392,7 +393,7 @@ function carregarBasePeriodicos() {
     if (!basePeriodicos) {
         basePeriodicos = fetch(chrome.runtime.getURL('data/periodicos.js'))
             .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
-            .then(t => { self.JCRPeriodicosDados = JCRBibliometrics.lerArquivoDados(t); })
+            .then(t => { self.LMPeriodicosDados = LMBibliometrics.lerArquivoDados(t); })
             .catch(e => { basePeriodicos = null; throw e; });
     }
     return basePeriodicos;
@@ -401,7 +402,7 @@ function carregarBasePeriodicos() {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || request.action !== 'periodicos_consultar') return false;
     carregarBasePeriodicos()
-        .then(() => sendResponse(Object.assign({ ok: true }, JCRBibliometrics.extrair(request.issns, request.titulos))))
+        .then(() => sendResponse(Object.assign({ ok: true }, LMBibliometrics.extrair(request.issns, request.titulos))))
         .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;
 });
@@ -411,7 +412,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // DOIs do CV (e o ORCID, se houver) e devolve as citações por DOI no OpenAlex e
 // no Crossref, mais o perfil OpenAlex do ORCID. Só dados públicos saem daqui;
 // nenhum dado do usuário (nome, e-mail) é enviado. A conta do H fica na página
-// (JCRReportUtils.montarHAbertos). Uma fonte que falhar volta null, sem derrubar
+// (LMReportUtils.montarHAbertos). Uma fonte que falhar volta null, sem derrubar
 // as outras.
 // ---------------------------------------------------------------------------
 async function hFontesAbertas(req) {
@@ -471,30 +472,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // ---------------------------------------------------------------------------
 // Lembrete de atualização do Lattes: "!" no ícone da extensão quando o currículo
 // marcado como do pesquisador passou do prazo escolhido no ⚙. Mesma regra de
-// JCRReportUtils.situacaoDoLembrete (report_utils.js não é carregado aqui).
+// LMReportUtils.situacaoDoLembrete (report_utils.js não é carregado aqui).
 // Sem alarmes nem notificações: recalcula ao abrir o navegador, ao instalar e
 // quando o painel/⚙ avisam (ação lembrete_badge).
 // ---------------------------------------------------------------------------
-// Configurações (mesma chave de JCRReportUtils.OPCOES_CHAVE). A antiga, das versões
-// até 1.14, é migrada ao instalar/atualizar e ao abrir o navegador.
+// Configurações: mesma chave de LMReportUtils.OPCOES_CHAVE. As chaves das versões
+// até 1.15 são migradas por LMArmazenamento (armazenamento.js), ao abrir o navegador
+// e ao instalar/atualizar (este no listener de onInstalled acima).
 const CHAVE_OPCOES = 'lattes_metrics_settings';
-const CHAVE_OPCOES_ANTIGA = 'jcr_lattes_settings';
-function migrarChaveDeOpcoes() {
-    chrome.storage.local.get([CHAVE_OPCOES, CHAVE_OPCOES_ANTIGA], (r) => {
-        if (chrome.runtime.lastError || !r || !r[CHAVE_OPCOES_ANTIGA]) return;
-        if (r[CHAVE_OPCOES]) { chrome.storage.local.remove(CHAVE_OPCOES_ANTIGA); return; }
-        chrome.storage.local.set({ [CHAVE_OPCOES]: r[CHAVE_OPCOES_ANTIGA] }, () => {
-            if (!chrome.runtime.lastError) chrome.storage.local.remove(CHAVE_OPCOES_ANTIGA);
-        });
-    });
-}
-chrome.runtime.onStartup.addListener(migrarChaveDeOpcoes);
-chrome.runtime.onInstalled.addListener(migrarChaveDeOpcoes);
+chrome.runtime.onStartup.addListener(() => { LMArmazenamento.migrar(null, { varrer: true }); });
 
 function atualizarBadgeDoLembrete() {
-    chrome.storage.local.get([CHAVE_OPCOES, CHAVE_OPCOES_ANTIGA], (r) => {
+    LMArmazenamento.migrar().then(() => chrome.storage.local.get([CHAVE_OPCOES], (r) => {
         if (chrome.runtime.lastError || !chrome.action) return;
-        const l = ((r && (r[CHAVE_OPCOES] || r[CHAVE_OPCOES_ANTIGA])) || {}).lembrete || {};
+        const l = ((r && r[CHAVE_OPCOES]) || {}).lembrete || {};
         const meses = [3, 6, 12, 24].includes(parseInt(l.meses, 10)) ? parseInt(l.meses, 10) : 0;
         let vencido = false, desde = 0;
         if (meses && /^\d{16}$/.test(l.id || '') && /^\d{4}-\d{2}-\d{2}$/.test(l.ultimaAtualizacao || '')) {
@@ -507,7 +498,7 @@ function atualizarBadgeDoLembrete() {
         chrome.action.setBadgeText({ text: vencido ? '!' : '' });
         if (vencido) chrome.action.setBadgeBackgroundColor({ color: '#B26A00' });
         chrome.action.setTitle({ title: vencido ? `Seu Lattes está há ${desde} meses sem atualização` : 'Lattes Metrics' });
-    });
+    }));
 }
 chrome.runtime.onStartup.addListener(atualizarBadgeDoLembrete);
 chrome.runtime.onInstalled.addListener(atualizarBadgeDoLembrete);

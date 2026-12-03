@@ -9,7 +9,7 @@ acha um pesquisador por nome ou ID Lattes e get_pub_id() da a chave de um artigo
 O grafo de colaboracao (generate_network_graph, opcao --graph) e um exemplo de uso;
 so ele precisa de networkx e matplotlib.
 
-    from parse_jcr_backup import load_backup
+    from ler_backup import load_backup
     dados = load_backup('lattes_metrics_backup.json')
     for cv in dados.cvs:
         print(cv.name, len(cv.publications))
@@ -25,7 +25,8 @@ from itertools import combinations
 
 # O formato do JSON e o da extensao (dist/scripts/db_tools.js). Ela exporta tres
 # arquivos, todos uma lista de registros:
-#   lattes_metrics_backup.json        banco geral: so CVs
+#   lattes_metrics_backup.json        banco geral: CVs e, desde a 1.16, os programas
+#                                          ({"__programa": true, "nome", "sigla", "membros"})
 #   <ID>_lattes_metrics_backup.json   um grupo (ID de grupo): so CVs
 #   lattes_metrics_propostas_backup_<data>.json     piccTools: propostas, CVs da base do
 #                                          piccTools (inclusive esqueletos) e um
@@ -66,13 +67,15 @@ class CVData:
 class BackupContents:
     cvs: List[CVData]
     proposals: List[Dict[str, Any]] = field(default_factory=list)
+    # programas/grupos salvos na extensao (itens __programa do backup)
+    programs: List[Dict[str, Any]] = field(default_factory=list)
     skeletons: int = 0
     duplicates: int = 0
     ignored: int = 0
 
 
 def normalize_name(s: Any) -> str:
-    """Mesma normalizacao de JCRDBTools.normalizeName: sem acentos, caixa e pontuacao."""
+    """Mesma normalizacao de LMDBTools.normalizeName: sem acentos, caixa e pontuacao."""
     t = unicodedata.normalize('NFD', str(s or ''))
     t = ''.join(c for c in t if unicodedata.category(c) != 'Mn').lower()
     return re.sub(r'\s+', ' ', re.sub(r'[^a-z0-9]', ' ', t)).strip()
@@ -83,7 +86,7 @@ _SUFFIXES = {'junior', 'jr', 'filho', 'filha', 'neto', 'neta', 'sobrinho', 'sobr
 
 
 def name_tokens(name: Any) -> List[str]:
-    """Mesmo criterio de JCRDBTools._tokensNome."""
+    """Mesmo criterio de LMDBTools._tokensNome."""
     t = [p for p in normalize_name(name).split(' ') if p and p not in _PARTICLES]
     while len(t) > 2 and t[-1] in _SUFFIXES:
         t.pop()
@@ -91,7 +94,7 @@ def name_tokens(name: Any) -> List[str]:
 
 
 def names_compatible(a: Any, b: Any) -> bool:
-    """Mesmo criterio de JCRDBTools._nomesCompativeis: nome identico, ou mesmo
+    """Mesmo criterio de LMDBTools._nomesCompativeis: nome identico, ou mesmo
     primeiro e ultimo nome com ao menos dois nomes de cada lado. Compara palavras,
     nunca letras: "Ana Silva" nao casa com "Luciana Silva"."""
     n1, n2 = normalize_name(a), normalize_name(b)
@@ -106,7 +109,7 @@ def names_compatible(a: Any, b: Any) -> bool:
 
 
 def _is_full_cv(entry: Dict[str, Any]) -> bool:
-    """Versao resumida de JCRDBTools.isFullCv."""
+    """Versao resumida de LMDBTools.isFullCv."""
     if entry.get('hasFullCv') is True:
         return True
     if entry.get('hasFullCv') is False:
@@ -151,7 +154,7 @@ def period_in_group(cv: 'CVData', group_id: str) -> Optional[Dict[str, Optional[
 
 
 def cv_in_group_period(cv: 'CVData', group_id: str, current_year: Optional[int] = None) -> 'CVData':
-    """O CV como o grupo o ve -- mesma regra de JCRDBTools._cvNoPeriodoDoGrupo: so
+    """O CV como o grupo o ve -- mesma regra de LMDBTools._cvNoPeriodoDoGrupo: so
     artigos, patentes, eventos e orientacoes concluidas com ano dentro do periodo;
     orientacoes em andamento so se a participacao vai ate hoje."""
     p = period_in_group(cv, group_id)
@@ -197,6 +200,9 @@ def load_backup(file_path: str) -> BackupContents:
             continue
         if entry.get('__piccConfig'):
             continue                                  # mapa de chamadas do piccTools
+        if entry.get('__programa'):
+            out.programs.append(entry)                # programa/grupo, nao pesquisador
+            continue
         if entry.get('isProcesso') or entry.get('processId'):
             out.proposals.append(entry)               # proposta, nao pesquisador
             continue
@@ -224,7 +230,7 @@ def load_backup(file_path: str) -> BackupContents:
         cv = CVData(
             name=name or 'Unknown Researcher',
             lattes_id=lattes_id,
-            # IDs em ordem alfabetica, como a extensao os grava (JCRDBTools._idsOrdenados)
+            # IDs em ordem alfabetica, como a extensao os grava (LMDBTools._idsOrdenados)
             custom_id=', '.join(sorted({i.strip() for i in str(entry.get('customId') or '').split(',') if i.strip()}, key=str.lower)),
             link=link,
             publications=_as_list(entry.get('publications')),
@@ -252,10 +258,57 @@ def load_backup(file_path: str) -> BackupContents:
         if cv.skeleton:
             out.skeletons += 1
         out.cvs.append(cv)
+    if out.programs:
+        _apply_programs(out.cvs, out.programs)
     return out
 
 
-def parse_jcr_backup(file_path: str) -> List[CVData]:
+def program_label(prog: Dict[str, Any]) -> str:
+    """Rotulo de um programa: a sigla, ou o nome."""
+    return str(prog.get('sigla') or prog.get('nome') or prog.get('id') or '').strip()
+
+
+def _apply_programs(cvs: List[CVData], programs: List[Dict[str, Any]]) -> None:
+    """Backups da 1.16 em diante guardam a participacao nos programas, e nao mais
+    o customId/idPeriodos de cada CV. Refaz custom_id e id_periods a partir dos
+    membros (chave id:<Lattes> ou nm:<nome>, como LMProgramas.chaveMembro)."""
+    by_key = {cv.key: cv for cv in cvs}
+    by_name = {f"nm:{normalize_name(cv.name)}": cv for cv in cvs}
+    groups: Dict[str, List[str]] = {}
+    periods: Dict[str, Dict[str, Dict[str, Optional[int]]]] = {}
+    for prog in programs:
+        label = program_label(prog)
+        if not label:
+            continue
+        for m in _as_list(prog.get('membros')):
+            if not isinstance(m, dict):
+                continue
+            chave = str(m.get('chave') or '')
+            cv = by_key.get(chave) or by_name.get(chave)
+            if cv is None and m.get('nome'):
+                cv = by_name.get(f"nm:{normalize_name(m.get('nome'))}")
+            if cv is None:
+                continue
+            groups.setdefault(cv.key, []).append(label)
+            ini, fim = _to_year(m.get('inicio')), _to_year(m.get('fim'))
+            if ini is not None or fim is not None:
+                periods.setdefault(cv.key, {})[label] = {'inicio': ini, 'fim': fim}
+    for cv in cvs:
+        cv.custom_id = ', '.join(sorted(set(groups.get(cv.key, [])), key=str.lower))
+        cv.id_periods = periods.get(cv.key, {})
+
+
+def resolve_group(programs: List[Dict[str, Any]], query: str) -> str:
+    """Aceita a sigla, o nome ou o id de um programa e devolve o rotulo usado em
+    custom_id; sem programa correspondente, devolve a consulta (ID de backup antigo)."""
+    q = str(query or '').strip().lower()
+    for prog in programs:
+        if q in {str(prog.get(k) or '').strip().lower() for k in ('sigla', 'nome', 'id')}:
+            return program_label(prog)
+    return query
+
+
+def ler_backup(file_path: str) -> List[CVData]:
     """
     Reads the JSON backup file and returns the researchers (CVs) in it.
     Proposals and configuration records are left out; see load_backup.
@@ -265,7 +318,7 @@ def parse_jcr_backup(file_path: str) -> List[CVData]:
 
 def get_pub_id(pub: Dict[str, Any]) -> str:
     """
-    Identificador de um artigo, igual ao de JCRDBTools._chaveArtigo (a Matriz de
+    Identificador de um artigo, igual ao de LMDBTools._chaveArtigo (a Matriz de
     Coautoria): o DOI; sem ele, o titulo normalizado + o ano. A referencia completa
     nao serve: traz a lista de autores, escrita de um jeito em cada CV.
     """
@@ -490,7 +543,7 @@ def main():
     parser.add_argument("--graph-zoom", type=float, default=1.0, help="Zoom level for the graph layout. Increase to spread nodes further apart (default: 1.0)")
     parser.add_argument("--ignore-isolated", action="store_true", help="Remove researchers with no common publications from the graph")
     parser.add_argument("--target-researcher", type=str, default=None, help="Produce the network only for the specified researcher and their direct connections")
-    parser.add_argument("--target-custom-id", type=str, default=None, help="Filter the entire dataset to only include researchers matching the specified Custom ID")
+    parser.add_argument("--target-custom-id", type=str, default=None, help="Filter the dataset to one program or group: its acronym, name or id (or, in backups before 1.16, the Custom ID)")
     args = parser.parse_args()
     
     import os
@@ -522,6 +575,8 @@ def main():
             print(f"  {len(contents.proposals)} proposal record(s) (piccTools backup) were not counted as researchers.")
         if contents.skeletons:
             print(f"  {contents.skeletons} of the CVs are skeletons (name only, from a proposal import).")
+        if contents.programs:
+            print(f"  {len(contents.programs)} program(s): " + ', '.join(program_label(p) for p in contents.programs))
         if contents.duplicates:
             print(f"  {contents.duplicates} repeated record(s) of the same Lattes ID were merged (newest full CV kept).")
         if contents.ignored:
@@ -566,7 +621,7 @@ def main():
             #   discentes   [{nome, nivel, vinculo: 'discente'|'egresso'}] orientandos do
             #               pesquisador entre os coautores; [] = avaliado e sem nenhum;
             #               ausente = não dá para avaliar (sem nomes de autores ou sem
-            #               orientações). Regra em JCRReportUtils.discentesDoArtigo.
+            #               orientações). Regra em LMReportUtils.discentesDoArtigo.
             # Backups da v1.9.0 trazem Qualis/quartis/JCR ESTIMADOS (qualisEstimado,
             # jcrEstimado): não são dados oficiais. Exporte de novo pela v1.10+.
             qualis_counts = {}
@@ -611,7 +666,8 @@ def main():
             print("-" * 50)
             
         if args.graph:
-            generate_network_graph(parsed_cvs, args.graph_output, args.graph_zoom, args.ignore_isolated, args.target_researcher, args.target_custom_id)
+            generate_network_graph(parsed_cvs, args.graph_output, args.graph_zoom, args.ignore_isolated, args.target_researcher,
+                                   resolve_group(contents.programs, args.target_custom_id) if args.target_custom_id else None)
             
     except FileNotFoundError:
         print(f"Error: Could not find the file '{args.backup_file}'")

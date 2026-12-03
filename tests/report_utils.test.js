@@ -167,7 +167,7 @@ describe('histogramas de Qualis e Quartil e Resumo Executivo', () => {
         assert.ok(html.includes('Q1 SJR'));
         assert.ok(html.includes('Qualis A'));
         assert.ok(html.includes('Q1 OpenAlex'));
-        assert.ok(html.includes('jcr-metrica-openalex'), 'cards levam a classe da metrica');
+        assert.ok(html.includes('lm-metrica-openalex'), 'cards levam a classe da metrica');
     });
 
     test('generateOpenAlexQuartileHistogramHTML conta pelo oaQuartil', () => {
@@ -1709,7 +1709,7 @@ describe('faixas (JCR, Qualis, quartis)', () => {
         const tab = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3);
         assert.match(tab, /Artigos por faixa/);
         assert.match(tab, /3 anos \(2023–2026\)/);
-        assert.match(tab, /jcr-metrica-qualis/);
+        assert.match(tab, /lm-metrica-qualis/);
         assert.strictEqual(R.generateFaixasTableHTML([], 7, 1.5), '');
     });
 
@@ -1718,8 +1718,8 @@ describe('faixas (JCR, Qualis, quartis)', () => {
         const min = Math.min(...anos), max = Math.max(2026, ...anos);
         // sem escolha: seletores presentes, nenhuma linha "Selecionado"
         const semSel = R.generateFaixasTableHTML(pubs, 7, 1.5, 2026, 3);
-        assert.match(semSel, /jcr-faixas-de/);
-        assert.match(semSel, /jcr-faixas-ate/);
+        assert.match(semSel, /lm-faixas-de/);
+        assert.match(semSel, /lm-faixas-ate/);
         assert.doesNotMatch(semSel, /escolhido/);
         // escolha que cobre tudo equivale ao Total
         assert.strictEqual(R._faixaAnosValida({ de: min, ate: max }, min, max), null);
@@ -1748,7 +1748,7 @@ describe('faixas (JCR, Qualis, quartis)', () => {
 describe('componentes visuais compartilhados', () => {
     test('cartão: título escapado, classe, recolhível', () => {
         const c = R.cartaoHTML({ titulo: 'A <b>', corpo: '<p>x</p>', classe: 'k', direita: '3 artigos' });
-        assert.match(c, /class="jcr-cartao k"/);
+        assert.match(c, /class="lm-cartao k"/);
         assert.match(c, /A &lt;b&gt;/);
         assert.match(c, /<p>x<\/p>/);
         assert.match(c, /3 artigos/);
@@ -1761,7 +1761,7 @@ describe('componentes visuais compartilhados', () => {
         [R.generateHistogramHTML(p, 7, 1.5), R.generatePapersPerYearGraphHTML(p, 7, 1.5),
          R.generateAuthorRankHistogramHTML(p, 7, 1.5), R.generateSupervisionsPerYearGraphHTML([]),
          R.generateQuadrienioTableHTML(p, {}, [], 2026), R.generateFaixasTableHTML(p, 7, 1.5, 2026)]
-            .forEach(h => assert.match(h, /class="jcr-cartao/));
+            .forEach(h => assert.match(h, /class="lm-cartao/));
     });
 
     test('tabelas originais no mesmo cartão, com cabeçalho de uma linha', () => {
@@ -1771,14 +1771,14 @@ describe('componentes visuais compartilhados', () => {
         const stats = { all: st(4), last10: st(3), recent: st(2), custom: st(1), minYear: 2010, maxYear: 2026, customYears: 3 };
         const anos = { min: 2010, max: 2026, last10: 2016, recent: 2021 };
         const pub = R.tabelaPublicacoesHTML(stats, anos, '3 anos (2023 - 2026)', { alto: 7, baixo: 1.5, chave: 'publicacoes' });
-        assert.match(pub, /class="jcr-cartao rodape-cv jcr-tabela/);
+        assert.match(pub, /class="lm-cartao rodape-cv lm-tabela/);
         assert.match(pub, /id="tbody-publicacoes"/);
         assert.match(pub, /id="cartao-corpo-publicacoes"/);
         assert.match(pub, /data-target="publicacoes">▾</);
         assert.strictEqual((pub.match(/<thead><tr>/g) || []).length, 1);
         assert.match(pub, /Alto \(≥ 7\)/);
         const cit = R.generateCitationTableHTML(stats);
-        assert.match(cit, /class="jcr-cartao rodape-cv jcr-tabela/);
+        assert.match(cit, /class="lm-cartao rodape-cv lm-tabela/);
         assert.match(cit, /Índice H Scopus/);
         const recolhida = R.tabelaCartaoHTML({ titulo: 'X', chave: 'x', recolhida: true });
         assert.match(recolhida, /data-target="x">▸</);
@@ -1839,7 +1839,7 @@ describe('tabelasPorIndicadorHTML', () => {
     const html = R.tabelasPorIndicadorHTML(pubs, anos, '1 ano (2025 - 2026)', 7, 1.5);
 
     test('um cartão por indicador, escondível pelo ⚙', () => {
-        ['jcr-metrica-qualis', 'jcr-metrica-sjr', 'jcr-metrica-openalex'].forEach(c => assert.ok(html.includes(c), c));
+        ['lm-metrica-qualis', 'lm-metrica-sjr', 'lm-metrica-openalex'].forEach(c => assert.ok(html.includes(c), c));
         ['Qualis CAPES 2021–2024', 'SJR (SCImago) e quartil', 'Impacto OpenAlex e quartil'].forEach(t => assert.ok(html.includes(t), t));
     });
 
@@ -1871,7 +1871,7 @@ describe('autoavaliacao: sem leitura interpretativa (SWOT retirada)', () => {
         const h = R.autoavaliacaoHTML(cfg(area, null));
         ['Forças', 'Fraquezas', 'Oportunidades', 'Ameaças', 'SWOT'].forEach(t => assert.ok(!h.includes(t), t));
         assert.strictEqual(R.swotDaAutoavaliacao, undefined);
-        assert.ok(!h.includes('jcr-aval-leitura'), 'sem aviso nem pares, sem bloco');
+        assert.ok(!h.includes('lm-aval-leitura'), 'sem aviso nem pares, sem bloco');
     });
 
     test('metas sugeridas não editadas: aviso', () => {
@@ -2041,7 +2041,7 @@ describe('Destaques de publicações', () => {
         assert.match(h, /Destaques de publicações/);
         assert.match(h, /Quadriênio atual \(2025–2028\)/);
         assert.match(h, /<strong>2<\/strong> destaque\(s\) \(até 2 por ano\) entre 2 artigo\(s\) que atendem algum critério, de 3 no período/);
-        assert.match(h, /data-alternativa="2019" class="jcr-nao-exportar" style="display: none;"/);
+        assert.match(h, /data-alternativa="2019" class="lm-nao-exportar" style="display: none;"/);
         assert.match(h, /JCR ≥ 5/);
     });
 });
@@ -2051,11 +2051,11 @@ describe('Resumo por período', () => {
         const pubs = [{ year: 2010, impactFactor: 3 }, { year: 2024, impactFactor: 6 }];
         const st = R.calculateReportStats(pubs, [], [], {}, null, 2026, 5, 2021, 2016, 2021, 5, 2);
         const h = R.generateExecutiveSummaryHTML(st, 2, { periodo: 'recent', rotulos: { all: 'Toda a carreira', last10: '10 anos', recent: '5 anos', custom: 'Custom' } });
-        assert.match(h, /data-jcr-alternar/);
+        assert.match(h, /data-lm-alternar/);
         assert.match(h, /<option value="recent" selected>5 anos/);
         assert.match(h, /data-alternativa="recent" class="" style=""/);
         assert.match(h, /data-titulo="Visão geral: 5 anos"/);
-        assert.ok(!/data-jcr-alternar/.test(R.generateExecutiveSummaryHTML(st, 2)), 'sem rótulos, sem seletor');
+        assert.ok(!/data-lm-alternar/.test(R.generateExecutiveSummaryHTML(st, 2)), 'sem rótulos, sem seletor');
     });
 
     test('discentes, egressos e os dois no mesmo artigo', () => {
@@ -2188,7 +2188,7 @@ describe('Orientações concluídas por ano: leitura', () => {
     test('seletor só pós-graduação / graduação; legenda com totais e sentido da pilha', () => {
         const h = R.generateSupervisionsPerYearGraphHTML(sups, 2026);
         assert.match(h, /Só pós-graduação/);
-        assert.match(h, /data-alternativa="pos" class="jcr-nao-exportar" style="display: none;"/);
+        assert.match(h, /data-alternativa="pos" class="lm-nao-exportar" style="display: none;"/);
         assert.match(h, /Doutorado <strong>1<\/strong>/);
         assert.match(h, /Iniciação científica <strong>2<\/strong>/);
         assert.match(h, /de baixo para cima na barra/);
@@ -2196,6 +2196,6 @@ describe('Orientações concluídas por ano: leitura', () => {
     });
     test('só um grupo de níveis: sem seletor', () => {
         const h = R.generateSupervisionsPerYearGraphHTML(sups.slice(0, 2), 2026);
-        assert.ok(!/data-jcr-alternar/.test(h));
+        assert.ok(!/data-lm-alternar/.test(h));
     });
 });

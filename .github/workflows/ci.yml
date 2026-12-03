@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Python (leitor do backup)
-        run: python -m py_compile tools/parse_jcr_backup.py tools/fichas_capes.py
+        run: python -m py_compile tools/ler_backup.py tools/fichas_capes.py
       - name: Testes, manifesto e pacote
         run: tools/build_release.sh
       - uses: actions/upload-artifact@v4

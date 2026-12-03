@@ -2,6 +2,25 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [1.16.0] — 2026-12-03
+
+Versão alfa.
+
+### Novo
+- **Banco reconstruído** (`db.html`, `scripts/banco.js`): abas **Pesquisadores** (contagens do quadriênio CAPES atual, busca, filtro por programa, ações em lote), **Programas** e **Dados** (backup, restauração, apagar). Os relatórios abrem em aba própria.
+- **Programa como entidade** (`scripts/programas.js`): nome, sigla, tipo (PPG ou grupo), área de avaliação CAPES, membros com categoria (permanente, colaborador, visitante) e vínculo (desde/até), e os cursos cujas orientações contam para o programa. Os IDs de grupo das versões anteriores viram programas sozinhos, com categorias e períodos.
+- **Avaliação do programa** que avalia de fato: cada critério da ficha da área aplicado a cada docente permanente (✓/✗ e quanto falta até o fim do quadriênio), o valor do programa frente ao limiar da ficha, à meta do coordenador (editável no relatório) e, com 3 ou mais programas da mesma área no banco, o percentil entre eles. Avisos de membros sem CV, sem permanentes, sem área ou sem cursos marcados.
+
+### Mudado
+- **Crédito a cada coautor**: na avaliação do programa, um artigo com vários docentes conta para cada um deles; o total do programa conta o artigo uma vez. Antes ele ia só para o último autor, e artigos com docentes no meio da lista não contavam para ninguém.
+- **Vínculo por quadriênio**: a produção de um docente conta a partir do ano de entrada no programa, e as taxas por ano dividem pelos anos de vínculo decorridos.
+- **Orientações do programa**: só as dos cursos marcados no programa entram na avaliação.
+- **Chaves do armazenamento** com o prefixo `lm_` (migração automática e única ao atualizar; nada se perde). O backup do banco traz os programas.
+- `tools/ler_backup.py` lê os programas do backup novo (`--target-custom-id` aceita sigla, nome ou id do programa), mantendo a leitura do `customId` dos backups antigos.
+
+### Removido
+- A tabela antiga de CVs, o Resumo do Grupo e os IDs de grupo digitados em cada CV, substituídos pelas abas Pesquisadores e Programas. O banco de propostas (piccTools) fica como estava.
+
 ## [1.15.0] — 2026-12-02
 
 Versão alfa.

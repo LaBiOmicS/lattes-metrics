@@ -719,7 +719,7 @@
         return col;
     }
 
-    raiz.JCRPiccParser = {
+    raiz.LMPiccParser = {
         itensDoPdf: itensDoPdf,
         colunasDaPlanilha: colunasDaPlanilha,
         lerTituloResumo: lerTituloResumo,

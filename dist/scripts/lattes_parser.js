@@ -121,7 +121,7 @@
 
     // Faixa de JCR do artigo. Recebe os limiares porque eles são configuráveis.
     //
-    // Mesma conta de JCRReportUtils.faixaDeJcr, com um vocabulário diferente: aqui o
+    // Mesma conta de LMReportUtils.faixaDeJcr, com um vocabulário diferente: aqui o
     // valor vai para o atributo data-jcr-level do DOM da página do Lattes, onde o CSS
     // e os filtros já esperam 'none'; lá o vocabulário é o das estatísticas ('noJcr').
     // Se a regra de limiar mudar, tem de mudar nos dois.
@@ -215,7 +215,7 @@
 
         dados.authorRank = ordem;
         // Nomes como o Lattes cita ("LIMA, P. R."): usados para achar discentes e
-        // egressos entre os coautores (JCRReportUtils.discentesDoArtigo).
+        // egressos entre os coautores (LMReportUtils.discentesDoArtigo).
         dados.authors = autores;
         // Primeiro autor conta mesmo em grande colaboração; último, não — o "et al"
         // esconde quem fecha a lista.
@@ -252,9 +252,9 @@
 
         // Métricas do periódico (Qualis, SJR, OpenAlex) das fontes embutidas;
         // o JCR continua sendo o que o Lattes mostra.
-        const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-            ? window.JCRBibliometrics
-            : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+        const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+            ? window.LMBibliometrics
+            : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
         if (bio) bio.aplicarMetricas(dados);
 
         return dados;

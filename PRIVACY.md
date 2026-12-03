@@ -20,8 +20,9 @@ nenhum dado é coletado, vendido ou compartilhado pelos desenvolvedores.
 
 ## Onde os dados ficam
 
-Tudo é guardado em `chrome.storage.local`, no seu computador: o banco de currículos, as
-configurações, as metas da autoavaliação e, se você usar a análise com IA, a sua chave de API.
+Tudo é guardado em `chrome.storage.local`, no seu computador (chaves `lm_*` e
+`lattes_metrics_settings`): o banco de currículos, os programas que você cadastrar (membros,
+categorias, vínculos e metas), as configurações, as metas da autoavaliação e, se você usar a análise com IA, a sua chave de API.
 Você pode exportar (JSON) ou apagar esses dados a qualquer momento pela página do banco ou
 removendo a extensão.
 

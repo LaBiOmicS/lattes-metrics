@@ -5,12 +5,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     const checkCaMemberAuth = () => {
         return new Promise((resolve) => {
             if (typeof chrome === 'undefined' || !chrome.storage?.local) { resolve(false); return; }
-            chrome.storage.local.get(['jcr_ca_member_auth'], (result) => {
-                if (chrome.runtime?.lastError || !result || !result['jcr_ca_member_auth']) {
+            chrome.storage.local.get(['lm_ca_member_auth'], (result) => {
+                if (chrome.runtime?.lastError || !result || !result['lm_ca_member_auth']) {
                     resolve(false);
                     return;
                 }
-                const auth = result['jcr_ca_member_auth'];
+                const auth = result['lm_ca_member_auth'];
                 if (auth && auth.isCaMember === true && auth.validUntil && Date.now() < auth.validUntil) {
                     resolve(true);
                 } else {

@@ -29,22 +29,24 @@ const BASE_TESTE = {
 
 function carregar(arquivo) {
     if (!globalThis.window) globalThis.window = globalThis;
-    if (!globalThis.JCRPeriodicosDados) globalThis.JCRPeriodicosDados = BASE_TESTE;
+    if (!globalThis.LMPeriodicosDados) globalThis.LMPeriodicosDados = BASE_TESTE;
     require(path.join(DIST, arquivo));
     return globalThis;
 }
 
 module.exports = {
-    bibliometrics: () => carregar('bibliometrics.js').JCRBibliometrics,
-    producoes: () => { carregar('bibliometrics.js'); return carregar('producoes_parser.js').JCRProducoes; },
-    relatorio: () => { carregar('bibliometrics.js'); return carregar('report_utils.js').JCRReportUtils; },
+    bibliometrics: () => carregar('bibliometrics.js').LMBibliometrics,
+    producoes: () => { carregar('bibliometrics.js'); return carregar('producoes_parser.js').LMProducoes; },
+    relatorio: () => { carregar('bibliometrics.js'); return carregar('report_utils.js').LMReportUtils; },
     // db_tools depende de report_utils em tempo de execucao (faixaDeJcr, valorJcr,
     // calculateReportStats). No manifest ele vem antes; aqui tambem.
-    banco: () => { carregar('bibliometrics.js'); carregar('report_utils.js'); return carregar('db_tools.js').JCRDBTools; },
+    banco: () => { carregar('bibliometrics.js'); carregar('report_utils.js'); return carregar('db_tools.js').LMDBTools; },
     lattes: () => { carregar('bibliometrics.js'); return carregar('lattes_parser.js').LattesMetricsParser; },
-    picc: () => carregar('picc_parser.js').JCRPiccParser,
+    picc: () => carregar('picc_parser.js').LMPiccParser,
     // novo Lattes: o leitor da API usa o de lattes_parser.js (apelidos, ordem, entidades)
     api: () => { carregar('bibliometrics.js'); carregar('lattes_parser.js'); return carregar('lattes_api.js').LattesMetricsApi; },
     lattesXml: () => carregar('lattes_xml.js').LattesMetricsXml,
+    armazenamento: () => carregar('armazenamento.js').LMArmazenamento,
+    programas: () => { carregar('bibliometrics.js'); carregar('report_utils.js'); return carregar('programas.js').LMProgramas; },
     BASE_TESTE: BASE_TESTE
 };

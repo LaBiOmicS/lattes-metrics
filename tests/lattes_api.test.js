@@ -108,7 +108,7 @@ describe('LattesMetricsApi.orientacoes', () => {
     });
 
     test('orientandosDe entende o resultado (início da orientação em andamento)', () => {
-        const R = globalThis.JCRReportUtils || require('./helpers/load.js').relatorio();
+        const R = globalThis.LMReportUtils || require('./helpers/load.js').relatorio();
         const o = R.orientandosDe(A.orientacoes(lista).raw, 2026);
         const lucas = o.find(x => x.nome === 'Lucas Moreira Dias');
         assert.strictEqual(lucas.nivel, 'mestrado');

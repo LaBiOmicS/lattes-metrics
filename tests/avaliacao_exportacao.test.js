@@ -162,7 +162,7 @@ describe('motor das fichas CAPES', () => {
 describe('dados gerados das fichas', () => {
     test('fichas_capes.js: só indicadores com cálculo válido', () => {
         require('../dist/data/fichas_capes.js');
-        const F = globalThis.JCRFichasCapes;
+        const F = globalThis.LMFichasCapes;
         assert.ok(F && F.areas.length >= 40);
         const BASES = ['artigos', 'artigos_qualis', 'pontos_qualis', 'artigos_quartil_sjr', 'artigos_jcr', 'soma_jcr', 'citacoes_wos', 'h_wos', 'pct_artigos_discente', 'orient_concluidas', 'orient_andamento', 'patentes'];
         F.areas.forEach(a => {
@@ -227,7 +227,7 @@ describe('categorias do PPG no banco', () => {
 describe('capítulo Ficha da área CAPES', () => {
     test('sem área: explica e pede a área; com área: barra com as áreas e os cartões', () => {
         require('../dist/data/fichas_capes.js');
-        const R = globalThis.JCRReportUtils || require('./helpers/load.js').relatorio();
+        const R = globalThis.LMReportUtils || require('./helpers/load.js').relatorio();
         const sem = R.fichaCapesSecaoHTML({ areas: [] });
         assert.match(sem, /ficha de avaliação \(2025–2028\)/);
         assert.match(sem, /Escolha a sua área de avaliação CAPES/);
@@ -240,7 +240,7 @@ describe('capítulo Ficha da área CAPES', () => {
     });
 
     test('a autoavaliação não esconde mais a ficha: aponta para o capítulo', () => {
-        const R = globalThis.JCRReportUtils || require('./helpers/load.js').relatorio();
+        const R = globalThis.LMReportUtils || require('./helpers/load.js').relatorio();
         const h = R.autoavaliacaoHTML({ ref: { valores: {} }, atual: { valores: {} }, anterior: { valores: {} } });
         assert.ok(!/aval-area/.test(h));
         assert.match(h, /capítulo <strong>Ficha da área CAPES<\/strong>/);
@@ -249,7 +249,7 @@ describe('capítulo Ficha da área CAPES', () => {
 
 describe('ficha CAPES: situação sem limiar explícito', () => {
     require('../dist/data/fichas_capes.js');
-    const R = globalThis.JCRReportUtils || require('./helpers/load.js').relatorio();
+    const R = globalThis.LMReportUtils || require('./helpers/load.js').relatorio();
     const area = R.areaCapes('engenharias-iv');
     const ind = nome => area.indicadores.find(i => i.nome === nome);
     const cfgIndiv = { atual: { docentes: [{}] } };
@@ -290,7 +290,7 @@ describe('ficha CAPES: situação sem limiar explícito', () => {
         const g = R.indicadoresDaFichaHTML({ slug: 'engenharias-iv', grupo: true, atual: Object.assign({}, base, { docentes: [docente, docente] }),
             anterior: Object.assign({}, base, { docentes: [docente, docente], ini: 2021, fim: 2024, anos: 4 }), metas: {} });
         assert.match(g, /⚠ Sem limiar na ficha \(\d+\):<\/strong>.*Soma dos fatores de impacto por DP/s);
-        assert.match(g, /class="jcr-aviso-ficha"/);
+        assert.match(g, /class="lm-aviso-ficha"/);
         assert.match(g, /data-ficha-meta="engenharias-iv::/);
         assert.match(g, /Fração de DP com orientação defendida por ano/);
         assert.ok(!/Sua contribuição/.test(g));
@@ -324,7 +324,7 @@ describe('ficha CAPES: situação sem limiar explícito', () => {
 });
 
 describe('ficha CAPES no grupo: só docentes permanentes', () => {
-    const R = globalThis.JCRReportUtils || require('./helpers/load.js').relatorio();
+    const R = globalThis.LMReportUtils || require('./helpers/load.js').relatorio();
     test('aviso quando entram todos os membros; nota quando só os permanentes', () => {
         assert.strictEqual(R._avisoDocentesFichaHTML({ grupo: false }), '');
         assert.match(R._avisoDocentesFichaHTML({ grupo: true, soPermanentes: false, nMembros: 7, podeMarcar: true }), /Calculado com todos os 7 membros.*Avaliação do programa/s);

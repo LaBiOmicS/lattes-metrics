@@ -250,9 +250,9 @@
                 reference: partes.join('. ')
             };
 
-            const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-                ? window.JCRBibliometrics
-                : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+            const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+                ? window.LMBibliometrics
+                : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
             if (bio) bio.aplicarMetricas(item);
 
@@ -386,7 +386,7 @@
                 if (semValor(fica[c]) && !semValor(sai[c])) fica[c] = sai[c];
             });
             // As métricas do periódico saem do ISSN, que pode ter vindo da outra linha.
-            const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+            const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
             if (bio) bio.aplicarMetricas(fica);
             if (fica.authorCount > 0 && fica.authorRank > 0) {
                 fica.isFirstAuthor = fica.authorRank === 1;
@@ -493,7 +493,7 @@
         };
     }
 
-    raiz.JCRProducoes = {
+    raiz.LMProducoes = {
         parse: parse,
         converterLinksDoi: converterLinksDoi,
         doiDeChamada: doiDeChamada,

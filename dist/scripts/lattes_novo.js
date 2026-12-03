@@ -70,7 +70,7 @@
         const nameLink = A.identificacao(bruto.estrutura, bruto.uris, bruto.id);
         nameLink.titulacao = A.titulacao(bruto.formacao);
         const artigos = A.artigos(bruto.producoes, { idLattes: bruto.id, apelidos: nameLink.apelidos });
-        const bio = raiz.JCRBibliometrics;
+        const bio = raiz.LMBibliometrics;
         if (bio) artigos.forEach(p => bio.aplicarMetricas(p));
         return {
             nameLink,
@@ -110,7 +110,7 @@
     function precisaReprocessar() {
         if (!document.getElementById('annotation-alert-div')) return true;
         for (const li of elementosDosArtigos().values()) {
-            if (!li.hasAttribute('data-jcr-visto')) return true;
+            if (!li.hasAttribute('data-lm-visto')) return true;
         }
         return false;
     }

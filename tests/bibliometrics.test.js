@@ -202,11 +202,11 @@ test('importacao de CSV', async (t) => {
 
 // A base real, gerada por tools/build_journal_db.py: formato e alguns valores estaveis.
 test('base real (dist/data/periodicos.js)', () => {
-    const anterior = globalThis.JCRPeriodicosDados;
+    const anterior = globalThis.LMPeriodicosDados;
     delete require.cache[require.resolve(path.join(__dirname, '..', 'dist', 'data', 'periodicos.js'))];
     require(path.join(__dirname, '..', 'dist', 'data', 'periodicos.js'));
-    const real = globalThis.JCRPeriodicosDados;
-    globalThis.JCRPeriodicosDados = anterior;
+    const real = globalThis.LMPeriodicosDados;
+    globalThis.LMPeriodicosDados = anterior;
 
     assert.ok(Object.keys(real.issn).length > 30000, 'dezenas de milhares de ISSNs');
     assert.deepEqual(real.estratos, ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C']);
@@ -222,20 +222,20 @@ test('base real (dist/data/periodicos.js)', () => {
 
 // Páginas do CNPq: sem a base inteira, a página pede ao service worker só o que mostra.
 test('modo parcial (base no service worker)', async (t) => {
-    const inteira = globalThis.JCRPeriodicosDados;
+    const inteira = globalThis.LMPeriodicosDados;
     const pedidos = [];
     // O "service worker" responde com extrair() sobre a base inteira.
     const responder = (msg) => {
-        globalThis.JCRPeriodicosDados = inteira;
+        globalThis.LMPeriodicosDados = inteira;
         const resp = Object.assign({ ok: true }, bio.extrair(msg.issns, msg.titulos));
-        delete globalThis.JCRPeriodicosDados;
+        delete globalThis.LMPeriodicosDados;
         return resp;
     };
     globalThis.chrome = { runtime: { sendMessage: (msg, cb) => { pedidos.push(msg); setTimeout(() => cb(responder(msg)), 0); } } };
-    delete globalThis.JCRPeriodicosDados;
+    delete globalThis.LMPeriodicosDados;
     bio._reiniciarParcial();
     t.after(() => {
-        globalThis.JCRPeriodicosDados = inteira;
+        globalThis.LMPeriodicosDados = inteira;
         delete globalThis.chrome;
         bio._reiniciarParcial();
     });

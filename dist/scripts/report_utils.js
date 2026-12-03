@@ -1,7 +1,7 @@
 // report_utils.js
 // Shared utility functions for generating Lattes Metrics reports
 
-window.JCRReportUtils = {
+window.LMReportUtils = {
   // Faixas de JCR na paleta "Vibrant" de Paul Tol, legivel por daltonicos: as quatro
   // cores continuam distintas com protanopia, deuteranopia e tritanopia (a anterior,
   // verde e vermelho, confundia Alto com Sem JCR). Os graficos usam as mesmas cores.
@@ -70,18 +70,18 @@ window.JCRReportUtils = {
   },
 
   // Esconde por CSS o que estiver desligado: tudo que é de uma métrica leva a
-  // classe jcr-metrica-<chave>, então nada precisa ser remontado.
+  // classe lm-metrica-<chave>, então nada precisa ser remontado.
   aplicarVisibilidadeMetricas: function (doc, metricas) {
     if (!doc || !doc.head) return;
     const m = this.metricasEfetivas(metricas);
-    let estilo = doc.getElementById('jcr-metricas-css');
+    let estilo = doc.getElementById('lm-metricas-css');
     if (!estilo) {
       estilo = doc.createElement('style');
-      estilo.id = 'jcr-metricas-css';
+      estilo.id = 'lm-metricas-css';
       doc.head.appendChild(estilo);
     }
     estilo.textContent = Object.keys(m).filter(k => !m[k])
-      .map(k => `.jcr-metrica-${k} { display: none !important; }`).join('\n');
+      .map(k => `.lm-metrica-${k} { display: none !important; }`).join('\n');
   },
 
   // Faixas e graficos passam a usar estas cores ({ high, mid, low, none }).
@@ -113,7 +113,10 @@ window.JCRReportUtils = {
     return s;
   },
 
-  lerOpcoes: function () {
+  lerOpcoes: async function () {
+    if (typeof window !== 'undefined' && window.LMArmazenamento && typeof chrome !== 'undefined' && chrome.storage) {
+      try { await window.LMArmazenamento.migrar(); } catch (e) { /* segue */ }
+    }
     return new Promise((resolve) => {
       try {
         chrome.storage.local.get([this.OPCOES_CHAVE, this.OPCOES_CHAVE_ANTIGA], (r) => {
@@ -169,7 +172,7 @@ window.JCRReportUtils = {
       [['all', 'Todas'], ['recent', '5 anos'], ['last10', '10 anos'], ['custom', 'Customizado']].map(([v, r]) =>
         `<label style="cursor: pointer; white-space: nowrap;"><input type="radio" name="${ids.periodo}" value="${v}"${marc(o.filtros.period === v)} style="margin: 0 3px 0 0;">${r}</label>`).join(''),
       'Que produções do currículo a página mostra');
-    return `<div class="jcr-controles-pub no-print jcr-stop-propagation jcr-nao-exportar" style="display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid ${E.divisoria}; font-size: 0.85em; color: ${E.texto}; background: #fafbfc;">
+    return `<div class="lm-controles-pub no-print lm-stop-propagation lm-nao-exportar" style="display: flex; flex-direction: column; gap: 6px; padding: 8px 12px; border-bottom: 1px solid ${E.divisoria}; font-size: 0.85em; color: ${E.texto}; background: #fafbfc;">
       ${grupo('Faixas JCR', `${this.limiaresJcrHTML(ids, o.highJcr, o.lowJcr)}<span style="color: ${E.divisoria};">|</span>${faixas}`, 'Limiares das faixas e quais entram nas tabelas e listas')}
       ${grupo('Autoria', `<label style="white-space: nowrap;">Posição <input type="number" id="${ids.rank}" value="${rank}" min="1" max="99" style="${num}"></label><span style="color: ${E.divisoria};">|</span>${autoria}`, 'Posição de autoria acompanhada e quais posições entram')}
       ${grupo('Período', `<label style="white-space: nowrap;">Customizado: últimos <input type="number" id="${ids.custom}" value="${o.customYears}" min="0" style="${num}"> anos + o atual</label>`, 'É a última linha das tabelas por período (0 = só o ano atual)')}
@@ -295,7 +298,7 @@ window.JCRReportUtils = {
 
   // Fontes da base embutida, para o diálogo e os rodapés.
   textoFontes: function () {
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     const f = bio && bio.fontes();
     if (!f) return 'Base de periódicos não carregada.';
     return `Fontes: ${f.qualis}; ${f.sjr} (quartil calculado por grande área ASJC); ${f.openalex}.`;
@@ -303,7 +306,7 @@ window.JCRReportUtils = {
 
   // Liga, no diálogo, a exibição das métricas e a importação de planilha.
   _ligarMetricas: function (doc, dlg) {
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     const status = dlg.querySelector('[data-importar-status]');
     const limpar = dlg.querySelector('[data-limpar-importados]');
     const mostrarStatus = (msg) => {
@@ -322,13 +325,13 @@ window.JCRReportUtils = {
     }));
 
     const online = dlg.querySelector('[data-consulta-online]');
-    const avisar = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('jcr-consulta-online')); } catch (e) { /* sem janela */ } };
+    const avisar = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('lm-consulta-online')); } catch (e) { /* sem janela */ } };
     if (online) online.addEventListener('change', async () => { await this.salvarOpcoes({ consultaOnline: online.checked }); avisar(); });
     const chave = dlg.querySelector('[data-openalex-chave]');
     if (chave) chave.addEventListener('change', async () => { await this.salvarOpcoes({ openAlexChave: chave.value.trim() }); avisar(); });
 
     // Análise com IA e lembrete: gravados direto (a tela que usa relê ao montar)
-    const avisarIA = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('jcr-ia-mudou')); } catch (e) { /* sem janela */ } };
+    const avisarIA = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('lm-ia-mudou')); } catch (e) { /* sem janela */ } };
     const lerIA = () => ({ ativa: !!(dlg.querySelector('[data-ia-ativa]') || {}).checked,
       chave: ((dlg.querySelector('[data-gemini-chave]') || {}).value || '').trim(),
       modelo: ((dlg.querySelector('[data-gemini-modelo]') || {}).value || '').trim() });
@@ -342,7 +345,7 @@ window.JCRReportUtils = {
       const atual = this.lembreteEfetivo((await this.lerOpcoes()).lembrete);
       await this.salvarOpcoes({ lembrete: Object.assign(atual, { meses: parseInt(meses.value, 10) || 0 }) });
       notificarBadge();
-      try { (doc.defaultView || window).dispatchEvent(new CustomEvent('jcr-lembrete-mudou')); } catch (e) { /* sem janela */ }
+      try { (doc.defaultView || window).dispatchEvent(new CustomEvent('lm-lembrete-mudou')); } catch (e) { /* sem janela */ }
     });
     const esquecer = dlg.querySelector('[data-lembrete-esquecer]');
     if (esquecer) esquecer.addEventListener('click', async (e) => {
@@ -484,46 +487,46 @@ window.JCRReportUtils = {
   // Folha de estilo das tabelas de cartão (tabelaCartaoHTML). Algumas linhas
   // ainda vêm de geradores antigos com estilo inline (árvore de orientações,
   // linhas do painel do CV); esta folha as iguala às novas sem reescrever cada
-  // uma. Escopo .jcr-tabela (e não .rodape-cv, que pode ser classe do Lattes).
+  // uma. Escopo .lm-tabela (e não .rodape-cv, que pode ser classe do Lattes).
   estiloPadraoHTML: function() {
     const E = this.ESTILO;
-    return `<style id="jcr-estilo-padrao">
-      .jcr-tabela table { width: 100%; border-collapse: collapse; font-size: 0.9em; font-family: inherit; }
-      .jcr-tabela tbody > tr { border-bottom: 1px solid ${E.divisoria} !important; }
-      .jcr-tabela tbody > tr:last-child { border-bottom: none !important; }
-      .jcr-tabela tbody > tr > td, .jcr-tabela thead > tr > th { padding: 6px 6px !important; border-left: none !important; }
-      .jcr-tabela tbody > tr > td:first-child, .jcr-tabela thead > tr > th:first-child { padding-left: 12px !important; }
-      .jcr-tabela tbody > tr > td:last-child, .jcr-tabela thead > tr > th:last-child { padding-right: 12px !important; }
-      .toggle-table-btn, .toggle-icon, .jcr-collapse-icon { display: inline-block; width: 1em; margin-right: 4px; text-align: center; cursor: pointer;
+    return `<style id="lm-estilo-padrao">
+      .lm-tabela table { width: 100%; border-collapse: collapse; font-size: 0.9em; font-family: inherit; }
+      .lm-tabela tbody > tr { border-bottom: 1px solid ${E.divisoria} !important; }
+      .lm-tabela tbody > tr:last-child { border-bottom: none !important; }
+      .lm-tabela tbody > tr > td, .lm-tabela thead > tr > th { padding: 6px 6px !important; border-left: none !important; }
+      .lm-tabela tbody > tr > td:first-child, .lm-tabela thead > tr > th:first-child { padding-left: 12px !important; }
+      .lm-tabela tbody > tr > td:last-child, .lm-tabela thead > tr > th:last-child { padding-right: 12px !important; }
+      .toggle-table-btn, .toggle-icon, .lm-collapse-icon { display: inline-block; width: 1em; margin-right: 4px; text-align: center; cursor: pointer;
         color: ${E.suave} !important; font-family: inherit !important; font-weight: normal !important; font-size: 1em !important; }
     </style>`;
   },
 
   // Kit de interface das páginas próprias da extensão (banco, relatórios): fonte,
-  // fundo, painéis e botões. Botão neutro por padrão; .jcr-btn-primario para a
-  // ação principal da tela e .jcr-btn-perigo para apagar. As classes antigas do
+  // fundo, painéis e botões. Botão neutro por padrão; .lm-btn-primario para a
+  // ação principal da tela e .lm-btn-perigo para apagar. As classes antigas do
   // banco (.btn-export, .btn-refresh, .btn-clear, ...) viram apelidos destas, para
   // a página toda falar a mesma língua sem renomear cada botão.
   // Não vai para as páginas do CNPq (lá a fonte e o fundo são do Lattes).
   estiloInterfaceHTML: function() {
     const E = this.ESTILO;
     const neutro = `background: #fff; color: ${E.titulo}; border: 1px solid #ccc;`;
-    return `<style id="jcr-estilo-interface">
+    return `<style id="lm-estilo-interface">
       body { font-family: -apple-system, 'Segoe UI', Roboto, Arial, sans-serif !important; background: #f4f5f7 !important; color: ${E.titulo}; }
       h1, h2 { color: ${E.titulo} !important; }
-      .btn, .jcr-btn { ${neutro} padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; line-height: 1.3;
+      .btn, .lm-btn { ${neutro} padding: 6px 12px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 13px; line-height: 1.3;
         transition: background 0.15s, border-color 0.15s; box-shadow: none; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; }
-      .btn + .btn, .jcr-btn + .jcr-btn { margin-left: 6px; }
-      .btn:hover, .jcr-btn:hover { background: #f0f2f5; border-color: #b8b8b8; }
+      .btn + .btn, .lm-btn + .lm-btn { margin-left: 6px; }
+      .btn:hover, .lm-btn:hover { background: #f0f2f5; border-color: #b8b8b8; }
       .btn-export, .btn-refresh, .btn-view-report, .btn-rename-id, .btn-clear-id, .btn-export-group, .btn-open-cv { ${neutro} }
       .btn-export:hover, .btn-refresh:hover, .btn-view-report:hover, .btn-rename-id:hover, .btn-clear-id:hover, .btn-export-group:hover, .btn-open-cv:hover { background: #f0f2f5; }
       tbody .btn, .group-summary .btn { padding: 3px 7px; font-size: 13px; margin-right: 4px; }
-      .jcr-btn-primario { background: #1565C0 !important; color: #fff !important; border-color: #1565C0 !important; }
-      .jcr-btn-primario:hover { background: #0D47A1 !important; }
-      .btn-clear, .btn-delete-row, .jcr-btn-perigo { background: #fff !important; color: #c62828 !important; border: 1px solid #ef9a9a !important; }
-      .btn-clear:hover, .btn-delete-row:hover, .jcr-btn-perigo:hover { background: #ffebee !important; }
+      .lm-btn-primario { background: #1565C0 !important; color: #fff !important; border-color: #1565C0 !important; }
+      .lm-btn-primario:hover { background: #0D47A1 !important; }
+      .btn-clear, .btn-delete-row, .lm-btn-perigo { background: #fff !important; color: #c62828 !important; border: 1px solid #ef9a9a !important; }
+      .btn-clear:hover, .btn-delete-row:hover, .lm-btn-perigo:hover { background: #ffebee !important; }
       select, input[type=text], input[type=number], input:not([type]) { font-family: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid #ccc; border-radius: 6px; background: #fff; }
-      .jcr-painel { background: #fff; border: 1px solid ${E.borda}; border-radius: ${E.raio}; box-shadow: none; }
+      .lm-painel { background: #fff; border: 1px solid ${E.borda}; border-radius: ${E.raio}; box-shadow: none; }
     </style>`;
   },
 
@@ -532,7 +535,7 @@ window.JCRReportUtils = {
   cartaoHTML: function(opcoes) {
     const o = opcoes || {};
     const E = this.ESTILO;
-    const classe = ['jcr-cartao', o.classe || ''].join(' ').trim();
+    const classe = ['lm-cartao', o.classe || ''].join(' ').trim();
     // data-titulo nomeia o arquivo exportado; data-dados leva as linhas de um
     // gráfico (que não tem <table>) para o CSV/XLSX do cartão.
     const id = (o.id ? ` id="${this._esc(o.id)}"` : '')
@@ -540,18 +543,18 @@ window.JCRReportUtils = {
       + (Array.isArray(o.dados) && o.dados.length ? ` data-dados="${this._esc(JSON.stringify(o.dados))}"` : '');
     const caixa = `border: 1px solid ${E.borda}; border-radius: ${E.raio}; background: #fff; box-sizing: border-box; height: 100%; display: flex; flex-direction: column; overflow: hidden;`;
     const cab = `padding: 8px 12px; font-weight: bold; color: ${E.titulo}; border-bottom: 1px solid ${E.divisoria}; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.95em;`;
-    const direita = o.direita ? `<span class="jcr-cartao-direita" style="font-weight: normal; font-size: 0.85em; color: ${E.suave};">${o.direita}</span>` : '';
+    const direita = o.direita ? `<span class="lm-cartao-direita" style="font-weight: normal; font-size: 0.85em; color: ${E.suave};">${o.direita}</span>` : '';
     const titulo = `<span>${o.prefixo || ''}<span title="${this._esc(o.dica || '')}">${this._esc(o.titulo || '')}</span></span>${direita}`;
     const idCorpo = o.idCorpo ? ` id="${this._esc(o.idCorpo)}"` : '';
-    const corpo = `<div class="jcr-cartao-corpo"${idCorpo} style="padding: ${o.semMargem ? '0' : '10px 12px'}; flex: 1; flex-direction: column;${o.rolagem ? ' overflow-x: auto;' : ''} display: ${o.corpoOculto ? 'none' : 'flex'};">${o.corpo || ''}</div>`;
+    const corpo = `<div class="lm-cartao-corpo"${idCorpo} style="padding: ${o.semMargem ? '0' : '10px 12px'}; flex: 1; flex-direction: column;${o.rolagem ? ' overflow-x: auto;' : ''} display: ${o.corpoOculto ? 'none' : 'flex'};">${o.corpo || ''}</div>`;
     if (o.recolhivel) {
       return `<details class="${classe}"${id}${o.aberto === false ? '' : ' open'} style="${caixa}">
-        <summary class="jcr-cartao-cab" style="${cab} cursor: pointer; list-style-position: inside;">${titulo}</summary>${corpo}</details>`;
+        <summary class="lm-cartao-cab" style="${cab} cursor: pointer; list-style-position: inside;">${titulo}</summary>${corpo}</details>`;
     }
     // semCabecalho: quando o cartão é o único conteúdo de uma seção que já tem o
     // mesmo título (relatório), para não repetir "Patentes" sobre "Patentes".
     if (o.semCabecalho) return `<div class="${classe}"${id} style="${caixa}">${corpo}</div>`;
-    return `<div class="${classe}"${id} style="${caixa}"><div class="jcr-cartao-cab" style="${cab}">${titulo}</div>${corpo}</div>`;
+    return `<div class="${classe}"${id} style="${caixa}"><div class="lm-cartao-cab" style="${cab}">${titulo}</div>${corpo}</div>`;
   },
 
   // Linha de cartões lado a lado (quebra em telas estreitas). itens: HTML de
@@ -562,7 +565,7 @@ window.JCRReportUtils = {
       const o = typeof it === 'string' ? { html: it } : it;
       return `<div${o.id ? ` id="${this._esc(o.id)}"` : ''} class="${o.classe || ''}" style="flex: 1; min-width: ${o.min || min}px; display: flex; flex-direction: column;">${o.html || ''}</div>`;
     }).join('');
-    return `<div class="jcr-grade" style="display: flex; gap: 12px; flex-wrap: wrap;">${cels}</div>`;
+    return `<div class="lm-grade" style="display: flex; gap: 12px; flex-wrap: wrap;">${cels}</div>`;
   },
 
   // Tabela dentro de um cartão: título no cabeçalho do cartão, cabeçalho da
@@ -580,7 +583,7 @@ window.JCRReportUtils = {
       </table>`;
     return this.cartaoHTML({
       titulo: o.titulo, dica: o.dica, direita: o.direita, id: o.id, semCabecalho: !!o.semTitulo && !chave,
-      classe: ['rodape-cv jcr-tabela', o.classe || ''].join(' ').trim(),
+      classe: ['rodape-cv lm-tabela', o.classe || ''].join(' ').trim(),
       prefixo: chave ? `<span class="toggle-table-btn" data-target="${chave}">${o.recolhida ? '▸' : '▾'}</span>` : '',
       idCorpo: chave ? `cartao-corpo-${chave}` : '', corpoOculto: !!(chave && o.recolhida),
       semMargem: true, rolagem: true, corpo: tabela
@@ -616,7 +619,7 @@ window.JCRReportUtils = {
   // então quem lê e reage a esses campos (CV e relatório) não muda.
   limiaresJcrHTML: function(ids, alto, baixo) {
     const num = 'width: 52px; padding: 1px 3px; text-align: center;';
-    return `<span class="jcr-limiares" style="display: inline-flex; align-items: center; gap: 6px; font-weight: normal; white-space: nowrap;" title="Faixas de JCR: Alto ≥ primeiro valor; Médio ≥ segundo; abaixo, Baixo; sem fator de impacto, Sem JCR. Valem para o CV Lattes e os relatórios.">`
+    return `<span class="lm-limiares" style="display: inline-flex; align-items: center; gap: 6px; font-weight: normal; white-space: nowrap;" title="Faixas de JCR: Alto ≥ primeiro valor; Médio ≥ segundo; abaixo, Baixo; sem fator de impacto, Sem JCR. Valem para o CV Lattes e os relatórios.">`
       + `Alto ≥ <input type="number" id="${ids.high}" value="${alto}" step="0.5" min="0" style="${num}">`
       + `Médio ≥ <input type="number" id="${ids.low}" value="${baixo}" step="0.5" min="0" style="${num}"></span>`;
   },
@@ -639,7 +642,7 @@ window.JCRReportUtils = {
   // linhas (Total, 10 anos, 5 anos, customizado), soma e média do indicador, e as
   // faixas nas colunas com cabeçalho colorido — "n (%)" e, embaixo, a média do
   // indicador na faixa —, mais a barra de distribuição. Autoria não se repete:
-  // está na tabela do JCR. Cada cartão leva a classe jcr-metrica-*, então o ⚙
+  // está na tabela do JCR. Cada cartão leva a classe lm-metrica-*, então o ⚙
   // esconde o indicador desligado. anos: { min, max, last10, recent, custom }.
   // Substitui, no bloco Publicações, a antiga tabela "Artigos por faixa".
   INDICADORES_PUBLICACOES: [
@@ -656,7 +659,7 @@ window.JCRReportUtils = {
 
   _valorDoIndicador: function(pub, ind) {
     if (ind.chave === 'qualis') {
-      const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+      const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
       const p = pub.qualisPontos != null ? Number(pub.qualisPontos) : (bio ? bio.qualisPontos(pub.qualis) : 0);
       return isNaN(p) ? 0 : p;
     }
@@ -704,7 +707,7 @@ window.JCRReportUtils = {
     // impacto OpenAlex. Ficam os `limite` primeiros de cada ano (padrão 2, como as
     // produções em destaque das fichas); os demais só entram na contagem.
     const num = v => { const n = parseFloat(v); return isNaN(n) ? 0 : n; };
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     const pontos = p => p.qualisPontos != null ? num(p.qualisPontos) : (bio ? num(bio.qualisPontos(p.qualis)) : 0);
     const chave = p => [num(this.valorJcr(p)), pontos(p), num(p.sjr), num(p.oaImpacto)];
     const limite = opcoes.limitePorAno === undefined ? 2 : opcoes.limitePorAno;
@@ -733,7 +736,7 @@ window.JCRReportUtils = {
     const escopos = [{ k: 'quad', rotulo: `Quadriênio atual (${q.ini}–${q.fim})`, anos: d.anos.filter(a => a >= q.ini && a <= q.fim) }]
       .concat(d.anos.map(a => ({ k: String(a), rotulo: String(a), anos: [a] })));
     const selo = (texto, cor, dicaSelo, classe) => `<span class="${classe || ''}" title="${this._esc(dicaSelo || '')}" style="display: inline-block; padding: 0 6px; margin: 1px 3px 1px 0; border-radius: 3px; font-size: 0.78em; font-weight: bold; color: #fff; background: ${cor}; white-space: nowrap;">${this._esc(texto)}</span>`;
-    const classeDe = c => c.metrica ? `jcr-metrica-${c.metrica}` : '';
+    const classeDe = c => c.metrica ? `lm-metrica-${c.metrica}` : '';
     const porChave = {};
     d.criterios.forEach(c => { porChave[c.chave] = c; });
 
@@ -758,7 +761,7 @@ window.JCRReportUtils = {
         const crit = it.criterios.map(k => selo(porChave[k].rotulo, porChave[k].cor, porChave[k].dica, classeDe(porChave[k]))).join('');
         const jif = parseFloat(this.valorJcr(p));
         const metr = (!isNaN(jif) && jif > 0 ? selo('JCR ' + jif.toLocaleString('pt-BR', { maximumFractionDigits: 3 }), '#546e7a', 'Fator de impacto (JCR)') : '')
-          + this.metricasDoArtigo(p, opcoes.metricas).map(m => selo(m.texto, m.cor, m.dica, m.chave === 'discente' ? '' : `jcr-metrica-${m.chave}`)).join('');
+          + this.metricasDoArtigo(p, opcoes.metricas).map(m => selo(m.texto, m.cor, m.dica, m.chave === 'discente' ? '' : `lm-metrica-${m.chave}`)).join('');
         linhas.push(`<li style="margin: 3px 0; line-height: 1.35;">
             <div>${crit}<span style="font-size: 0.9em;">${this._esc(this._referenciaLimpa(p))}</span></div>
             <div style="margin-top: 1px; opacity: 0.85;">${metr}</div></li>`);
@@ -769,11 +772,11 @@ window.JCRReportUtils = {
     const dados = [['Ano', 'Artigos', 'Atendem algum critério', 'Destaques'].concat(d.criterios.map(c => c.rotulo + ' (nos destaques)'))]
       .concat(d.anos.map(a => [a, d.porAno[a].total, d.porAno[a].qualificados, d.porAno[a].itens.length]
         .concat(d.criterios.map(c => d.porAno[a].itens.filter(it => it.criterios.indexOf(c.chave) !== -1).length))));
-    const seletor = `<label class="no-print jcr-nao-exportar" style="font-size: 0.85em; color: ${E.suave};">Ver
-        <select data-jcr-alternar style="font-size: 1em;">${escopos.map((e, i) => `<option value="${e.k}"${i === 0 ? ' selected' : ''}>${this._esc(e.rotulo)}</option>`).join('')}</select></label>`;
-    const corpo = `<div class="jcr-alternancia jcr-destaques" style="padding: 8px 4px;">
+    const seletor = `<label class="no-print lm-nao-exportar" style="font-size: 0.85em; color: ${E.suave};">Ver
+        <select data-lm-alternar style="font-size: 1em;">${escopos.map((e, i) => `<option value="${e.k}"${i === 0 ? ' selected' : ''}>${this._esc(e.rotulo)}</option>`).join('')}</select></label>`;
+    const corpo = `<div class="lm-alternancia lm-destaques" style="padding: 8px 4px;">
         <div style="margin-bottom: 6px;">${seletor}</div>
-        ${escopos.map((e, i) => `<div data-alternativa="${e.k}" class="${i ? 'jcr-nao-exportar' : ''}" style="${i ? 'display: none;' : ''}">${variante(e)}</div>`).join('')}
+        ${escopos.map((e, i) => `<div data-alternativa="${e.k}" class="${i ? 'lm-nao-exportar' : ''}" style="${i ? 'display: none;' : ''}">${variante(e)}</div>`).join('')}
       </div>`;
     return this.cartaoHTML({ titulo, dica, corpo, dados });
   },
@@ -985,9 +988,9 @@ window.JCRReportUtils = {
           if (pub.scopusCitations) periodStats.citations.scopus.push(pub.scopusCitations);
 
           // Qualis e Quartis
-          const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-            ? window.JCRBibliometrics
-            : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+          const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+            ? window.LMBibliometrics
+            : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
           const q = String(pub.qualis || 'NC').toUpperCase();
           if (periodStats.qualis[q] !== undefined) {
@@ -1172,9 +1175,9 @@ window.JCRReportUtils = {
   // Fica pronta caso se queira de volta o histograma isolado.
   generateQualisHistogramHTML: function(publications) {
     const counts = { A1: 0, A2: 0, A3: 0, A4: 0, B1: 0, B2: 0, B3: 0, B4: 0, C: 0, NC: 0 };
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-      ? window.JCRBibliometrics
-      : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+      ? window.LMBibliometrics
+      : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
     const pubs = Array.isArray(publications) ? publications : [];
     pubs.forEach(pub => {
@@ -1203,7 +1206,7 @@ window.JCRReportUtils = {
       `;
     });
 
-    return this.cartaoHTML({ titulo: 'Distribuição Qualis CAPES 2021–2024', classe: 'jcr-metrica-qualis', direita: `${total} artigos`,
+    return this.cartaoHTML({ titulo: 'Distribuição Qualis CAPES 2021–2024', classe: 'lm-metrica-qualis', direita: `${total} artigos`,
       dica: 'Qualis Periódicos 2021-2024 (CAPES/Sucupira). Sem: periódico sem classificação.', corpo: this._areaDeBarrasHTML(barsHTML, 130) });
   },
 
@@ -1213,9 +1216,9 @@ window.JCRReportUtils = {
   // Quartis do SJR (padrão) ou de outro campo de quartil da publicação.
   generateQuartileHistogramHTML: function(publications, campo = 'quartil', titulo = 'Quartis SJR (por grande área)', dica = 'Quartil do SJR (SCImago) calculado dentro da grande área ASJC do periódico, ou o oficial quando importado por planilha.') {
     const counts = { Q1: 0, Q2: 0, Q3: 0, Q4: 0, none: 0 };
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics)
-      ? window.JCRBibliometrics
-      : (typeof JCRBibliometrics !== 'undefined' ? JCRBibliometrics : null);
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics)
+      ? window.LMBibliometrics
+      : (typeof LMBibliometrics !== 'undefined' ? LMBibliometrics : null);
 
     const pubs = Array.isArray(publications) ? publications : [];
     pubs.forEach(pub => {
@@ -1266,7 +1269,7 @@ window.JCRReportUtils = {
   // a partir do ISSN, com a base embutida atual. Corrige registros gravados por
   // versões anteriores, inclusive os valores estimados da v1.9.0.
   atualizarMetricas: function(publications) {
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     if (!bio || !Array.isArray(publications)) return publications;
     publications.forEach(p => bio.aplicarMetricas(p));
     return publications;
@@ -1430,7 +1433,7 @@ window.JCRReportUtils = {
   // página ainda não tem (nas páginas do CNPq a base não é injetada inteira).
   // Sem isso, as publicações de periódicos não consultados ficam como estavam.
   garantirMetricas: async function(publications) {
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     if (!bio || !Array.isArray(publications)) return publications;
     if (typeof bio.garantirMetricas === 'function') return bio.garantirMetricas(publications);
     return this.atualizarMetricas(publications);
@@ -1444,7 +1447,7 @@ window.JCRReportUtils = {
   linhaDeCartoesHTML: function(cartoes, colunas, rotulo) {
     const n = Math.max(1, colunas || cartoes.length);
     const min = `max(140px, calc((100% - ${(n - 1) * 8}px) / ${n}))`;
-    return `<div class="jcr-resumo-linha">${rotulo ? `<div style="font-size: 0.72em; color: ${this.ESTILO.suave}; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 4px 2px;">${this._esc(rotulo)}</div>` : ''}`
+    return `<div class="lm-resumo-linha">${rotulo ? `<div style="font-size: 0.72em; color: ${this.ESTILO.suave}; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 4px 2px;">${this._esc(rotulo)}</div>` : ''}`
       + `<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(${min}, 1fr)); gap: 8px;">${cartoes.join('')}</div></div>`;
   },
 
@@ -1541,7 +1544,7 @@ window.JCRReportUtils = {
         r.concluidas.mestrado, r.concluidas.doutorado, r.ultimoAno || '', r.coorientacao]));
     const atuais = lista.filter(r => r.situacao === 'atual').length;
     return this.cartaoHTML({
-      titulo: 'Programas de pós-graduação', classe: 'jcr-ppgs',
+      titulo: 'Programas de pós-graduação', classe: 'lm-ppgs',
       direita: atuais ? `${atuais} com orientação em andamento` : 'nenhum com orientação em andamento',
       dica: 'Programas em que o pesquisador orienta mestrado ou doutorado, segundo as orientações do Lattes (o Lattes não informa o credenciamento: confirme no programa).',
       dados,
@@ -1553,7 +1556,7 @@ window.JCRReportUtils = {
   // Resumo em cartões. Sem opcoes.rotulos, só a carreira toda (stats.all). Com
   // opcoes.rotulos = { all, last10, recent, custom } (rótulos dos períodos), traz um
   // seletor "Período" e os quatro resumos prontos: a troca só mostra um e esconde os
-  // outros (ligarAlternancias), e o escondido leva jcr-nao-exportar para não
+  // outros (ligarAlternancias), e o escondido leva lm-nao-exportar para não
   // sair nas exportações. opcoes.periodo escolhe o inicial.
   PERIODOS_RESUMO: ['all', 'last10', 'recent', 'custom'],
 
@@ -1563,39 +1566,39 @@ window.JCRReportUtils = {
     const pedido = opcoes.periodo || this._periodoDoResumoSalvo();
     const ativo = this.PERIODOS_RESUMO.indexOf(pedido) !== -1 ? pedido : 'all';
     const periodos = this.PERIODOS_RESUMO.filter(k => stats && stats[k] && rotulos[k]);
-    const seletor = `<label class="no-print jcr-nao-exportar" style="display: flex; align-items: center; gap: 6px; font-size: 0.85em; color: ${this.ESTILO.suave};">Período do resumo
-        <select data-jcr-alternar data-jcr-lembrar="jcrResumoPeriodo" style="font-size: 1em;">${periodos.map(k => `<option value="${k}"${k === ativo ? ' selected' : ''}>${this._esc(rotulos[k])}</option>`).join('')}</select></label>`;
+    const seletor = `<label class="no-print lm-nao-exportar" style="display: flex; align-items: center; gap: 6px; font-size: 0.85em; color: ${this.ESTILO.suave};">Período do resumo
+        <select data-lm-alternar data-lm-lembrar="jcrResumoPeriodo" style="font-size: 1em;">${periodos.map(k => `<option value="${k}"${k === ativo ? ' selected' : ''}>${this._esc(rotulos[k])}</option>`).join('')}</select></label>`;
     const variantes = periodos.map(k => {
       const base = stats[k];
       const total = k === 'all' ? (totalPubs || (base.total ? base.total.count : 0)) : (base.total ? base.total.count : 0);
       const oculto = k !== ativo;
-      return `<div data-alternativa="${k}" class="${oculto ? 'jcr-nao-exportar' : ''}" style="${oculto ? 'display: none;' : ''}">${this._resumoDoPeriodoHTML(base, total, 'Visão geral: ' + rotulos[k])}</div>`;
+      return `<div data-alternativa="${k}" class="${oculto ? 'lm-nao-exportar' : ''}" style="${oculto ? 'display: none;' : ''}">${this._resumoDoPeriodoHTML(base, total, 'Visão geral: ' + rotulos[k])}</div>`;
     }).join('');
-    return `<div class="jcr-alternancia jcr-resumo-periodos" style="display: flex; flex-direction: column; gap: 6px;">${seletor}${variantes}</div>`;
+    return `<div class="lm-alternancia lm-resumo-periodos" style="display: flex; flex-direction: column; gap: 6px;">${seletor}${variantes}</div>`;
   },
 
-  // Alternância sem estado: um <select data-jcr-alternar> dentro de .jcr-alternancia
+  // Alternância sem estado: um <select data-lm-alternar> dentro de .lm-alternancia
   // mostra o [data-alternativa] de mesmo valor e esconde os outros (que levam
-  // jcr-nao-exportar, para não sair nas exportações). Usado pelo período do resumo e
-  // pelos Destaques. data-jcr-lembrar="chave" guarda a escolha na aba.
+  // lm-nao-exportar, para não sair nas exportações). Usado pelo período do resumo e
+  // pelos Destaques. data-lm-lembrar="chave" guarda a escolha na aba.
   // Delegado no documento, uma vez por documento (a marca fica no DOM, que some junto
   // com os ouvintes quando o relatório é reescrito com document.open).
   ligarAlternancias: function(doc) {
     const d = doc || (typeof document !== 'undefined' ? document : null);
-    if (!d || !d.documentElement || d.documentElement.hasAttribute('data-jcr-alternancia-ligada')) return;
-    d.documentElement.setAttribute('data-jcr-alternancia-ligada', '1');
+    if (!d || !d.documentElement || d.documentElement.hasAttribute('data-lm-alternancia-ligada')) return;
+    d.documentElement.setAttribute('data-lm-alternancia-ligada', '1');
     d.addEventListener('change', ev => {
       const sel = ev.target;
-      if (!sel || !sel.matches || !sel.matches('select[data-jcr-alternar]')) return;
-      const raiz = sel.closest('.jcr-alternancia');
+      if (!sel || !sel.matches || !sel.matches('select[data-lm-alternar]')) return;
+      const raiz = sel.closest('.lm-alternancia');
       if (!raiz) return;
       raiz.querySelectorAll('[data-alternativa]').forEach(v => {
-        if (v.closest('.jcr-alternancia') !== raiz) return;
+        if (v.closest('.lm-alternancia') !== raiz) return;
         const mostra = v.getAttribute('data-alternativa') === sel.value;
         v.style.display = mostra ? '' : 'none';
-        v.classList.toggle('jcr-nao-exportar', !mostra);
+        v.classList.toggle('lm-nao-exportar', !mostra);
       });
-      const chave = sel.getAttribute('data-jcr-lembrar');
+      const chave = sel.getAttribute('data-lm-lembrar');
       if (chave) { try { (d.defaultView || window).sessionStorage.setItem(chave, sel.value); } catch (e) { /* sem sessionStorage */ } }
     });
   },
@@ -1664,7 +1667,7 @@ window.JCRReportUtils = {
       ['Citações Web of Science', wosCit, `Índice H ${wosH}`],
       ['Citações Scopus', scopusCit, `Índice H ${scopusH}`]];
     return `
-      <div class="jcr-resumo" data-titulo="${this._esc(titulo || 'Visão geral')}" data-dados="${this._esc(JSON.stringify(dadosResumo))}" style="display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box;">
+      <div class="lm-resumo" data-titulo="${this._esc(titulo || 'Visão geral')}" data-dados="${this._esc(JSON.stringify(dadosResumo))}" style="display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box;">
         ${this.linhaDeCartoesHTML([
           card('Fator de Impacto', avgJcr, `Média JCR (Σ ${sumJcr})`, '#ffffff', '#EE7733'),
           card('Web of Science', `${wosCit} cit.`, `Índice H: ${wosH}`, '#ffffff', '#33BBEE'),
@@ -1676,11 +1679,11 @@ window.JCRReportUtils = {
           card('Com discentes ou egressos', pctDisc, subDisc, '#ffffff', '#882255', '', this._esc('Artigos com pelo menos um discente ou egresso (indicador da ficha CAPES); "com os dois" conta os que têm discente e egresso ao mesmo tempo. ' + dicaDisc))
         ], 3, 'Discentes e egressos na produção')}
         ${this.linhaDeCartoesHTML([
-          card('Qualis A (A1-A4)', `${pctQualisA}%`, `${qualis.totalA} artigos A`, '#ffffff', '#0077BB', 'jcr-metrica-qualis', 'Qualis Periódicos 2021-2024 (CAPES)'),
-          card('Pontuação Qualis', avgQualisScore, `Média por artigo · Σ ${qualis.sumPontos}`, '#ffffff', '#006655', 'jcr-metrica-qualis', 'Pesos de referência A1=100, A2=85, A3=70, A4=55, B1=40, B2=25, B3=10, B4=5. Cada área define os seus no Documento de Área.'),
-          card('Q1 SJR', `${pctQ1}%`, `${quartil.Q1} artigos · SJR médio ${avgSjr}`, '#ffffff', '#009988', 'jcr-metrica-sjr', 'Quartil do SJR (SCImago) por grande área ASJC; o oficial quando importado por planilha.'),
-          card('Q1 OpenAlex', `${pctQ1Oa}%`, `${quartilOa.Q1} artigos · impacto médio ${avgOa}`, '#ffffff', '#33BBEE', 'jcr-metrica-openalex', 'Média de citações em 2 anos (OpenAlex) e seu percentil entre periódicos do mesmo campo.'),
-          card('Acesso aberto (DOAJ)', `${pctDoaj}%`, `${doaj} artigos em periódicos do DOAJ`, '#ffffff', '#AA3377', 'jcr-metrica-openalex', 'Periódicos indexados no Directory of Open Access Journals, segundo o OpenAlex.')
+          card('Qualis A (A1-A4)', `${pctQualisA}%`, `${qualis.totalA} artigos A`, '#ffffff', '#0077BB', 'lm-metrica-qualis', 'Qualis Periódicos 2021-2024 (CAPES)'),
+          card('Pontuação Qualis', avgQualisScore, `Média por artigo · Σ ${qualis.sumPontos}`, '#ffffff', '#006655', 'lm-metrica-qualis', 'Pesos de referência A1=100, A2=85, A3=70, A4=55, B1=40, B2=25, B3=10, B4=5. Cada área define os seus no Documento de Área.'),
+          card('Q1 SJR', `${pctQ1}%`, `${quartil.Q1} artigos · SJR médio ${avgSjr}`, '#ffffff', '#009988', 'lm-metrica-sjr', 'Quartil do SJR (SCImago) por grande área ASJC; o oficial quando importado por planilha.'),
+          card('Q1 OpenAlex', `${pctQ1Oa}%`, `${quartilOa.Q1} artigos · impacto médio ${avgOa}`, '#ffffff', '#33BBEE', 'lm-metrica-openalex', 'Média de citações em 2 anos (OpenAlex) e seu percentil entre periódicos do mesmo campo.'),
+          card('Acesso aberto (DOAJ)', `${pctDoaj}%`, `${doaj} artigos em periódicos do DOAJ`, '#ffffff', '#AA3377', 'lm-metrica-openalex', 'Periódicos indexados no Directory of Open Access Journals, segundo o OpenAlex.')
         ], 5, 'Periódicos')}
       </div>
     `;
@@ -1796,7 +1799,7 @@ window.JCRReportUtils = {
         r.artigos++;
         const q = String(p.qualis || '').toUpperCase();
         if (['A1', 'A2', 'A3', 'A4'].includes(q)) r.qualisA++;
-        r.pontos += (typeof window !== 'undefined' && window.JCRBibliometrics) ? window.JCRBibliometrics.qualisPontos(q) : 0;
+        r.pontos += (typeof window !== 'undefined' && window.LMBibliometrics) ? window.LMBibliometrics.qualisPontos(q) : 0;
         if (String(p.quartil || '').toUpperCase() === 'Q1') r.q1Sjr++;
         if (String(p.oaQuartil || '').toUpperCase() === 'Q1') r.q1Oa++;
         if (p.doaj) r.doaj++;
@@ -1968,7 +1971,7 @@ window.JCRReportUtils = {
   // tools/fichas_capes.py). Só existem na página do banco/relatório.
   fichasCapes: function () {
     const g = typeof window !== 'undefined' ? window : globalThis;
-    return (g.JCRFichasCapes && Array.isArray(g.JCRFichasCapes.areas)) ? g.JCRFichasCapes : null;
+    return (g.LMFichasCapes && Array.isArray(g.LMFichasCapes.areas)) ? g.LMFichasCapes : null;
   },
   areaCapes: function (slug) {
     const f = this.fichasCapes();
@@ -2255,7 +2258,7 @@ window.JCRReportUtils = {
       if (!sit.situacao && sit.aceitaMeta) semLimiar.push(ind);
       const meta = metas[this.chaveIndicadorFicha(ind)];
       const campoMeta = sit.aceitaMeta
-        ? `<div class="no-print" style="margin-top:3px;"><input type="number" step="any" min="0" data-ficha-meta="${this._esc(cfg.slug + '::' + this.chaveIndicadorFicha(ind))}" value="${meta !== undefined ? this._esc(meta) : ''}" placeholder="sua meta" title="A ficha não fixa um valor${ra.pct ? ' (em %)' : ''}: digite a sua meta para ver se atende" style="width:78px;font-size:0.85em;"></div>${meta !== undefined ? `<div class="jcr-so-impressao" style="display:none">meta ${this._esc(String(meta).replace('.', ','))}</div>` : ''}`
+        ? `<div class="no-print" style="margin-top:3px;"><input type="number" step="any" min="0" data-ficha-meta="${this._esc(cfg.slug + '::' + this.chaveIndicadorFicha(ind))}" value="${meta !== undefined ? this._esc(meta) : ''}" placeholder="sua meta" title="A ficha não fixa um valor${ra.pct ? ' (em %)' : ''}: digite a sua meta para ver se atende" style="width:78px;font-size:0.85em;"></div>${meta !== undefined ? `<div class="lm-so-impressao" style="display:none">meta ${this._esc(String(meta).replace('.', ','))}</div>` : ''}`
         : '';
       const limTxt = c.agregacao === 'pct_dp_atingem' || c.agregacao === 'pct_dp_acima'
         ? (lim ? `≥ ${lim} por DP${c.por_ano ? '/ano' : ''}` : '—')
@@ -2279,7 +2282,7 @@ window.JCRReportUtils = {
         + th('Peso', 'Peso do indicador no item da ficha') + th(this._esc(cfg.rotuloAnterior || 'Anterior')) + th(this._esc(cfg.rotuloAtual || 'Atual'))
         + th('Limiar', 'Valor explícito na ficha, quando há. Quando a ficha não fixa um valor (a área compara os programas entre si), digite a sua meta') + th('Situação', 'Valor × limiar da ficha (mínimo, ou máximo quando a ficha fixa um teto), ou × a sua meta quando a ficha não tem limiar'),
       corpo
-    }) + (semLimiar.length ? `<div class="jcr-aviso-ficha" style="margin-top:8px;padding:8px 12px;background:#FFF8E1;border:1px solid #FFE082;border-left:4px solid #B26A00;border-radius:4px;font-size:0.88em;color:#5D4037;">
+    }) + (semLimiar.length ? `<div class="lm-aviso-ficha" style="margin-top:8px;padding:8px 12px;background:#FFF8E1;border:1px solid #FFE082;border-left:4px solid #B26A00;border-radius:4px;font-size:0.88em;color:#5D4037;">
         <strong>⚠ Sem limiar na ficha (${semLimiar.length}):</strong> ${semLimiar.map(i => `<span style="white-space:nowrap">${this._esc(i.item ? i.item + ' ' : '')}${this._esc(i.nome || '')}</span>`).join('; ')}.
         <div style="margin-top:3px;">Para estes indicadores, a ficha não fixa um valor mínimo: a área compara os programas entre si, então não dá para dizer se atende. Para acompanhar, digite a sua meta no campo da coluna Limiar; a situação passa a ser mostrada "pela sua meta".</div>
       </div>` : '') + this._avisoDocentesFichaHTML(cfg) + `<div style="color:${E.suave};font-size:0.8em;margin-top:6px;">Só entram os indicadores da ficha que dá para calcular com os dados do Lattes${cfg.grupo ? ' dos docentes' : ''}; os qualitativos e os que dependem de dados da Plataforma Sucupira ficam de fora. ≈ indica onde o cálculo da extensão se aproxima do da ficha. Extração automática da ficha publicada pela CAPES: confira na original.</div>`;
@@ -2479,13 +2482,13 @@ window.JCRReportUtils = {
       blocos.push(`<div style="color:${this.ESTILO.suave};font-size:0.82em;">${titulo('Pares', this.ESTILO.suave)}${this._esc(c.pares.rotulo || '')}: os CVs salvos neste navegador, não uma amostra da área.</div>`);
     }
     const leitura = blocos.length ? `
-      <div class="jcr-aval-leitura" style="display:grid;gap:8px;padding:10px 12px;border-top:1px solid ${this.ESTILO.divisoria};font-size:0.9em;">
+      <div class="lm-aval-leitura" style="display:grid;gap:8px;padding:10px 12px;border-top:1px solid ${this.ESTILO.divisoria};font-size:0.9em;">
         ${blocos.join('')}
       </div>` : '';
 
     const opt = (v, t, sel) => `<option value="${this._esc(v)}"${sel ? ' selected' : ''}>${this._esc(t)}</option>`;
     const barra = `
-      <div class="jcr-aval-barra no-print" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:0.85em;color:#555;margin-bottom:8px;">
+      <div class="lm-aval-barra no-print" style="display:flex;flex-wrap:wrap;gap:12px;align-items:center;font-size:0.85em;color:#555;margin-bottom:8px;">
         <label>Comparar com <select id="aval-ref">${(c.referencias || []).map(r => opt(r.id, `${r.nome} (${this.TIPOS_REFERENCIA[r.tipo] || ''})`, r.id === c.refAtiva)).join('')}</select></label>
         ${c.opcoesPares && c.opcoesPares.length ? `<label>Pares <select id="aval-pares">${c.opcoesPares.map(o => opt(o.valor, o.rotulo, o.valor === c.paresAtivo)).join('')}</select></label>` : ''}
         <button type="button" id="aval-editar" class="btn" title="Criar, editar, importar ou exportar metas e referências da área">Referências e metas…</button>
@@ -2515,10 +2518,10 @@ window.JCRReportUtils = {
     if (!areas.length) return intro + this._fichaSemAreaHTML({ areas });
     const opt = (v, t, sel) => `<option value="${this._esc(v)}"${sel ? ' selected' : ''}>${this._esc(t)}</option>`;
     const escolhidas = areas.map(sl => this.areaCapes(sl)).filter(Boolean);
-    const chips = escolhidas.map(a => `<span class="jcr-aval-area" style="display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 12px;border-radius:14px;background:#E8EEF7;color:#1F3B63;font-weight:bold;">${this._esc(a.area)}<button type="button" data-aval-tirar="${this._esc(a.slug)}" title="Tirar esta área" style="border:none;background:none;cursor:pointer;color:#1F3B63;font-size:1.1em;line-height:1;padding:0 4px;">×</button></span>`).join('');
+    const chips = escolhidas.map(a => `<span class="lm-aval-area" style="display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 12px;border-radius:14px;background:#E8EEF7;color:#1F3B63;font-weight:bold;">${this._esc(a.area)}<button type="button" data-aval-tirar="${this._esc(a.slug)}" title="Tirar esta área" style="border:none;background:none;cursor:pointer;color:#1F3B63;font-size:1.1em;line-height:1;padding:0 4px;">×</button></span>`).join('');
     const livres = fichas.areas.filter(a => !areas.includes(a.slug));
     const cheio = areas.length >= this.MAX_AREAS_CAPES;
-    const barra = `<div class="jcr-aval-barra no-print" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;margin-bottom:10px;border:1px solid ${E.borda};border-radius:6px;background:#F7F9FC;font-size:0.9em;">
+    const barra = `<div class="lm-aval-barra no-print" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;margin-bottom:10px;border:1px solid ${E.borda};border-radius:6px;background:#F7F9FC;font-size:0.9em;">
         <strong>Área(s) de avaliação CAPES:</strong> ${chips}
         ${cheio ? '' : `<select id="aval-area" style="max-width: 260px">${opt('', '＋ comparar com outra área…', true)}${livres.map(a => opt(a.slug, a.area, false)).join('')}</select>`}
       </div>`;
@@ -2533,7 +2536,7 @@ window.JCRReportUtils = {
     if (!fichas || (c.areas || []).length) return '';
     const opcoes = fichas.areas.map(a => `<option value="${this._esc(a.slug)}">${this._esc(a.area)}</option>`).join('');
     return this.cartaoHTML({
-      titulo: 'Escolha a sua área de avaliação CAPES', classe: 'jcr-nao-exportar',
+      titulo: 'Escolha a sua área de avaliação CAPES', classe: 'lm-nao-exportar',
       corpo: `<div style="font-size: 0.95em; color: ${this.ESTILO.texto};">
         <label style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;"><strong>Área de avaliação:</strong> <select id="aval-area-inicial" style="max-width: 360px; font-size: 1em; padding: 4px;"><option value="">escolher a área…</option>${opcoes}</select></label>
         <div style="margin-top: 6px; color: ${this.ESTILO.suave}; font-size: 0.85em;">A escolha fica salva e vale para o painel do Lattes e para os relatórios. Dá para comparar até ${this.MAX_AREAS_CAPES} áreas.</div>
@@ -2615,7 +2618,7 @@ window.JCRReportUtils = {
               <button type="button" class="btn" data-a="nova">Nova</button>
               <button type="button" class="btn" data-a="duplicar">Duplicar</button>
               ${historico ? '<button type="button" class="btn" data-a="dohistorico" title="Preenche os valores com as metas calculadas do seu Lattes (quadriênio anterior + 10%), para você ajustar">Preencher com o meu histórico</button>' : ''}
-              <button type="button" class="btn jcr-btn-perigo" data-a="excluir"${r.id === 'metas' ? ' disabled title="As metas pessoais não podem ser excluídas"' : ''}>Excluir</button>
+              <button type="button" class="btn lm-btn-perigo" data-a="excluir"${r.id === 'metas' ? ' disabled title="As metas pessoais não podem ser excluídas"' : ''}>Excluir</button>
               <span style="flex:1"></span>
               <button type="button" class="btn" data-a="importar" title="JSON exportado por aqui ou CSV indicador;valor">Importar…</button>
               <button type="button" class="btn" data-a="exportar" title="Baixa esta referência em JSON">Exportar</button>
@@ -2627,14 +2630,14 @@ window.JCRReportUtils = {
               <label>Tipo<br><select data-a="tipo" style="width:100%"${r.id === 'metas' ? ' disabled' : ''}>${Object.keys(this.TIPOS_REFERENCIA).filter(k => r.id === 'metas' ? k === 'metas' : k !== 'metas').map(k => `<option value="${k}"${k === r.tipo ? ' selected' : ''}>${this.TIPOS_REFERENCIA[k]}</option>`).join('')}</select></label>
               <label style="grid-column:1/-1">Fonte / observação<br><input type="text" data-a="fonte" value="${this._esc(r.fonte)}" placeholder="Ex.: Documento de Área — Medicina II, ficha 2025–2028; mediana dos programas nota 5" style="width:100%;box-sizing:border-box"></label>
             </div>
-            <table class="jcr-tabela" style="width:100%;border-collapse:collapse;font-size:0.92em">
+            <table class="lm-tabela" style="width:100%;border-collapse:collapse;font-size:0.92em">
               <thead><tr style="border-bottom:2px solid #ddd"><th style="text-align:left">Indicador</th><th style="width:130px">Valor de referência</th></tr></thead>
               <tbody>${this.INDICADORES_AVALIACAO.map(i => `<tr><td style="text-align:left" title="${this._esc(i.dica)}">${this._esc(i.rotulo)}</td><td style="text-align:center"><input type="number" step="any" min="0" data-ind="${i.chave}" value="${r.valores[i.chave] === null || r.valores[i.chave] === undefined ? '' : r.valores[i.chave]}" style="width:100px"></td></tr>`).join('')}</tbody>
             </table>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid #eee;">
             <button type="button" class="btn" data-a="fechar">Cancelar</button>
-            <button type="button" class="btn jcr-btn-primario" data-a="salvar">Salvar e usar esta</button>
+            <button type="button" class="btn lm-btn-primario" data-a="salvar">Salvar e usar esta</button>
           </div>
         </div>`;
     };
@@ -2724,10 +2727,10 @@ window.JCRReportUtils = {
         <tr>
           ${this._td(`<b>${r.ini}–${r.fim}</b>${r.emCurso ? ` <span style="color: ${this.ESTILO.suave}; font-size: 0.85em;">(em curso)</span>` : ''}`, '', '', ' text-align: left; white-space: nowrap;')}
           ${td(r.artigos)}
-          ${td(qp(r.qualisA, r.artigos), 'jcr-metrica-qualis')}
-          ${td(r.artigos ? (r.pontos / r.artigos).toFixed(1) : '—', 'jcr-metrica-qualis', `Σ ${r.pontos}`)}
-          ${td(qp(r.q1Sjr, r.artigos), 'jcr-metrica-sjr')}
-          ${td(qp(r.q1Oa, r.artigos), 'jcr-metrica-openalex')}
+          ${td(qp(r.qualisA, r.artigos), 'lm-metrica-qualis')}
+          ${td(r.artigos ? (r.pontos / r.artigos).toFixed(1) : '—', 'lm-metrica-qualis', `Σ ${r.pontos}`)}
+          ${td(qp(r.q1Sjr, r.artigos), 'lm-metrica-sjr')}
+          ${td(qp(r.q1Oa, r.artigos), 'lm-metrica-openalex')}
           ${td(r.avaliadosDisc ? qp(r.comDisc, r.avaliadosDisc) : '—', '', r.avaliadosDisc ? `${r.avaliadosDisc} artigos avaliados` : 'requer autores e orientações do CV Lattes')}
           ${td(r.comJcr ? (r.somaJcr / r.comJcr).toFixed(2) : '—', '', `${r.comJcr} artigos com JCR`)}
           ${td(r.doutorados)}
@@ -2739,10 +2742,10 @@ window.JCRReportUtils = {
           <thead><tr>
             ${this._th('Quadriênio', '', '', ' text-align: left;')}
             ${th('Artigos')}
-            ${th('Qualis A', 'Artigos Qualis A1–A4 (Qualis 2021-2024)', 'jcr-metrica-qualis')}
-            ${th('Pontos/artigo', 'Pontuação Qualis média: A1=100 ... B4=5 (referência)', 'jcr-metrica-qualis')}
-            ${th('Q1 SJR', 'Artigos no 1º quartil do SJR', 'jcr-metrica-sjr')}
-            ${th('Q1 OpenAlex', 'Artigos no 1º quartil de impacto OpenAlex', 'jcr-metrica-openalex')}
+            ${th('Qualis A', 'Artigos Qualis A1–A4 (Qualis 2021-2024)', 'lm-metrica-qualis')}
+            ${th('Pontos/artigo', 'Pontuação Qualis média: A1=100 ... B4=5 (referência)', 'lm-metrica-qualis')}
+            ${th('Q1 SJR', 'Artigos no 1º quartil do SJR', 'lm-metrica-sjr')}
+            ${th('Q1 OpenAlex', 'Artigos no 1º quartil de impacto OpenAlex', 'lm-metrica-openalex')}
             ${th('c/ Discente', 'Artigos com discente ou egresso entre os coautores, sobre os artigos avaliados')}
             ${th('Média JCR', 'Média do JCR dos artigos que têm JCR')}
             ${th('Doutorados', 'Orientações de doutorado concluídas (orientador principal)')}
@@ -2752,7 +2755,7 @@ window.JCRReportUtils = {
           <tbody>${corpo}</tbody>
         </table>`;
     return this.cartaoHTML({
-      titulo: 'Indicadores por quadriênio CAPES', classe: 'jcr-quadrienios', recolhivel: true, rolagem: true,
+      titulo: 'Indicadores por quadriênio CAPES', classe: 'lm-quadrienios', recolhivel: true, rolagem: true,
       dica: 'A CAPES avalia por quadriênio fechado. Esta tabela usa todas as publicações, independente dos filtros de período.',
       corpo: tabela
     });
@@ -2765,7 +2768,7 @@ window.JCRReportUtils = {
   // tabela por período (painel do CV e relatório) e barra empilhada (lista do banco)
   // saem das mesmas duas funções, para as telas nunca discordarem.
   definicoesDeFaixas: function(alto, baixo) {
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     const corQ = q => bio ? bio.qualisCor(q) : '#9E9E9E';
     const corQt = q => bio ? bio.quartilCor(q) : '#888888';
     const quartis = ['Q1', 'Q2', 'Q3', 'Q4'].map(q => ({ k: q, rotulo: q, cor: corQt(q) }));
@@ -2777,12 +2780,12 @@ window.JCRReportUtils = {
           { k: 'low', rotulo: `Baixo (< ${baixo})`, curto: 'Baixo', cor: this.COLORS.lowJcr },
           { k: 'noJcr', rotulo: 'Sem JCR', curto: 'Sem', cor: this.COLORS.noJcr, vazio: true }
         ] },
-      { chave: 'qualis', titulo: 'Qualis', classe: 'jcr-metrica-qualis', dica: 'Estrato Qualis Periódicos 2021-2024 (CAPES)',
+      { chave: 'qualis', titulo: 'Qualis', classe: 'lm-metrica-qualis', dica: 'Estrato Qualis Periódicos 2021-2024 (CAPES)',
         itens: ['A1', 'A2', 'A3', 'A4', 'B1', 'B2', 'B3', 'B4', 'C'].map(q => ({ k: q, rotulo: q, cor: corQ(q) }))
           .concat([{ k: 'NC', rotulo: 'Sem', cor: corQ('NC'), vazio: true }]) },
-      { chave: 'sjr', titulo: 'Quartil SJR', classe: 'jcr-metrica-sjr', dica: 'Quartil SJR (SCImago) por grande área ASJC',
+      { chave: 'sjr', titulo: 'Quartil SJR', classe: 'lm-metrica-sjr', dica: 'Quartil SJR (SCImago) por grande área ASJC',
         itens: quartis.concat([{ k: 'none', rotulo: 'Sem', cor: corQt('none'), vazio: true }]) },
-      { chave: 'oa', titulo: 'Quartil OpenAlex', classe: 'jcr-metrica-openalex', dica: 'Quartil do impacto OpenAlex (citações em 2 anos) no campo do periódico',
+      { chave: 'oa', titulo: 'Quartil OpenAlex', classe: 'lm-metrica-openalex', dica: 'Quartil do impacto OpenAlex (citações em 2 anos) no campo do periódico',
         itens: quartis.concat([{ k: 'none', rotulo: 'Sem', cor: corQt('none'), vazio: true }]) }
     ];
   },
@@ -2823,7 +2826,7 @@ window.JCRReportUtils = {
     const destaque = opcoes.destaque ? def.itens.filter(it => opcoes.destaque.includes(it.k)).reduce((s, it) => s + (contagem[it.k] || 0), 0) : null;
     const rotulo = destaque === null ? '' :
       `<span style="font-size:0.85em; color:#333; white-space:nowrap;"><b>${destaque}</b> <span style="color:#888;">(${Math.round(100 * destaque / total)}%)</span></span>`;
-    return `<span class="jcr-barra-faixas ${def.classe}" title="${this._esc(dica)}" style="display:inline-flex; align-items:center; gap:6px;">
+    return `<span class="lm-barra-faixas ${def.classe}" title="${this._esc(dica)}" style="display:inline-flex; align-items:center; gap:6px;">
       <span style="display:flex; width:${largura}px; height:10px; border-radius:5px; overflow:hidden; background:#eee; flex:none;">${segs}</span>${rotulo}</span>`;
   },
 
@@ -2857,19 +2860,19 @@ window.JCRReportUtils = {
     };
     const E = this.ESTILO;
     const estiloSel = `padding: 2px 4px; border: 1px solid ${E.borda}; border-radius: 4px; font-size: 0.9em; background: #fff;`;
-    const controles = `<div class="jcr-faixas-controles" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.85em; color: ${E.texto};">
+    const controles = `<div class="lm-faixas-controles" style="display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 0.85em; color: ${E.texto};">
         <span title="Escolha o intervalo de anos a avaliar; ele aparece como primeira linha (destacada) em cada métrica">Período a avaliar: de</span>
-        <select class="jcr-faixas-de" style="${estiloSel}">${opcoesAno(sel ? sel.de : minimo)}</select>
+        <select class="lm-faixas-de" style="${estiloSel}">${opcoesAno(sel ? sel.de : minimo)}</select>
         <span>até</span>
-        <select class="jcr-faixas-ate" style="${estiloSel}">${opcoesAno(sel ? sel.ate : maximo)}</select>
-        <button type="button" class="jcr-faixas-limpar" style="padding: 2px 8px; border: 1px solid ${E.borda}; border-radius: 4px; background: #f8f9fa; cursor: pointer; font-size: 0.9em;${sel ? '' : ' display: none;'}" title="Voltar aos períodos padrão">Limpar</button>
+        <select class="lm-faixas-ate" style="${estiloSel}">${opcoesAno(sel ? sel.ate : maximo)}</select>
+        <button type="button" class="lm-faixas-limpar" style="padding: 2px 8px; border: 1px solid ${E.borda}; border-radius: 4px; background: #f8f9fa; cursor: pointer; font-size: 0.9em;${sel ? '' : ' display: none;'}" title="Voltar aos períodos padrão">Limpar</button>
       </div>`;
     const comJcr = quais.split(',').includes('jcr');
     return this.cartaoHTML({
       titulo: comJcr ? 'Artigos por faixa: JCR, Qualis e quartis' : 'Artigos por faixa: Qualis e quartis',
       dica: 'A divisão Alto/Médio/Baixo/Sem do JCR aplicada aos estratos Qualis e aos quartis SJR e OpenAlex, por período',
-      classe: 'jcr-faixas', recolhivel: true, rolagem: true,
-      corpo: `${controles}<div class="jcr-faixas-corpo" data-metricas="${quais}">${this._faixasBlocosHTML(pubs, alto, baixo, anoAtual, anosCustom, sel, quais.split(','))}</div>`
+      classe: 'lm-faixas', recolhivel: true, rolagem: true,
+      corpo: `${controles}<div class="lm-faixas-corpo" data-metricas="${quais}">${this._faixasBlocosHTML(pubs, alto, baixo, anoAtual, anosCustom, sel, quais.split(','))}</div>`
     });
   },
 
@@ -2948,13 +2951,13 @@ window.JCRReportUtils = {
     const anos = pubs.map(p => parseInt(p.year, 10));
     const minimo = Math.min(...anos);
     const maximo = Math.max(anoAtual || new Date().getFullYear(), ...anos);
-    raiz.querySelectorAll('details.jcr-faixas').forEach(det => {
-      if (det.dataset.jcrFiltroLigado) return;
-      det.dataset.jcrFiltroLigado = '1';
-      const selDe = det.querySelector('.jcr-faixas-de');
-      const selAte = det.querySelector('.jcr-faixas-ate');
-      const limpar = det.querySelector('.jcr-faixas-limpar');
-      const corpo = det.querySelector('.jcr-faixas-corpo');
+    raiz.querySelectorAll('details.lm-faixas').forEach(det => {
+      if (det.dataset.lmFiltroLigado) return;
+      det.dataset.lmFiltroLigado = '1';
+      const selDe = det.querySelector('.lm-faixas-de');
+      const selAte = det.querySelector('.lm-faixas-ate');
+      const limpar = det.querySelector('.lm-faixas-limpar');
+      const corpo = det.querySelector('.lm-faixas-corpo');
       if (!selDe || !selAte || !corpo) return;
       const atualizar = () => {
         const sel = this._faixaAnosValida({ de: selDe.value, ate: selAte.value }, minimo, maximo);
@@ -3101,15 +3104,15 @@ window.JCRReportUtils = {
   analiseIAHTML: function (ia, pacote, resultado) {
     const E = this.ESTILO;
     if (!ia.ativa || !ia.chave) {
-      return this.cartaoHTML({ titulo: 'Análise com IA (opcional)', classe: 'jcr-nao-exportar no-print',
+      return this.cartaoHTML({ titulo: 'Análise com IA (opcional)', classe: 'lm-nao-exportar no-print',
         corpo: `<div style="font-size: 0.9em; color: ${E.texto};">Sugestões de melhoria e um planejamento para atingir os indicadores da sua área, gerados pelo Gemini com a <b>sua</b> chave de API. Ative em ⚙ Configurações → Análise com IA. Só são enviados os indicadores agregados desta página (nenhum nome, título ou periódico), e você vê o pacote antes de enviar.</div>` });
     }
-    return this.cartaoHTML({ titulo: 'Análise com IA (Gemini)', classe: 'jcr-analise-ia', direita: this._esc(ia.modelo),
-      corpo: `<div class="no-print jcr-nao-exportar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.85em;">
-          <button type="button" class="jcr-btn jcr-btn-primario" data-ia-gerar>✨ Gerar sugestões e planejamento</button>
+    return this.cartaoHTML({ titulo: 'Análise com IA (Gemini)', classe: 'lm-analise-ia', direita: this._esc(ia.modelo),
+      corpo: `<div class="no-print lm-nao-exportar" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-size: 0.85em;">
+          <button type="button" class="lm-btn lm-btn-primario" data-ia-gerar>✨ Gerar sugestões e planejamento</button>
           <span data-ia-status style="color: ${E.suave};"></span>
         </div>
-        <details class="no-print jcr-nao-exportar" style="margin-top: 8px; font-size: 0.85em;"><summary style="cursor: pointer; color: ${E.suave};">O que será enviado ao Google (só indicadores)</summary>
+        <details class="no-print lm-nao-exportar" style="margin-top: 8px; font-size: 0.85em;"><summary style="cursor: pointer; color: ${E.suave};">O que será enviado ao Google (só indicadores)</summary>
           <pre style="max-height: 260px; overflow: auto; background: #f7f7f9; padding: 8px; border-radius: 6px; white-space: pre-wrap;">${this._esc(JSON.stringify(pacote, null, 2))}</pre></details>
         <div data-ia-resultado style="margin-top: 8px; font-size: 0.92em; line-height: 1.45;">${resultado ? this._resultadoIAHTML(resultado) : ''}</div>` });
   },
@@ -3174,7 +3177,7 @@ window.JCRReportUtils = {
   // gráfico de barras no corpo, que aparece no canto da tela com dicas da
   // extensão. Acorda com o código Konami (↑↑↓↓←→←→BA), digitando "lattes" fora
   // de um campo, ou com 5 cliques rápidos num título marcado com
-  // data-jcr-mascote. Fica ligado (lattes_metrics_settings.mascote) até o "Tchau".
+  // data-lm-mascote. Fica ligado (lattes_metrics_settings.mascote) até o "Tchau".
   // ---------------------------------------------------------------------------
   DICAS_MASCOTE: [
     'Oi! Eu sou o Lattinho. Vim ajudar você a ler o seu currículo.',
@@ -3193,14 +3196,14 @@ window.JCRReportUtils = {
   _mascoteSVG: function () {
     return `<svg viewBox="0 0 120 150" width="96" height="120" aria-hidden="true" style="overflow: visible;">
       <ellipse cx="60" cy="144" rx="30" ry="5" fill="rgba(0,0,0,0.12)"/>
-      <g class="jcr-mascote-corpo">
+      <g class="lm-mascote-corpo">
         <path d="M28 40 h56 l14 14 v78 a6 6 0 0 1 -6 6 h-64 a6 6 0 0 1 -6 -6 v-86 a6 6 0 0 1 6 -6 z" fill="#fff" stroke="#1565C0" stroke-width="3"/>
         <path d="M84 40 v14 h14" fill="#E3F2FD" stroke="#1565C0" stroke-width="3" stroke-linejoin="round"/>
         <rect x="38" y="112" width="9" height="16" rx="1.5" fill="#EE7733"/>
         <rect x="51" y="104" width="9" height="24" rx="1.5" fill="#0077BB"/>
         <rect x="64" y="94" width="9" height="34" rx="1.5" fill="#009988"/>
         <line x1="34" y1="129" x2="80" y2="129" stroke="#999" stroke-width="1.5"/>
-        <g class="jcr-mascote-olhos">
+        <g class="lm-mascote-olhos">
           <circle cx="47" cy="70" r="9" fill="#fff" stroke="#333" stroke-width="2.5"/>
           <circle cx="73" cy="70" r="9" fill="#fff" stroke="#333" stroke-width="2.5"/>
           <line x1="56" y1="70" x2="64" y2="70" stroke="#333" stroke-width="2.5"/>
@@ -3218,37 +3221,37 @@ window.JCRReportUtils = {
   },
 
   mostrarMascote: function (doc) {
-    if (!doc || !doc.body || doc.getElementById('jcr-mascote')) return;
+    if (!doc || !doc.body || doc.getElementById('lm-mascote')) return;
     const dicas = this.DICAS_MASCOTE;
     let i = 0;
     const box = doc.createElement('div');
-    box.id = 'jcr-mascote';
-    box.className = 'no-print jcr-nao-exportar';
+    box.id = 'lm-mascote';
+    box.className = 'no-print lm-nao-exportar';
     box.setAttribute('role', 'complementary');
     box.setAttribute('aria-label', 'Lattinho, o ajudante da extensão');
     box.innerHTML = `<style>
-        #jcr-mascote { position: fixed; right: 18px; bottom: 18px; z-index: 2147482000; display: flex; align-items: flex-end; gap: 6px; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 13px; color: #333; }
-        #jcr-mascote .jcr-mascote-balao { max-width: 240px; background: #FFFDE7; border: 1px solid #F9A825; border-radius: 10px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); position: relative; margin-bottom: 60px; }
-        #jcr-mascote .jcr-mascote-balao::after { content: ''; position: absolute; right: -9px; bottom: 16px; border: 8px solid transparent; border-left-color: #F9A825; border-right: 0; }
-        #jcr-mascote button { font: inherit; font-size: 12px; padding: 2px 8px; margin: 8px 6px 0 0; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
-        #jcr-mascote .jcr-mascote-boneco { cursor: pointer; animation: jcrMascoteBalanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
-        #jcr-mascote .jcr-mascote-olhos { animation: jcrMascotePisca 4s infinite; transform-origin: 60px 70px; }
+        #lm-mascote { position: fixed; right: 18px; bottom: 18px; z-index: 2147482000; display: flex; align-items: flex-end; gap: 6px; font-family: 'Segoe UI', Tahoma, sans-serif; font-size: 13px; color: #333; }
+        #lm-mascote .lm-mascote-balao { max-width: 240px; background: #FFFDE7; border: 1px solid #F9A825; border-radius: 10px; padding: 10px 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.18); position: relative; margin-bottom: 60px; }
+        #lm-mascote .lm-mascote-balao::after { content: ''; position: absolute; right: -9px; bottom: 16px; border: 8px solid transparent; border-left-color: #F9A825; border-right: 0; }
+        #lm-mascote button { font: inherit; font-size: 12px; padding: 2px 8px; margin: 8px 6px 0 0; border: 1px solid #ccc; border-radius: 4px; background: #fff; cursor: pointer; }
+        #lm-mascote .lm-mascote-boneco { cursor: pointer; animation: jcrMascoteBalanca 3s ease-in-out infinite; transform-origin: 50% 100%; }
+        #lm-mascote .lm-mascote-olhos { animation: jcrMascotePisca 4s infinite; transform-origin: 60px 70px; }
         @keyframes jcrMascoteBalanca { 0%,100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-3px); } }
         @keyframes jcrMascotePisca { 0%,92%,100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
         @keyframes jcrMascoteEntra { from { transform: translateY(160px); } to { transform: translateY(0); } }
-        #jcr-mascote { animation: jcrMascoteEntra .5s ease-out; }
-        @media (prefers-reduced-motion: reduce) { #jcr-mascote, #jcr-mascote * { animation: none !important; } }
-        @media print { #jcr-mascote { display: none !important; } }
+        #lm-mascote { animation: jcrMascoteEntra .5s ease-out; }
+        @media (prefers-reduced-motion: reduce) { #lm-mascote, #lm-mascote * { animation: none !important; } }
+        @media print { #lm-mascote { display: none !important; } }
       </style>
-      <div class="jcr-mascote-balao"><div data-dica></div>
+      <div class="lm-mascote-balao"><div data-dica></div>
         <button type="button" data-outra>Outra dica</button><button type="button" data-tchau>Tchau, Lattinho</button></div>
-      <div class="jcr-mascote-boneco" title="Clique para outra dica">${this._mascoteSVG()}</div>`;
+      <div class="lm-mascote-boneco" title="Clique para outra dica">${this._mascoteSVG()}</div>`;
     const dica = box.querySelector('[data-dica]');
     const mostrar = () => { dica.textContent = dicas[i % dicas.length]; };
     const proxima = () => { i++; mostrar(); };
     mostrar();
     box.querySelector('[data-outra]').addEventListener('click', proxima);
-    box.querySelector('.jcr-mascote-boneco').addEventListener('click', proxima);
+    box.querySelector('.lm-mascote-boneco').addEventListener('click', proxima);
     box.querySelector('[data-tchau]').addEventListener('click', () => {
       box.remove();
       this.salvarOpcoes({ mascote: false });
@@ -3263,8 +3266,8 @@ window.JCRReportUtils = {
     const acordar = () => { this.salvarOpcoes({ mascote: true }); this.mostrarMascote(doc); };
     // marca no DOM, não na janela: a remontagem do relatório (document.open) troca
     // o DOM e apaga os ouvintes, e a marca vai junto, então eles são religados
-    if (!doc.documentElement.hasAttribute('data-jcr-mascote-ligado')) {
-      doc.documentElement.setAttribute('data-jcr-mascote-ligado', '1');
+    if (!doc.documentElement.hasAttribute('data-lm-mascote-ligado')) {
+      doc.documentElement.setAttribute('data-lm-mascote-ligado', '1');
       const konami = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
       let seq = [], digitado = '';
       doc.addEventListener('keydown', (e) => {
@@ -3280,7 +3283,7 @@ window.JCRReportUtils = {
       });
       let cliques = [];
       doc.addEventListener('click', (e) => {
-        if (!e.target || !e.target.closest || !e.target.closest('[data-jcr-mascote]')) return;
+        if (!e.target || !e.target.closest || !e.target.closest('[data-lm-mascote]')) return;
         const agora = Date.now();
         cliques = cliques.filter(t => agora - t < 1500).concat(agora);
         if (cliques.length >= 5) { cliques = []; acordar(); }
@@ -3290,10 +3293,10 @@ window.JCRReportUtils = {
   },
 
   // Título de capítulo do painel do CV, igual em espírito ao do relatório
-  // (.jcr-capitulo): número, nome e a pergunta que o capítulo responde.
+  // (.lm-capitulo): número, nome e a pergunta que o capítulo responde.
   capituloHTML: function (n, titulo, pergunta) {
     const E = this.ESTILO;
-    return `<div class="jcr-capitulo-cv" style="display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; padding-bottom: 4px; border-bottom: 2px solid ${E.borda};">
+    return `<div class="lm-capitulo-cv" style="display: flex; align-items: center; gap: 10px; margin: 14px 0 2px; padding-bottom: 4px; border-bottom: 2px solid ${E.borda};">
       <span style="flex: none; width: 24px; height: 24px; border-radius: 50%; background: #1565C0; color: #fff; font-weight: bold; font-size: 0.85em; display: inline-flex; align-items: center; justify-content: center;">${n}</span>
       <div><div style="font-weight: bold; color: ${E.titulo}; font-size: 1.05em;">${this._esc(titulo)}</div><div style="color: ${E.suave}; font-size: 0.8em;">${this._esc(pergunta)}</div></div>
     </div>`;
@@ -3316,7 +3319,7 @@ window.JCRReportUtils = {
     { k: 'jcrSoma', rotulo: 'Soma do JCR', fonte: 'pub', modo: 'soma', valor: (p, R) => { const v = parseFloat(R.valorJcr(p)); return v > 0 ? v : null; } },
     { k: 'jcrMedia', rotulo: 'JCR médio', fonte: 'pub', modo: 'media', valor: (p, R) => { const v = parseFloat(R.valorJcr(p)); return v > 0 ? v : null; } },
     { k: 'pontosQualis', rotulo: 'Pontos Qualis (soma)', fonte: 'pub', modo: 'soma', metrica: 'qualis',
-      valor: p => { const b = (typeof window !== 'undefined' && window.JCRBibliometrics) || null; return p.qualisPontos != null ? Number(p.qualisPontos) : (b ? b.qualisPontos(p.qualis) : null); } },
+      valor: p => { const b = (typeof window !== 'undefined' && window.LMBibliometrics) || null; return p.qualisPontos != null ? Number(p.qualisPontos) : (b ? b.qualisPontos(p.qualis) : null); } },
     { k: 'sjrMedia', rotulo: 'SJR médio', fonte: 'pub', modo: 'media', metrica: 'sjr', valor: p => (Number(p.sjr) > 0 ? Number(p.sjr) : null) },
     { k: 'oaMedia', rotulo: 'Impacto OpenAlex médio', fonte: 'pub', modo: 'media', metrica: 'openalex', valor: p => (Number(p.oaImpacto) > 0 ? Number(p.oaImpacto) : null) },
     { k: 'citWos', rotulo: 'Citações WoS dos artigos do ano', fonte: 'pub', modo: 'soma', valor: p => (Number(p.wosCitations) > 0 ? Number(p.wosCitations) : 0) },
@@ -3417,8 +3420,8 @@ window.JCRReportUtils = {
     if (!s) return '';
     const ind = this.INDICADORES_GRAFICO.find(i => i.k === s.cfg.indicador);
     const titulo = this.tituloDoGrafico(s.cfg);
-    const remover = `<button type="button" class="jcr-btn no-print jcr-nao-exportar" data-grafico-remover="${indice}" title="Remover este gráfico" style="padding: 0 6px; line-height: 1.4;">×</button>`;
-    const classe = ind.metrica ? 'jcr-metrica-' + ind.metrica : (['qualis', 'sjr'].includes(s.cfg.divisao) ? 'jcr-metrica-' + s.cfg.divisao : s.cfg.divisao === 'oa' ? 'jcr-metrica-openalex' : '');
+    const remover = `<button type="button" class="lm-btn no-print lm-nao-exportar" data-grafico-remover="${indice}" title="Remover este gráfico" style="padding: 0 6px; line-height: 1.4;">×</button>`;
+    const classe = ind.metrica ? 'lm-metrica-' + ind.metrica : (['qualis', 'sjr'].includes(s.cfg.divisao) ? 'lm-metrica-' + s.cfg.divisao : s.cfg.divisao === 'oa' ? 'lm-metrica-openalex' : '');
     if (!s.anos.length) return this.cartaoHTML({ titulo, direita: remover, classe, corpo: this._semDadosHTML('Sem dados para este indicador') });
     const casas = ind.modo === 'media' ? 2 : (ind.modo === 'soma' ? 1 : 0);
     const fmt = v => (v === null || v === undefined ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas }));
@@ -3468,18 +3471,18 @@ window.JCRReportUtils = {
     const lista = (Array.isArray(graficos) ? graficos : []).map(g => this.graficoValido(g)).filter(Boolean);
     const opt = (v, t) => `<option value="${this._esc(v)}">${this._esc(t)}</option>`;
     const E = this.ESTILO;
-    const form = `<div class="jcr-criar-grafico no-print jcr-nao-exportar" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 0.85em; color: ${E.texto};">
+    const form = `<div class="lm-criar-grafico no-print lm-nao-exportar" style="display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; font-size: 0.85em; color: ${E.texto};">
       <label>Indicador <select data-g="indicador">${this.INDICADORES_GRAFICO.map(i => opt(i.k, i.rotulo)).join('')}</select></label>
       <label>Dividir por <select data-g="divisao"><option value="">— nada —</option></select></label>
       <label>Tipo <select data-g="tipo">${opt('barras', 'Barras')}${opt('linha', 'Linha')}</select></label>
       <label>De <input type="number" data-g="de" placeholder="início" style="width: 64px;"></label>
       <label>até <input type="number" data-g="ate" placeholder="hoje" style="width: 64px;"></label>
       <label style="cursor: pointer;"><input type="checkbox" data-g="acumulado"> Acumulado</label>
-      <button type="button" class="jcr-btn jcr-btn-primario" data-g-criar>＋ Criar gráfico</button>
+      <button type="button" class="lm-btn lm-btn-primario" data-g-criar>＋ Criar gráfico</button>
     </div>`;
     const cards = lista.map((g, i) => ({ html: this.graficoPersonalizadoHTML(fontes, g, i) }));
     return this.cartaoHTML({
-      titulo: 'Seus gráficos', classe: 'jcr-graficos-pessoais',
+      titulo: 'Seus gráficos', classe: 'lm-graficos-pessoais',
       dica: 'Escolha um indicador, como dividir e o tipo. Os gráficos criados ficam salvos e aparecem em todos os currículos e relatórios.',
       corpo: form + (cards.length ? `<div style="margin-top: 12px;">${this.gradeHTML(cards, 320)}</div>`
         : `<div style="color: ${E.suave}; font-size: 0.85em; margin-top: 8px;">Nenhum gráfico criado ainda.</div>`)
@@ -4132,7 +4135,7 @@ window.JCRReportUtils = {
   metricasDoArtigo: function (pub, metricas) {
     if (!pub) return [];
     const m = this.metricasEfetivas(metricas);
-    const bio = (typeof window !== 'undefined' && window.JCRBibliometrics) || null;
+    const bio = (typeof window !== 'undefined' && window.LMBibliometrics) || null;
     const fmt = (v, casas) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: casas });
     const vazio = v => v === null || v === undefined || v === '' || isNaN(Number(v)) || Number(v) === 0;
     const selos = [];
@@ -4646,11 +4649,11 @@ window.JCRReportUtils = {
     };
 
     const seletor = variantes.length > 1
-      ? `<label class="no-print jcr-nao-exportar" style="font-size: 0.85em; color: ${this.ESTILO.suave}; display: block; margin-bottom: 4px;">Mostrar
-          <select data-jcr-alternar style="font-size: 1em;">${variantes.map((v, i) => `<option value="${v.k}"${i ? '' : ' selected'}>${this._esc(v.rotulo)}</option>`).join('')}</select></label>`
+      ? `<label class="no-print lm-nao-exportar" style="font-size: 0.85em; color: ${this.ESTILO.suave}; display: block; margin-bottom: 4px;">Mostrar
+          <select data-lm-alternar style="font-size: 1em;">${variantes.map((v, i) => `<option value="${v.k}"${i ? '' : ' selected'}>${this._esc(v.rotulo)}</option>`).join('')}</select></label>`
       : '';
-    const corpo = `<div class="jcr-alternancia">${seletor}${variantes.map((v, i) =>
-      `<div data-alternativa="${v.k}" class="${i ? 'jcr-nao-exportar' : ''}" style="${i ? 'display: none;' : ''}">${grafico(v)}</div>`).join('')}</div>`;
+    const corpo = `<div class="lm-alternancia">${seletor}${variantes.map((v, i) =>
+      `<div data-alternativa="${v.k}" class="${i ? 'lm-nao-exportar' : ''}" style="${i ? 'display: none;' : ''}">${grafico(v)}</div>`).join('')}</div>`;
 
     const niveis = this.NIVEIS_ORIENTACAO_GRAFICO;
     const dadosOri = [['Ano', 'Total'].concat(niveis.map(([, r]) => r)).concat(['Coorientações'])]
@@ -4857,7 +4860,7 @@ window.JCRReportUtils = {
         }
     });
 
-    const genId = () => 'jcr_sup_' + Math.random().toString(36).substr(2, 9);
+    const genId = () => 'lm_sup_' + Math.random().toString(36).substr(2, 9);
     let rows = '';
     const sortKeys = (obj) => Object.keys(obj).sort((a,b) => obj[a].name.localeCompare(obj[b].name));
 
@@ -5478,7 +5481,7 @@ ${htmlText}`;
 
     return `
       <div style="overflow-x: auto;">
-        <table id="journal-table" class="jcr-tabela" style="width: 100%; border-collapse: collapse; font-size: 0.9em; font-family: inherit;">
+        <table id="journal-table" class="lm-tabela" style="width: 100%; border-collapse: collapse; font-size: 0.9em; font-family: inherit;">
           <thead>
             <tr style="border-bottom: 2px solid ${this.ESTILO.borda}; user-select: none; color: ${this.ESTILO.texto}; font-size: 0.95em;">
               <th data-sort-col="0" data-sort-type="str" style="text-align: left; cursor: pointer; white-space: nowrap; max-width: 260px; overflow: hidden; text-overflow: ellipsis;">Periódico</th>
@@ -5659,18 +5662,18 @@ ${htmlText}`;
   },
 
   // Linhas de uma <table> como na tela: colspan vira células vazias à direita,
-  // linhas e elementos marcados com .no-print/.jcr-nao-exportar ficam de fora.
+  // linhas e elementos marcados com .no-print/.lm-nao-exportar ficam de fora.
   linhasDaTabela: function (tabela) {
     if (!tabela) return [];
     const linhas = [];
     tabela.querySelectorAll('tr').forEach(tr => {
       if (tr.closest('table') !== tabela) return;                 // tabela aninhada
-      if (tr.classList.contains('jcr-nao-exportar') || tr.style.display === 'none') return;
+      if (tr.classList.contains('lm-nao-exportar') || tr.style.display === 'none') return;
       const linha = [];
       Array.from(tr.children).forEach(td => {
-        if (!/^T[HD]$/.test(td.tagName) || td.classList.contains('jcr-nao-exportar')) return;
+        if (!/^T[HD]$/.test(td.tagName) || td.classList.contains('lm-nao-exportar')) return;
         const copia = td.cloneNode(true);
-        copia.querySelectorAll('.no-print, .jcr-nao-exportar, button, select, script, style').forEach(e => e.remove());
+        copia.querySelectorAll('.no-print, .lm-nao-exportar, button, select, script, style').forEach(e => e.remove());
         // quebras visuais (<br>, <div>) viram espaço, não texto colado
         copia.querySelectorAll('br').forEach(b => b.replaceWith(' '));
         copia.querySelectorAll('div').forEach(d => d.prepend(' '));
@@ -5695,7 +5698,7 @@ ${htmlText}`;
     raiz.querySelectorAll('table, [data-dados]').forEach(e => candidatos.push(e));
     candidatos.forEach(el => {
       if (vistos.has(el)) return;
-      if (el.closest('.jcr-nao-exportar')) return;
+      if (el.closest('.lm-nao-exportar')) return;
       if (el.tagName === 'TABLE' && el.parentElement && el.parentElement.closest('table')) return;
       vistos.add(el);
       let linhas = [];
@@ -5803,7 +5806,7 @@ ${htmlText}`;
           c.setAttribute('style', css);
           if (o.tagName === 'INPUT' || o.tagName === 'SELECT') c.setAttribute('value', o.value);
         });
-        clone.querySelectorAll('.jcr-exportar, .no-print, button').forEach(e => e.remove());
+        clone.querySelectorAll('.lm-exportar, .no-print, button').forEach(e => e.remove());
         clone.style.margin = '0';
         clone.style.width = largura + 'px';
         clone.style.height = 'auto';
@@ -5988,10 +5991,10 @@ ${htmlText}`;
     if (!raiz) return out.join('\n');
     const pular = new Set();
     let ultimoCartao = null, ultimaSecao = null;
-    raiz.querySelectorAll('.jcr-capitulo, .collapsible-header, .jcr-aval-leitura, table, [data-dados]').forEach(el => {
-      if (pular.has(el) || el.closest('.jcr-nao-exportar, .jcr-menu-exportar')) return;
-      if (el.classList.contains('jcr-capitulo')) {
-        const n = el.querySelector('.jcr-capitulo-num'), t = el.querySelector('.jcr-capitulo-titulo'), q = el.querySelector('.jcr-capitulo-pergunta');
+    raiz.querySelectorAll('.lm-capitulo, .collapsible-header, .lm-aval-leitura, table, [data-dados]').forEach(el => {
+      if (pular.has(el) || el.closest('.lm-nao-exportar, .lm-menu-exportar')) return;
+      if (el.classList.contains('lm-capitulo')) {
+        const n = el.querySelector('.lm-capitulo-num'), t = el.querySelector('.lm-capitulo-titulo'), q = el.querySelector('.lm-capitulo-pergunta');
         out.push(`## ${n ? n.textContent.trim() + '. ' : ''}${t ? t.textContent.trim() : ''}`, '');
         if (q && q.textContent.trim()) out.push(`*${q.textContent.trim()}*`, '');
         ultimoCartao = null;
@@ -6004,7 +6007,7 @@ ${htmlText}`;
         ultimoCartao = null;
         return;
       }
-      if (el.classList.contains('jcr-aval-leitura')) {
+      if (el.classList.contains('lm-aval-leitura')) {
         Array.from(el.children).forEach(d => {
           const rot = d.firstElementChild ? d.firstElementChild.textContent.trim() : '';
           const c = d.cloneNode(true);
@@ -6063,19 +6066,19 @@ ${htmlText}`;
     raiz.__jcrExportacoes = true;
     const doc = raiz.ownerDocument || raiz;
     const prefixo = () => (typeof opcoes.prefixo === 'function' ? opcoes.prefixo() : opcoes.prefixo) || '';
-    const botao = '<button type="button" class="jcr-exportar no-print" title="Exportar: Excel, CSV, Markdown ou imagem (PNG)" style="border: 1px solid #ddd; background: #fff; color: #555; border-radius: 6px; padding: 0 7px; font-size: 12px; line-height: 20px; cursor: pointer; font-weight: normal; margin-left: 6px; flex: 0 0 auto;">⤓</button>';
+    const botao = '<button type="button" class="lm-exportar no-print" title="Exportar: Excel, CSV, Markdown ou imagem (PNG)" style="border: 1px solid #ddd; background: #fff; color: #555; border-radius: 6px; padding: 0 7px; font-size: 12px; line-height: 20px; cursor: pointer; font-weight: normal; margin-left: 6px; flex: 0 0 auto;">⤓</button>';
 
     const alvoDoBotao = (b) => {
       const sec = b.closest('.collapsible-header');
       if (sec) return { alvo: sec.nextElementSibling, titulo: (sec.querySelector('h3') || sec).textContent.trim() };
-      const cartao = b.closest('.jcr-cartao, [data-exportar-alvo]');
+      const cartao = b.closest('.lm-cartao, [data-exportar-alvo]');
       return { alvo: cartao, titulo: cartao && (cartao.getAttribute('data-titulo') || '').trim() };
     };
 
     const colocar = () => {
-      raiz.querySelectorAll('.jcr-cartao > .jcr-cartao-cab, .collapsible-header, [data-exportar-alvo] > .jcr-exportar-lugar').forEach(cab => {
-        if (cab.querySelector(':scope > .jcr-exportar')) return;
-        if (cab.closest('.jcr-nao-exportar')) return;
+      raiz.querySelectorAll('.lm-cartao > .lm-cartao-cab, .collapsible-header, [data-exportar-alvo] > .lm-exportar-lugar').forEach(cab => {
+        if (cab.querySelector(':scope > .lm-exportar')) return;
+        if (cab.closest('.lm-nao-exportar')) return;
         const icone = cab.querySelector(':scope > .toggle-icon');
         const tmp = doc.createElement('span');
         tmp.innerHTML = botao;
@@ -6096,11 +6099,11 @@ ${htmlText}`;
     let menu = null;
     const fechar = () => { if (menu) { menu.remove(); menu = null; } };
     doc.addEventListener('click', async (e) => {
-      const item = e.target.closest && e.target.closest('[data-jcr-formato]');
+      const item = e.target.closest && e.target.closest('[data-lm-formato]');
       if (item && menu && menu.contains(item)) {
         e.preventDefault(); e.stopPropagation();
         const { alvo, titulo } = menu.__alvo;
-        const formato = item.getAttribute('data-jcr-formato');
+        const formato = item.getAttribute('data-lm-formato');
         fechar();
         try {
           // seção recolhida e gerada sob demanda: abre antes de exportar
@@ -6112,7 +6115,7 @@ ${htmlText}`;
         }
         return;
       }
-      const b = e.target.closest && e.target.closest('.jcr-exportar');
+      const b = e.target.closest && e.target.closest('.lm-exportar');
       if (!b || !raiz.contains(b)) { if (menu && !menu.contains(e.target)) fechar(); return; }
       // o clique não pode abrir/fechar o cartão nem a seção
       e.preventDefault(); e.stopPropagation();
@@ -6120,12 +6123,12 @@ ${htmlText}`;
       const destino = alvoDoBotao(b);
       if (!destino.alvo) return;
       menu = doc.createElement('div');
-      menu.className = 'jcr-menu-exportar no-print';
+      menu.className = 'lm-menu-exportar no-print';
       menu.__alvo = destino;
       const r = b.getBoundingClientRect();
       const win = doc.defaultView || window;
       menu.style.cssText = `position: absolute; z-index: 2147483000; top: ${r.bottom + win.scrollY + 4}px; left: ${Math.max(8, r.right + win.scrollX - 170)}px; width: 170px; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15); padding: 4px; font: 13px -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #333;`;
-      const opc = (f, t, d) => `<div data-jcr-formato="${f}" title="${d}" style="padding: 6px 10px; border-radius: 6px; cursor: pointer;" onmouseover="this.style.background='#f4f5f7'" onmouseout="this.style.background=''">${t}</div>`;
+      const opc = (f, t, d) => `<div data-lm-formato="${f}" title="${d}" style="padding: 6px 10px; border-radius: 6px; cursor: pointer;" onmouseover="this.style.background='#f4f5f7'" onmouseout="this.style.background=''">${t}</div>`;
       menu.innerHTML = opc('xlsx', 'Excel (.xlsx)', 'Planilha com os dados desta parte')
         + opc('csv', 'CSV para Excel (.csv)', 'Ponto e vírgula e vírgula decimal: abre direto no Excel em português')
         + opc('csv-analise', 'CSV para análise', 'Vírgula, ponto decimal, porcentagens como número: pandas, R, Colab')
@@ -6152,7 +6155,7 @@ ${htmlText}`;
       else c.setAttribute('value', v.value);
       c.setAttribute('disabled', '');
     });
-    raiz.querySelectorAll('script, .jcr-exportar, .jcr-menu-exportar, dialog, .no-print, button').forEach(e => e.remove());
+    raiz.querySelectorAll('script, .lm-exportar, .lm-menu-exportar, dialog, .no-print, button').forEach(e => e.remove());
     raiz.querySelectorAll('.collapsible-content').forEach(c => { c.style.display = ''; });
     raiz.querySelectorAll('details').forEach(d => d.setAttribute('open', ''));
     raiz.querySelectorAll('[onclick], [onmouseover], [onmouseout]').forEach(e => {
@@ -6160,7 +6163,7 @@ ${htmlText}`;
     });
     const cab = raiz.querySelector('head');
     if (cab && !cab.querySelector('meta[charset]')) cab.insertAdjacentHTML('afterbegin', '<meta charset="UTF-8">');
-    if (cab) cab.insertAdjacentHTML('beforeend', '<style>.collapsible-content{display:block!important}.jcr-redimensionavel{max-height:none!important}</style>');
+    if (cab) cab.insertAdjacentHTML('beforeend', '<style>.collapsible-content{display:block!important}.lm-redimensionavel{max-height:none!important}</style>');
     return '<!DOCTYPE html>\n' + raiz.outerHTML;
   },
 

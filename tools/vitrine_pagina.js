@@ -18,8 +18,8 @@ require(path.join(RAIZ, 'dist/data/periodicos.js'));
 require(path.join(RAIZ, 'dist/data/fichas_capes.js'));
 require(path.join(RAIZ, 'dist/scripts/bibliometrics.js'));
 require(path.join(RAIZ, 'dist/scripts/report_utils.js'));
-const R = global.JCRReportUtils;
-const B = global.JCRBibliometrics;
+const R = global.LMReportUtils;
+const B = global.LMBibliometrics;
 
 const ANO = 2026, ALTO = 7, BAIXO = 1.5;
 
@@ -158,7 +158,7 @@ const artigos = [alto, comDiscente, outro].filter(Boolean).map(p => ({
 }));
 
 // ---- ficha CAPES: "Sua contribuição" para Ciências Biológicas I ou a 1ª que tiver critérios
-const fichas = global.JCRFichasCapes.areas;
+const fichas = global.LMFichasCapes.areas;
 const qAtual = R.quadrienioDe(ANO);
 const docente = { fonte: { publications: pubs, supervisions, rawPatents: patentes.map(p => ({ year: p.year, status: p.status })) }, hWos: 27 };
 const cfg = slug => ({ slug, grupo: false, rotuloAtual: `${qAtual.ini}–${qAtual.fim}`, rotuloAnterior: `${qAtual.ini - 4}–${qAtual.fim - 4}`,

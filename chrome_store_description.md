@@ -25,12 +25,13 @@ O PAINEL NO TOPO DO CURRÍCULO
 PARA COORDENAÇÕES E GRUPOS DE PESQUISA
 
 • Banco local de currículos: salve, compare e exporte.
-• Grupos por ID (laboratório, programa), com o período de cada membro.
-• Cada produção conta uma vez no grupo: para o último autor, senão o primeiro, senão o único membro.
+• Programas e grupos com membros, categoria CAPES, vínculo e cursos do programa.
+• Avaliação do programa: cada critério da ficha aplicado a cada docente permanente, com o que falta até o fim do quadriênio; o programa frente à ficha, à meta do coordenador e aos outros programas da área.
+• Cada coautor docente recebe o crédito do artigo; no total do programa, ele conta uma vez.
 • Relatório do programa com os indicadores da ficha da CAPES, só com os docentes permanentes.
 • Autoavaliação: quadriênio atual contra o anterior, com metas calculadas do seu próprio histórico, ou frente às suas metas, às do programa e aos pares do banco.
 • Exportação de cada tabela e gráfico (Excel, CSV, Markdown, PNG) e do relatório inteiro (Excel, PDF, HTML).
-• Lattes completo em XML (esquema do CNPq) e em JSON, de um pesquisador ou de um grupo inteiro.
+• Lattes completo em XML (esquema do CNPq) e em JSON, de um pesquisador ou de um programa inteiro.
 
 PRIVACIDADE
 

@@ -22,10 +22,10 @@
  * - dateAdded: ISO timestamp of when the CV was saved to DB
  */
 
-window.JCRDBTools = {
+window.LMDBTools = {
     isUnlocked: true,
     autoSave: false,
-    // Opcoes globais da extensao (JCRReportUtils.OPCOES_CHAVE), como gravadas.
+    // Opcoes globais da extensao (LMReportUtils.OPCOES_CHAVE), como gravadas.
     opcoesGlobais: null,
     // Ids dos controles do dialogo de opcoes no relatorio. Os de limiar, filtro e
     // rank sao os do antigo bloco "Limiares e Filtros", que o recalculo ja le.
@@ -44,10 +44,10 @@ window.JCRDBTools = {
     // Marcado na ultima exportacao de propostas: incluir ou nao os documentos em HTML.
     exportIncludeHtml: true,
     dbPrintOrientation: 'landscape', // melhor padrão para a tabela larga do banco
-    dbKey: 'jcr_cv_database', // chave legada (array único); migrada para chaves por CV
-    procKeyPrefix: 'jcr_proc:',
-    cvKeyPrefix: 'jcr_cv:',
-    settingsKey: 'jcr_private_settings',
+    dbKey: 'lm_cv_database', // chave legada (array único); migrada para chaves por CV
+    procKeyPrefix: 'lm_proc:',
+    cvKeyPrefix: 'lm_cv:',
+    settingsKey: 'lm_private_settings',
     currentCvData: null,
     sortConfig: { key: 'name', ascending: true },
     faixaFilter: '',                 // '' = todas as faixas; '-' = propostas sem faixa
@@ -164,68 +164,6 @@ window.JCRDBTools = {
         return r;
     },
 
-    // Periodos nao-"carreira toda" de um CV, embaixo do campo de ID da tabela do
-    // banco: "LAB: 2015–2020". Clicar abre o dialogo para mudar.
-    _periodosDoCvHTML: function (cv) {
-        const ids = String((cv && cv.customId) || '').split(',').map(s => s.trim()).filter(Boolean);
-        return ids.map(id => {
-            const p = this._periodoNoGrupo(cv, id);
-            if (!p) return '';
-            return `<a href="javascript:void(0)" class="custom-id-periodo" data-id="${this._esc(id)}" title="Período de participação no grupo ${this._esc(id)} (clique para mudar)" style="display: inline-block; margin: 2px 4px 0 0; font-size: 0.8em; color: #0D47A1; background: #E3F2FD; border-radius: 8px; padding: 0 6px; text-decoration: none; white-space: nowrap;">${this._esc(id)}: ${this._esc(this._textoPeriodoNoGrupo(p))}</a>`;
-        }).join('');
-    },
-
-    // Pergunta o periodo de participacao num grupo ao atribuir um ID a UM CV. Abre
-    // com "toda a carreira" marcado e o OK em foco: Enter aceita o caso comum. Desmarcar
-    // libera inicio e fim (fim vazio = ate hoje). Resolve com o periodo, ou null para a
-    // carreira toda (Esc e clicar fora tambem).
-    _perguntarPeriodoNoGrupo: function (janela, id, atual) {
-        const doc = janela.document;
-        const anoAtual = new Date().getFullYear();
-        return new Promise((resolve) => {
-            const fundo = doc.createElement('div');
-            fundo.style.cssText = 'position: fixed; inset: 0; z-index: 2147483000; background: rgba(0,0,0,0.35); display: flex; align-items: center; justify-content: center; font-family: inherit;';
-            fundo.innerHTML = `
-                <form style="background: #fff; color: #333; border-radius: 8px; padding: 16px 18px; width: min(380px, 92vw); box-shadow: 0 8px 30px rgba(0,0,0,0.3); font-size: 14px;">
-                    <h3 style="margin: 0 0 4px; font-size: 1.05em; color: #1565C0;">Período no grupo ${this._esc(id)}</h3>
-                    <div style="color: #777; font-size: 0.85em; margin-bottom: 12px;">O relatório do grupo conta só a produção deste pesquisador dentro do período.</div>
-                    <label style="display: block; cursor: pointer; margin-bottom: 10px;"><input type="checkbox" data-campo="toda"${atual ? '' : ' checked'}> Toda a carreira</label>
-                    <div style="display: flex; gap: 12px; align-items: center;">
-                        <label>Início <input type="number" data-campo="inicio" min="1950" max="${anoAtual + 1}" placeholder="ano" value="${atual && atual.inicio !== null ? atual.inicio : ''}" style="width: 72px; padding: 3px;"></label>
-                        <label>Fim <input type="number" data-campo="fim" min="1950" max="${anoAtual + 1}" placeholder="hoje" value="${atual && atual.fim !== null ? atual.fim : ''}" style="width: 72px; padding: 3px;"></label>
-                    </div>
-                    <div data-campo="erro" style="color: #C62828; font-size: 0.85em; margin-top: 6px; min-height: 1em;"></div>
-                    <div style="display: flex; justify-content: flex-end; margin-top: 10px;">
-                        <button type="submit" data-campo="ok" style="padding: 6px 22px; border: none; background: #1565C0; color: #fff; border-radius: 4px; cursor: pointer; font-weight: bold;">OK</button>
-                    </div>
-                </form>`;
-            doc.body.appendChild(fundo);
-            const campo = (n) => fundo.querySelector(`[data-campo="${n}"]`);
-            const toda = campo('toda'), ini = campo('inicio'), fim = campo('fim'), erro = campo('erro');
-            const ajustar = () => { ini.disabled = fim.disabled = toda.checked; erro.textContent = ''; };
-            ajustar();
-            toda.addEventListener('change', () => { ajustar(); if (!toda.checked) ini.focus(); });
-            const terminar = (valor) => {
-                doc.removeEventListener('keydown', aoTeclar, true);
-                fundo.remove();
-                resolve(valor);
-            };
-            const aoTeclar = (e) => { if (e.key === 'Escape') { e.preventDefault(); terminar(null); } };
-            doc.addEventListener('keydown', aoTeclar, true);
-            fundo.addEventListener('click', (e) => { if (e.target === fundo) terminar(null); });
-            fundo.querySelector('form').addEventListener('submit', (e) => {
-                e.preventDefault();
-                if (toda.checked) { terminar(null); return; }
-                const a = parseInt(ini.value, 10), b = parseInt(fim.value, 10);
-                const p = { inicio: isNaN(a) ? null : a, fim: isNaN(b) ? null : b };
-                if (p.inicio === null && p.fim === null) { erro.textContent = 'Informe o início, o fim, ou marque toda a carreira.'; ini.focus(); return; }
-                if (p.inicio !== null && p.fim !== null && p.fim < p.inicio) { erro.textContent = 'O fim vem antes do início.'; fim.focus(); return; }
-                terminar(p);
-            });
-            campo('ok').focus();
-        });
-    },
-
     // ---- Periodo de um pesquisador num grupo (ID) ----
     // cv.idPeriodos = { 'GRUPO': { inicio: 2015, fim: 2020 } }. Sem entrada para o ID
     // e a carreira toda, que e quase sempre o caso; por isso o campo so existe para
@@ -332,7 +270,7 @@ window.JCRDBTools = {
     //   - os registros SEM ID com o nome do membro (identico, ignorando caixa e
     //     acentos), como o esqueleto que a importacao da proposta cria.
     // Registros com OUTRO ID nao entram: sao de outra pessoa. O resultado mora em
-    // jcr_picc_cv:id:<ID>, a casa dos CVs de membros de propostas (o mesmo que
+    // lm_picc_cv:id:<ID>, a casa dos CVs de membros de propostas (o mesmo que
     // saveCurrentCV faz), e continua no banco geral se uma das copias estava la.
     unificarCvPorLattesId: async function (nomes, lattesId) {
         const id = this._idLattesValido(lattesId);
@@ -340,8 +278,8 @@ window.JCRDBTools = {
         const nomesNorm = (Array.isArray(nomes) ? nomes : [nomes]).map(n => this.normalizeName(n)).filter(Boolean);
 
         const items = await new Promise(res => chrome.storage.local.get(null, r => res(r || {})));
-        const piccPrefix = this.piccCvPrefix || 'jcr_picc_cv:';
-        const cvPrefix = this.cvKeyPrefix || 'jcr_cv:';
+        const piccPrefix = this.piccCvPrefix || 'lm_picc_cv:';
+        const cvPrefix = this.cvKeyPrefix || 'lm_cv:';
         const fontes = [];
         Object.keys(items).forEach(k => {
             if (!k.startsWith(piccPrefix) && !k.startsWith(cvPrefix)) return;
@@ -440,7 +378,7 @@ window.JCRDBTools = {
     // a cada clique de ordenação.
     _faixasDoCv: function (cv) {
         this._cacheFaixas = this._cacheFaixas || new WeakMap();
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const op = RU.opcoesEfetivas(this.opcoesGlobais || {});
         const chave = op.highJcr + '|' + op.lowJcr;
         const guardado = this._cacheFaixas.get(cv);
@@ -459,7 +397,7 @@ window.JCRDBTools = {
     },
 
     // Identidade de um artigo, para reconhecer o mesmo trabalho em CVs diferentes.
-    // Mesma ideia do tools/parse_jcr_backup.py: o DOI manda; sem ele, o titulo
+    // Mesma ideia do tools/ler_backup.py: o DOI manda; sem ele, o titulo
     // normalizado mais o ano. Nao depende de producoes_parser.js porque o relatorio
     // tambem roda na pagina do Lattes, onde aquele script nao e carregado.
     _chaveArtigo: function (pub) {
@@ -500,7 +438,7 @@ window.JCRDBTools = {
 
     // Inventores no começo da referência ("SILVA, J. A.; LIMA, P. Título...").
     _posicaoNaPatente: function (pt, nome) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const ref = String((pt && pt.reference) || '').replace(/^\s*\d+\.\s*/, '');
         const partes = ref.split(';').map(x => {
             const ini = x.trim().match(/^[^,;]+,(?:\s*[A-ZÀ-Ý]{1,2}\.)+/);
@@ -621,13 +559,13 @@ window.JCRDBTools = {
         return lista.filter(pub => {
             if (!pub) return false;
 
-            // jif PRIMEIRO, ao contrario de JCRReportUtils.valorJcr: aqui as publicacoes
+            // jif PRIMEIRO, ao contrario de LMReportUtils.valorJcr: aqui as publicacoes
             // vem do banco, onde extractData grava o fator como jif. impactFactor so
             // aparece em registro salvo por versao antiga, e serve de reserva.
             const bruto = pub.jif !== undefined ? pub.jif : (pub.impactFactor !== undefined ? pub.impactFactor : 0);
             const ifVal = parseFloat(bruto) || 0;
 
-            const faixa = window.JCRReportUtils.faixaDeJcr(ifVal, st.highJcr, st.lowJcr);
+            const faixa = window.LMReportUtils.faixaDeJcr(ifVal, st.highJcr, st.lowJcr);
             if (faixa === 'high' && !st.showHighJcr) return false;
             if (faixa === 'mid' && !st.showMidJcr) return false;
             if (faixa === 'low' && !st.showLowJcr) return false;
@@ -787,18 +725,18 @@ window.JCRDBTools = {
     // patentes); indice H e citacoes WoS sao SEMPRE da carreira inteira, como estao
     // no CV — um indice H "do periodo" nao seria o numero que o revisor conhece.
     //
-    // O periodo segue JCRReportUtils.inicioDoPeriodo, como todas as listas: entram os
+    // O periodo segue LMReportUtils.inicioDoPeriodo, como todas as listas: entram os
     // anos >= anoAtual - anos (0 = so o ano corrente) e null e a carreira toda. Item
     // sem ano so entra quando o periodo e a carreira toda.
     _indicadoresMembro: function (cv, anos, anoAtual, alto, baixo) {
         const c = cv || {};
-        const corte = window.JCRReportUtils.inicioDoPeriodo(anos, anoAtual);
+        const corte = window.LMReportUtils.inicioDoPeriodo(anos, anoAtual);
         const noPeriodo = (ano) => {
             if (corte === null) return true;
             const y = parseInt(ano, 10);
             return !isNaN(y) && y >= corte;
         };
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
 
         const r = { artigos: 0, high: 0, mid: 0, low: 0, noJcr: 0, somaJcr: 0, mediaJcr: 0,
                     qualisA: 0, q1Sjr: 0, q1OpenAlex: 0, comDiscente: 0,
@@ -887,7 +825,7 @@ window.JCRDBTools = {
     },
 
     _rotuloPeriodoMembros: function (anos, anoAtual) {
-        const inicio = window.JCRReportUtils.inicioDoPeriodo(anos, anoAtual);
+        const inicio = window.LMReportUtils.inicioDoPeriodo(anos, anoAtual);
         if (inicio === null) return 'Toda a carreira';
         const atual = Number(anoAtual) || new Date().getFullYear();
         const janela = atual - inicio;
@@ -899,7 +837,7 @@ window.JCRDBTools = {
     // em curso, que e a mesma janela das outras listas do relatorio.
     _explicacaoPeriodoMembros: function (anos, anoAtual) {
         const fixo = 'Índice H e citações WoS não dependem do período: são sempre da carreira toda.';
-        const inicio = window.JCRReportUtils.inicioDoPeriodo(anos, anoAtual);
+        const inicio = window.LMReportUtils.inicioDoPeriodo(anos, anoAtual);
         if (inicio === null) return `Toda a carreira: entram todos os artigos, orientações e patentes, inclusive os sem ano. ${fixo}`;
         const atual = Number(anoAtual) || new Date().getFullYear();
         const janela = atual - inicio;
@@ -1001,7 +939,7 @@ window.JCRDBTools = {
     // periodo e o botao de exportar, fica em renderCVReport). Os <th> da segunda
     // linha levam data-membros-ordem: o clique e tratado no listener do relatorio.
     _tabelaMembrosHTML: function (membros, anos, anoAtual, alto, baixo, ordem) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const COLORS = RU.COLORS;
         const cols = this._colunasMembros(alto, baixo);
         const faixas = this._gruposColunasMembros(cols, anos, anoAtual);
@@ -1074,9 +1012,9 @@ window.JCRDBTools = {
             return this._ehDoutorDaEquipe(f);
         };
 
-        // Mesma regra de periodo das listas (JCRReportUtils.inicioDoPeriodo): null e a
+        // Mesma regra de periodo das listas (LMReportUtils.inicioDoPeriodo): null e a
         // carreira toda, que e o padrao do relatorio para a matriz.
-        const corte = window.JCRReportUtils.inicioDoPeriodo(anos, anoAtual);
+        const corte = window.LMReportUtils.inicioDoPeriodo(anos, anoAtual);
 
         const artigosDe = (cv) => {
             const chaves = new Set();
@@ -1393,21 +1331,21 @@ window.JCRDBTools = {
     },
 
     // Chave de armazenamento individual do CV (preferindo o ID Lattes).
-    // Registros de Processo (piccTools) usam a chave jcr_proc:proc:<processId>
+    // Registros de Processo (piccTools) usam a chave lm_proc:proc:<processId>
     _cvStorageKey: function (cv) {
-        if (!cv) return (this.cvKeyPrefix || 'jcr_cv:') + 'unknown';
+        if (!cv) return (this.cvKeyPrefix || 'lm_cv:') + 'unknown';
         if (cv.isProcesso || cv.processId) {
             const procId = String(cv.processId || cv.lattesId || 'proc');
-            return (this.procKeyPrefix || 'jcr_proc:') + 'proc:' + procId;
+            return (this.procKeyPrefix || 'lm_proc:') + 'proc:' + procId;
         }
-        return (this.cvKeyPrefix || 'jcr_cv:') + (cv.lattesId ? 'id:' + cv.lattesId : 'nm:' + (cv.name || ''));
+        return (this.cvKeyPrefix || 'lm_cv:') + (cv.lattesId ? 'id:' + cv.lattesId : 'nm:' + (cv.name || ''));
     },
 
-    piccCvPrefix: 'jcr_picc_cv:',
+    piccCvPrefix: 'lm_picc_cv:',
 
     // Chave de armazenamento dedicada aos CVs do piccTools
     _piccCvStorageKey: function (cv) {
-        if (!cv) return 'jcr_picc_cv:unknown';
+        if (!cv) return 'lm_picc_cv:unknown';
         if (cv.lattesId) return this.piccCvPrefix + 'id:' + String(cv.lattesId).trim();
         const name = (cv.name || '').trim().toLowerCase();
         return this.piccCvPrefix + 'nm:' + name;
@@ -1421,7 +1359,7 @@ window.JCRDBTools = {
                 if (chrome.runtime.lastError || !allItems) { resolve([]); return; }
                 const list = [];
                 Object.keys(allItems).forEach(k => {
-                    if (k.startsWith(this.piccCvPrefix || 'jcr_picc_cv:')) {
+                    if (k.startsWith(this.piccCvPrefix || 'lm_picc_cv:')) {
                         list.push(allItems[k]);
                     }
                 });
@@ -1474,14 +1412,14 @@ window.JCRDBTools = {
     // ---------------------------------------------------------------------------
     // Conteúdos pesados das Propostas (PDF em base64, HTML do CV congelado, HTMLs de
     // pareceres, anexos em base64) ficam FORA do registro da proposta, em chave própria
-    // jcr_proc_blob:<processId>. Motivo: getDB() faz chrome.storage.local.get(null) e
+    // lm_proc_blob:<processId>. Motivo: getDB() faz chrome.storage.local.get(null) e
     // desserializa tudo; com megabytes de base64 embutidos no registro, toda listagem
     // pagava esse custo. O visualizador carrega esses conteúdos sob demanda.
     // ---------------------------------------------------------------------------
-    procBlobPrefix: 'jcr_proc_blob:',
+    procBlobPrefix: 'lm_proc_blob:',
 
     _procBlobKey: function (processId) {
-        return (this.procBlobPrefix || 'jcr_proc_blob:') + String(processId || 'proc');
+        return (this.procBlobPrefix || 'lm_proc_blob:') + String(processId || 'proc');
     },
 
     getProcBlobs: function (processId) {
@@ -1513,7 +1451,7 @@ window.JCRDBTools = {
     // Guardado por chamada (a chave e o valor da coluna "Chamada" da planilha, compactado),
     // porque cada edital tem o seu. Vai junto no backup: quem leva a base para outra
     // maquina nao precisa redescobrir o prefixo.
-    piccChamadasKey: 'jcr_picc_chamadas',
+    piccChamadasKey: 'lm_picc_chamadas',
 
     _chaveChamada: function (valorColuna) {
         const c = String(valorColuna || '').replace(/\s+/g, '').toLowerCase();
@@ -1558,7 +1496,7 @@ window.JCRDBTools = {
     // IndexedDB, que preserva o tipo. A permissao precisa ser reconfirmada a cada sessao,
     // sempre a partir de um clique — por isso a leitura acontece nos handlers de botao.
     // ---------------------------------------------------------------------------
-    pastaIdbNome: 'jcr_picc_fs',
+    pastaIdbNome: 'lm_picc_fs',
     pastaIdbStore: 'handles',
     pastaIdbChave: 'piccData',
 
@@ -1586,7 +1524,32 @@ window.JCRDBTools = {
                       : (valor === null ? store.delete(this.pastaIdbChave) : store.put(valor, this.pastaIdbChave));
             req.onsuccess = () => resolve(lendo ? req.result : true);
             req.onerror = () => reject(req.error);
-        })).catch(() => (lendo ? null : false));
+        })).catch(() => (lendo ? null : false)).then(v => {
+            // pasta escolhida numa versão até 1.15: lida do banco antigo e regravada no novo
+            if (!lendo || v || typeof window === 'undefined' || !window.LMArmazenamento) return v;
+            return this._handleDoIdbAntigo().then(antigo => {
+                if (!antigo) return null;
+                return this._idbHandle(antigo).then(() => antigo);
+            });
+        });
+    },
+
+    _handleDoIdbAntigo: function () {
+        return new Promise((resolve) => {
+            try {
+                const nome = window.LMArmazenamento.IDB_ANTIGO;
+                const req = indexedDB.open(nome);
+                req.onupgradeneeded = () => { req.transaction.abort(); };  // não existia: não cria
+                req.onerror = () => resolve(null);
+                req.onsuccess = () => {
+                    const db = req.result;
+                    if (!db.objectStoreNames.contains(this.pastaIdbStore)) { db.close(); resolve(null); return; }
+                    const g = db.transaction(this.pastaIdbStore, 'readonly').objectStore(this.pastaIdbStore).get(this.pastaIdbChave);
+                    g.onsuccess = () => { db.close(); resolve(g.result || null); };
+                    g.onerror = () => { db.close(); resolve(null); };
+                };
+            } catch (e) { resolve(null); }
+        });
     },
 
     pastaLocalDisponivel: function () {
@@ -1793,7 +1756,7 @@ window.JCRDBTools = {
         { key: 'reviewCount', label: 'Pareceres', title: 'Nº de pareceres ad hoc recebidos pela proposta', numeric: true },
         { key: 'totalPapers', label: 'Total Artigos', title: 'Total de artigos completos publicados', numeric: true },
         { key: 'papersWithJcr', label: 'Artigos JCR', title: 'Total de artigos com Fator de Impacto (JCR)', numeric: true },
-        // Faixas (ver JCRReportUtils.definicoesDeFaixas): barra colorida na tabela,
+        // Faixas (ver LMReportUtils.definicoesDeFaixas): barra colorida na tabela,
         // número no CSV e na ordenação (o item em destaque: JCR alto, Qualis A, Q1)
         { key: 'faixaJcr', label: 'Faixas JCR', title: 'Artigos por faixa de JCR (Alto, Médio, Baixo, Sem). Número: JCR médio ou alto. Ordena por ele.', faixa: 'jcr', destaque: ['high', 'mid'], numeric: true },
         { key: 'faixaQualis', label: 'Qualis', title: 'Artigos por estrato Qualis 2021-2024. Número: Qualis A (A1–A4). Ordena por ele.', faixa: 'qualis', destaque: ['A1', 'A2', 'A3', 'A4'], numeric: true },
@@ -1892,7 +1855,7 @@ window.JCRDBTools = {
             researcherIdLink: nameLink.researcherIdLink || '',
             orcid: nameLink.orcid || '',
             // Índice H em fontes abertas (OpenAlex/Crossref), quando o usuário liga a
-            // consulta online — ver JCRReportUtils.montarHAbertos
+            // consulta online — ver LMReportUtils.montarHAbertos
             hAbertos: nameLink.hAbertos || null,
             ridHIndex: ridStats?.hIndex !== undefined && ridStats.hIndex !== null ? ridStats.hIndex : '',
             ridPublications: ridStats?.publications !== undefined && ridStats.publications !== null ? ridStats.publications : '',
@@ -1935,16 +1898,16 @@ window.JCRDBTools = {
     // Lattes, outro relatorio): o relatorio aberto adota os novos valores na proxima
     // remontagem.
     carregarOpcoesGlobais: async function () {
-        this.opcoesGlobais = await window.JCRReportUtils.lerOpcoes();
+        this.opcoesGlobais = await window.LMReportUtils.lerOpcoes();
         if (this._ouvindoOpcoes) return;
         try {
             chrome.storage.onChanged.addListener((mudancas, area) => {
-                const m = mudancas[window.JCRReportUtils.OPCOES_CHAVE];
+                const m = mudancas[window.LMReportUtils.OPCOES_CHAVE];
                 if (area !== 'local' || !m) return;
                 this.opcoesGlobais = m.newValue || {};
                 const st = this.reportState;
                 if (!st) return;
-                const o = window.JCRReportUtils.opcoesEfetivas(this.opcoesGlobais);
+                const o = window.LMReportUtils.opcoesEfetivas(this.opcoesGlobais);
                 Object.assign(st, { highJcr: o.highJcr, lowJcr: o.lowJcr, customYears: o.customYears, targetAuthorRank: o.targetAuthorRank });
                 if (o.lembrarFiltros) Object.assign(st, {
                     showHighJcr: o.filtros.jcr.high, showMidJcr: o.filtros.jcr.mid, showLowJcr: o.filtros.jcr.low, showNoJcr: o.filtros.jcr.none,
@@ -1995,6 +1958,10 @@ window.JCRDBTools = {
     },
 
     getDB: async function (isProcessoOnly = false) {
+        // chaves das versões até 1.15: migradas antes da primeira leitura
+        if (typeof window !== 'undefined' && window.LMArmazenamento) {
+            try { await window.LMArmazenamento.migrar(); } catch (e) { /* segue com o que houver */ }
+        }
         const items = await new Promise((resolve) => {
             try {
                 if (!chrome.runtime?.id) { resolve(null); return; }
@@ -2008,8 +1975,8 @@ window.JCRDBTools = {
         });
         if (!items) return [];
 
-        const cvPrefix = this.cvKeyPrefix || 'jcr_cv:';
-        const procPrefix = this.procKeyPrefix || 'jcr_proc:';
+        const cvPrefix = this.cvKeyPrefix || 'lm_cv:';
+        const procPrefix = this.procKeyPrefix || 'lm_proc:';
 
         const db = Object.keys(items)
             .filter(k => {
@@ -2049,7 +2016,7 @@ window.JCRDBTools = {
         }
 
         // Um pesquisador pode ser membro de uma proposta do piccTools e, ao mesmo tempo,
-        // ter o CV salvo pelo usuario. O registro mora numa chave so (jcr_picc_cv:), para
+        // ter o CV salvo pelo usuario. O registro mora numa chave so (lm_picc_cv:), para
         // nao existirem duas copias que divergem, e aparece tambem aqui quando foi salvo
         // DE PROPOSITO — e so entao.
         //
@@ -2064,7 +2031,7 @@ window.JCRDBTools = {
         // o que havia antes.
         if (!isProcessoOnly) {
             const jaNoGeral = new Set(db.map(cv => this._cvStorageKey(cv)));
-            const piccPrefix = this.piccCvPrefix || 'jcr_picc_cv:';
+            const piccPrefix = this.piccCvPrefix || 'lm_picc_cv:';
             Object.keys(items).forEach(k => {
                 if (!k.startsWith(piccPrefix)) return;
                 const cv = items[k];
@@ -2102,7 +2069,7 @@ window.JCRDBTools = {
                     // _piccOnlyKey: registro emprestado da base do piccTools (ver getDB).
                     // Editar algo nele pelo banco geral — um ID de grupo, por exemplo —
                     // tem de gravar de volta na chave de origem, ou nasceria uma segunda
-                    // copia em jcr_cv: que passaria a divergir da que a proposta usa.
+                    // copia em lm_cv: que passaria a divergir da que a proposta usa.
                     if (cv && cv.name) {
                         if (typeof cv.customId === 'string') cv.customId = this._idsOrdenados(cv.customId);
                         toSet[cv._piccOnlyKey || this._cvStorageKey(cv)] = cv;
@@ -2128,10 +2095,10 @@ window.JCRDBTools = {
     // Remove registros do storage.
     //
     // Ao excluir uma Proposta (piccTools), remove também os CVs-esqueleto que ela criou no
-    // banco dedicado do picc (jcr_picc_cv:) — mas apenas se nenhuma outra proposta ainda
+    // banco dedicado do picc (lm_picc_cv:) — mas apenas se nenhuma outra proposta ainda
     // referenciar aquela pessoa.
     //
-    // IMPORTANTE: nunca remove chaves do banco principal de CVs (jcr_cv:). Esses registros
+    // IMPORTANTE: nunca remove chaves do banco principal de CVs (lm_cv:). Esses registros
     // podem ter sido analisados no Lattes pelo usuário (publicações, orientações,
     // estatísticas) e não pertencem à proposta. Havia aqui uma segunda implementação de
     // removeCVs que fazia exatamente isso; ela era código morto (a chave duplicada no
@@ -2202,6 +2169,87 @@ window.JCRDBTools = {
         });
     },
 
+    // ---------------------------------------------------------------------------
+    // Programas (PPG ou grupo): registros próprios em lm_programa:<id>, com membros,
+    // categoria, vínculo, cursos e metas (modelo e avaliação em programas.js).
+    // Até a 1.15 o grupo era o campo customId de cada CV (com idPeriodos e
+    // idCategorias): na primeira leitura esses IDs viram programas, uma vez só
+    // (marca programasMigradosKey). Os campos antigos ficam nos CVs, inertes.
+    // ---------------------------------------------------------------------------
+    programaKeyPrefix: 'lm_programa:',
+    programasMigradosKey: 'lm_programas_migrados',
+
+    _storageGet: function (chaves) {
+        return new Promise((resolve) => {
+            try { chrome.storage.local.get(chaves, r => resolve(chrome.runtime.lastError ? {} : (r || {}))); }
+            catch (e) { resolve({}); }
+        });
+    },
+    _storageSet: function (obj) {
+        return new Promise((resolve, reject) => {
+            chrome.storage.local.set(obj, () => chrome.runtime.lastError ? reject(new Error(chrome.runtime.lastError.message)) : resolve());
+        });
+    },
+    _storageRemove: function (chaves) {
+        return new Promise((resolve, reject) => {
+            chrome.storage.local.remove(chaves, () => chrome.runtime.lastError ? reject(new Error(chrome.runtime.lastError.message)) : resolve());
+        });
+    },
+
+    getProgramas: async function (cvs) {
+        const P = window.LMProgramas;
+        if (!P) return [];   // programas.js só é carregado na página da extensão
+        const marca = await this._storageGet(this.programasMigradosKey);
+        if (!marca[this.programasMigradosKey]) {
+            const base = Array.isArray(cvs) ? cvs : await this.getDB(false);
+            const migrados = P.programasDosIds(base);
+            const toSet = { [this.programasMigradosKey]: 1 };
+            const agora = new Date().toISOString();
+            migrados.forEach(p => { p.criado = p.atualizado = agora; toSet[this.programaKeyPrefix + p.id] = p; });
+            await this._storageSet(toSet);
+        }
+        const tudo = await this._storageGet(null);
+        return Object.keys(tudo).filter(k => k.startsWith(this.programaKeyPrefix))
+            .map(k => P.normalizarPrograma(tudo[k]))
+            .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    },
+
+    salvarPrograma: async function (programa) {
+        const P = window.LMProgramas;
+        const p = P.normalizarPrograma(programa);
+        if (!p.id) {
+            const existentes = (await this.getProgramas()).map(x => x.id);
+            p.id = P.gerarId(p.sigla || p.nome, existentes);
+        }
+        const agora = new Date().toISOString();
+        p.criado = p.criado || agora;
+        p.atualizado = agora;
+        await this._storageSet({ [this.programaKeyPrefix + p.id]: p });
+        return p;
+    },
+
+    removerPrograma: async function (id) {
+        if (id) await this._storageRemove(this.programaKeyPrefix + id);
+    },
+
+    // Apaga pesquisadores e programas. As propostas (piccTools) e os CVs que elas
+    // usam ficam: os emprestados ao banco geral só deixam de aparecer nele.
+    limparPesquisadores: async function () {
+        const tudo = await this._storageGet(null);
+        const remover = [];
+        const desvincular = {};
+        Object.keys(tudo).forEach(k => {
+            const v = tudo[k];
+            if (k.startsWith(this.programaKeyPrefix) || k === this.programasMigradosKey || k === this.dbKey) remover.push(k);
+            else if (k.startsWith(this.cvKeyPrefix) && !k.startsWith(this.cvKeyPrefix + 'proc:') && !(v && (v.isProcesso || v.processId))) remover.push(k);
+            else if (k.startsWith(this.piccCvPrefix) && v && v.inGeneralDb === true) desvincular[k] = Object.assign({}, v, { inGeneralDb: false });
+        });
+        if (Object.keys(desvincular).length) await this._storageSet(desvincular);
+        // a marca sai junto: um backup antigo restaurado depois volta a ser migrado
+        if (remover.length) await this._storageRemove(remover);
+        return remover.length;
+    },
+
     // Upsert de um CV; remove a chave antiga se o registro mudou de chave
     // (ex.: CV salvo antes sem lattesId que agora tem ID).
     upsertCV: async function (cvData, existingCv = null) {
@@ -2234,7 +2282,7 @@ window.JCRDBTools = {
 
         if (!this.currentCvData || !this.currentCvData.name) return;
 
-        // Se o pesquisador pertence a alguma proposta do piccTools, salva EXCLUSIVAMENTE no banco dedicado (jcr_picc_cv:)
+        // Se o pesquisador pertence a alguma proposta do piccTools, salva EXCLUSIVAMENTE no banco dedicado (lm_picc_cv:)
         const isPicc = await this.isPiccProposalMember(this.currentCvData.name, this.currentCvData.lattesId);
         this.currentCvData.hasFullCv = true;
 
@@ -2246,7 +2294,7 @@ window.JCRDBTools = {
             // proposta via o CV sumir da sua lista.
             this.currentCvData.inGeneralDb = true;
             await this.savePiccCV(this.currentCvData);
-            // Se havia uma cópia em jcr_cv: (CV analisado antes de a pessoa entrar numa
+            // Se havia uma cópia em lm_cv: (CV analisado antes de a pessoa entrar numa
             // proposta), ela sai: o registro do picc passa a ser o único.
             const copiaAntiga = this._acharPesquisador(await this.getDB(false),
                 this.currentCvData.name, this.currentCvData.lattesId,
@@ -2550,15 +2598,15 @@ window.JCRDBTools = {
             : "Tem certeza que deseja apagar todos os CVs e Propostas salvas?";
         if (silent || this.showConfirm(confirmMsg, targetTab)) {
             const allItems = await new Promise(res => chrome.storage.local.get(null, res)) || {};
-            const cvPrefix = this.cvKeyPrefix || 'jcr_cv:';
-            const procPrefix = this.procKeyPrefix || 'jcr_proc:';
-            const piccCvPrefix = this.piccCvPrefix || 'jcr_picc_cv:';
-            const blobPrefix = this.procBlobPrefix || 'jcr_proc_blob:';
+            const cvPrefix = this.cvKeyPrefix || 'lm_cv:';
+            const procPrefix = this.procKeyPrefix || 'lm_proc:';
+            const piccCvPrefix = this.piccCvPrefix || 'lm_picc_cv:';
+            const blobPrefix = this.procBlobPrefix || 'lm_proc_blob:';
             const keysToRemove = new Set();
 
             Object.keys(allItems).forEach(k => {
                 const val = allItems[k];
-                // ATENCAO: 'jcr_proc_blob:' NAO comeca com 'jcr_proc:' — o separador do
+                // ATENCAO: 'lm_proc_blob:' NAO comeca com 'lm_proc:' — o separador do
                 // primeiro e '_', nao ':'. Por isso o blob precisa do seu proprio teste;
                 // sem ele sobrevivia aos dois botoes de limpar, e e justamente o que mais
                 // pesa no storage (PDF da proposta em base64, HTML dos pareceres, CV
@@ -2584,7 +2632,7 @@ window.JCRDBTools = {
                 }
             });
 
-            // A chave legada jcr_cv_database e do banco de CVs: propostas nunca foram
+            // A chave legada lm_cv_database e do banco de CVs: propostas nunca foram
             // gravadas nela, entao limpar as propostas nao mexe nesse array.
             if (!isProcessoOnly && allItems[this.dbKey] && Array.isArray(allItems[this.dbKey])) {
                 keysToRemove.add(this.dbKey);
@@ -2602,15 +2650,15 @@ window.JCRDBTools = {
     promptUnlock: function () {
         this.isUnlocked = true;
         this.saveSettings();
-        const mount = document.getElementById('jcr-db-tools-mount');
-        if (mount) this.renderUI('jcr-db-tools-mount');
+        const mount = document.getElementById('lm-db-tools-mount');
+        if (mount) this.renderUI('lm-db-tools-mount');
     },
 
     lock: function () {
         this.isUnlocked = false;
         this.saveSettings();
-        const mount = document.getElementById('jcr-db-tools-mount');
-        if (mount) this.renderUI('jcr-db-tools-mount');
+        const mount = document.getElementById('lm-db-tools-mount');
+        if (mount) this.renderUI('lm-db-tools-mount');
     },
 
     toggleAutoSave: function () {
@@ -2619,73 +2667,19 @@ window.JCRDBTools = {
         if (this.autoSave) {
             this.saveCurrentCV(); // Save immediately if turned on
         }
-        const mount = document.getElementById('jcr-db-tools-mount');
-        if (mount) this.renderUI('jcr-db-tools-mount');
-    },
-
-    getJaccardSimilarity: function(str1, str2, cacheMap) {
-        if (!str1 || !str2) return 0;
-
-        const getSet = (str) => {
-            if (cacheMap && cacheMap.has(str)) return cacheMap.get(str);
-            const normalize = s => s.toLowerCase().replace(/[^\w\s]/g, '').split(/\s+/).filter(w => w.length > 2);
-            const set = new Set(normalize(str));
-            if (cacheMap) cacheMap.set(str, set);
-            return set;
-        };
-
-        const set1 = getSet(str1);
-        const set2 = getSet(str2);
-
-        if (set1.size === 0 && set2.size === 0) return 1;
-        if (set1.size === 0 || set2.size === 0) return 0;
-
-        let intersectionSize = 0;
-        const [smallerSet, largerSet] = set1.size < set2.size ? [set1, set2] : [set2, set1];
-        for (const x of smallerSet) {
-            if (largerSet.has(x)) intersectionSize++;
-        }
-        
-        const unionSize = set1.size + set2.size - intersectionSize;
-        return intersectionSize / unionSize;
-    },
-
-    deduplicateItems: function(items, exactKey, textKey, threshold = 0.8) {
-        const unique = [];
-        const cacheMap = new Map();
-        for (const item of items) {
-            let isDuplicate = false;
-            for (const existing of unique) {
-                // Exact match (e.g. DOI or registration number)
-                if (exactKey && item[exactKey] && existing[exactKey] && item[exactKey] === existing[exactKey]) {
-                    isDuplicate = true;
-                    break;
-                }
-                // Fuzzy match using textKey (e.g. reference)
-                if (textKey && item[textKey] && existing[textKey]) {
-                    const sim = this.getJaccardSimilarity(item[textKey], existing[textKey], cacheMap);
-                    if (sim > threshold) {
-                        isDuplicate = true;
-                        break;
-                    }
-                }
-            }
-            if (!isDuplicate) {
-                unique.push(item);
-            }
-        }
-        return unique;
+        const mount = document.getElementById('lm-db-tools-mount');
+        if (mount) this.renderUI('lm-db-tools-mount');
     },
 
     isCaMemberAuthValid: function () {
         return new Promise((resolve) => {
             if (typeof chrome === 'undefined' || !chrome.storage?.local) { resolve(false); return; }
-            chrome.storage.local.get(['jcr_ca_member_auth'], (result) => {
-                if (chrome.runtime?.lastError || !result || !result['jcr_ca_member_auth']) {
+            chrome.storage.local.get(['lm_ca_member_auth'], (result) => {
+                if (chrome.runtime?.lastError || !result || !result['lm_ca_member_auth']) {
                     resolve(false);
                     return;
                 }
-                const auth = result['jcr_ca_member_auth'];
+                const auth = result['lm_ca_member_auth'];
                 if (auth && auth.isCaMember === true && auth.validUntil && Date.now() < auth.validUntil) {
                     resolve(true);
                 } else {
@@ -2740,6 +2734,14 @@ window.JCRDBTools = {
             } catch (e) {
                 console.warn('[Lattes Metrics] Não foi possível abrir a página do banco:', e);
             }
+            return;
+        }
+
+        // Pesquisadores e programas têm a página própria (banco.js). Chegar aqui pelo
+        // "Voltar" de um relatório leva até ela por navegação, com a página limpa.
+        if (!isProcessoOnly) {
+            const alvo = (existingTab && !existingTab.closed) ? existingTab : window;
+            alvo.location.href = chrome.runtime.getURL('db.html?view=cvs');
             return;
         }
 
@@ -2855,15 +2857,13 @@ window.JCRDBTools = {
 
                         /* Ícones e controles dentro da tabela */
                         .sort-indicator, .stale-icon, .rid-link-cell a,
-                        #bulk-id-input, #bulk-id-select, .custom-id-select { display: none !important; }
-                        .custom-id-input { border: none !important; background: transparent !important; padding: 0 !important; }
 
                         tr { break-inside: avoid; page-break-inside: avoid; }
                         thead { display: table-header-group; }
                         table { font-size: 8pt; }
                     }
                 </style>
-                ${window.JCRReportUtils.estiloInterfaceHTML()}
+                ${window.LMReportUtils.estiloInterfaceHTML()}
                 <style>
                     .header { box-shadow: none !important; border: 1px solid #ddd; }
                     .table-container { box-shadow: none !important; border: 1px solid #ddd; }
@@ -2885,13 +2885,12 @@ window.JCRDBTools = {
                     tbody tr:hover { background-color: #eef5fc; }
                     .name-cell { min-width: 220px; }
                     .name-cell a { font-size: 1.02em; }
-                    td.jcr-comparativo { position: relative; min-width: 64px; }
-                    td.jcr-comparativo .jcr-cmp-barra { position: absolute; left: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: #90CAF9; }
-                    td.jcr-comparativo.jcr-cmp-max { font-weight: 700; color: #0D47A1; }
-                    td.jcr-comparativo.jcr-cmp-max .jcr-cmp-barra { background: #1565C0; }
-                    td.jcr-comparativo .jcr-cmp-zero { color: #bbb; }
-                    .custom-id-periodos:empty { display: none; }
-                    @media print { td.jcr-comparativo .jcr-cmp-barra { display: none; } }
+                    td.lm-comparativo { position: relative; min-width: 64px; }
+                    td.lm-comparativo .lm-cmp-barra { position: absolute; left: 6px; bottom: 4px; height: 4px; border-radius: 2px; background: #90CAF9; }
+                    td.lm-comparativo.lm-cmp-max { font-weight: 700; color: #0D47A1; }
+                    td.lm-comparativo.lm-cmp-max .lm-cmp-barra { background: #1565C0; }
+                    td.lm-comparativo .lm-cmp-zero { color: #bbb; }
+                    @media print { td.lm-comparativo .lm-cmp-barra { display: none; } }
                 </style>
             </head>
             <body>
@@ -2918,66 +2917,6 @@ window.JCRDBTools = {
             let emptyMsg = isProcessoOnly ? "Nenhuma Proposta/Processo (piccTools) salva no banco de dados." : "Nenhum CV salvo no banco de dados.";
             tableHtml += `<div class="empty-msg" style="padding: 20px; text-align: center; color: #777;">${this._esc(emptyMsg)}</div>`;
         } else {
-            const uniqueIds = Array.from(new Set(
-                db.flatMap(cv => (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== ''))
-            )).sort();
-            let dropdownOptionsHtml = `<option value="">&#9660;</option>`;
-            let groupOptions = `<option value="">-- Selecione um Grupo --</option><option value="__selecionados__">✔ CVs selecionados</option>`;
-            uniqueIds.forEach(id => {
-                const safeId = this._esc(id);
-                dropdownOptionsHtml += `<option value="${safeId}">${safeId}</option>`;
-                groupOptions += `<option value="${safeId}">${safeId}</option>`;
-            });
-
-            if (!isProcessoOnly) {
-                tableHtml += `
-                    <div class="group-summary jcr-painel" style="margin-bottom: 16px; padding: 12px 16px;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                            <div>
-                                <strong>Resumo do Grupo:</strong> 
-                                <select id="group-id-select" style="padding: 5px; margin-left: 10px; border-radius: 4px; border: 1px solid #ccc; background: white;">
-                                    ${groupOptions}
-                                </select>
-                            </div>
-                            <div id="group-actions-container" style="display: none; align-items: center;">
-                                <button id="group-btn-report" class="btn btn-view-report" title="Relatório do Grupo">📊</button>
-                                <button id="group-btn-export-json" class="btn btn-export-group" title="Salvar JSON deste grupo">📥</button>
-                                <button id="group-btn-lattes-xml" class="btn btn-export-group" title="Baixar o Lattes completo de cada pesquisador em XML (esquema do CNPq) e em JSON, num .zip">🧾</button>
-                                <button id="group-btn-rename" class="btn btn-rename-id" title="Renomear ID deste grupo">✏️</button>
-                                <button id="group-btn-clear" class="btn btn-clear-id" title="Limpar este ID de todos os CVs">🧹</button>
-                                <button id="group-btn-delete" class="btn btn-delete-row" title="Excluir todos os CVs deste grupo">🗑️</button>
-                            </div>
-                        </div>
-                        <div id="group-stats-display" style="display: none; padding: 10px; background: #fff; border-radius: 4px; border: 1px solid #eee;">
-                            <table style="width: 100%; text-align: center;">
-                                <tr>
-                                    <th style="background: none; border-bottom: 1px solid #eee; color: #1565C0;">Membros</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Total Artigos</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Artigos JCR</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">GC (et al)</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Citações (WoS)</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">H-Index (WoS)</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Doutorado</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Mestrado</th>
-                                    <th style="background: none; border-bottom: 1px solid #eee;">Patentes</th>
-                                </tr>
-                                <tr>
-                                    <td id="gstat-membros" style="font-size: 1.2em; font-weight: bold; border: none; color: #1565C0;">0</td>
-                                    <td id="gstat-total" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-jcr" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-gc" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-citacoes" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-hindex" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-doutorado" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-mestrado" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                    <td id="gstat-patentes" style="font-size: 1.2em; font-weight: bold; border: none;">0</td>
-                                </tr>
-                            </table>
-                        </div>
-                    </div>
-                `;
-            }
-
             let theadHtml = `<tr>`;
             theadHtml += `<th style="width: 30px; text-align: center;"><input type="checkbox" id="selectAllCheckbox" title="Selecionar Todos"></th>`;
             const proposalAllowedKeys = ['name', 'prioridade', 'faixa', 'fellowshipString', 'instituicaoExecutora', 'teamCount', 'reviewCount'];
@@ -3012,14 +2951,6 @@ window.JCRDBTools = {
                         <select id="faixa-filter-select" title="Mostrar só as propostas de uma faixa"
                             style="margin-top: 4px; max-width: 100%; padding: 2px 4px; font-weight: ${filtrando ? 'bold' : 'normal'}; border: 1px solid ${filtrando ? '#E65100' : '#ccc'}; border-radius: 3px; background: ${filtrando ? '#FFF3E0' : 'white'}; color: ${filtrando ? '#E65100' : 'inherit'}; cursor: pointer;">${opcoes}</select>
                     </th>`;
-                } else if (m.key === 'customId') {
-                    theadHtml += `<th${titleAttr} data-key="${m.key}"${classAttr}>
-                        ${label}<span class="sort-indicator">${arrow}</span><br>
-                        <div style="display: flex; gap: 2px; margin-top: 4px;">
-                            <input type="text" id="bulk-id-input" placeholder="Filtrar..." title="Sem CVs marcados: filtra a tabela pelo ID. Com CVs marcados: define o ID deles." value="${this._esc(this.idFilter || '')}" style="width: 100%; min-width: 60px; padding: 2px 4px; font-weight: normal; border: 1px solid #ccc; border-radius: 3px; box-sizing: border-box;">
-                            <select id="bulk-id-select" style="width: 24px; border: 1px solid #ccc; border-radius: 3px; background: white;" title="Selecionar ID Existente">${dropdownOptionsHtml}</select>
-                        </div>
-                    </th>`;
                 } else {
                     theadHtml += `<th${titleAttr} data-key="${m.key}"${classAttr}>${label}<span class="sort-indicator">${arrow}</span></th>`;
                 }
@@ -3027,45 +2958,10 @@ window.JCRDBTools = {
             theadHtml += `<th class="division-left" style="font-size: 0.85em; text-align: center; white-space: nowrap;">
                 Ações<br>
                 <div style="margin-top: 4px;">
-                    ${isProcessoOnly ? '' : `<button id="bulk-btn-report" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="Relatório dos Selecionados">📊</button>`}
-                    ${isProcessoOnly ? '' : `<button id="bulk-btn-clear" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="Limpar ID dos Selecionados">🧹</button>`}
                     ${isProcessoOnly ? `<button id="bulk-btn-proclist" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="Lista dos números de processo para colar no campo &quot;Processos&quot; da planilha do piccTools (os selecionados ou, sem seleção, todos os da tabela)">📋</button>` : ''}
                     <button id="bulk-btn-delete" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="${isProcessoOnly ? 'Excluir Propostas Selecionadas' : 'Excluir Selecionados'}">🗑️</button>
-                    ${isProcessoOnly ? '' : `<button id="bulk-btn-open" style="border:1px solid #ccc; border-radius:3px; cursor:pointer; background:#fff; padding:2px 4px;" title="Abrir CVs selecionados no Lattes para atualizar">🔄</button>`}
                 </div>
             </th></tr>`;
-
-            // Comparação entre os CVs da tela: maior valor de cada coluna numérica.
-            const naoComparar = ['prioridade', 'faixa', 'teamCount', 'reviewCount'];
-            const valorNumerico = (cv, key) => {
-                if (key === 'firstAuthorCount') {
-                    return Array.isArray(cv.publications)
-                        ? cv.publications.filter(p => targetRank === 1
-                            ? (p.authorRank === 1 || (p.authorRank === undefined && p.isFirstAuthor))
-                            : p.authorRank === targetRank).length
-                        : (Number(cv.firstAuthorCount) || 0);
-                }
-                const bruto = this._valorColuna(cv, key);
-                if (bruto === undefined || bruto === null || bruto === '') return null;   // sem dado
-                const v = Number(bruto);
-                return isNaN(v) ? null : v;
-            };
-            const maximos = {};
-            if (!isProcessoOnly && db.length > 1) {
-                this.METRICS_CONFIG.filter(m => m.numeric && !m.faixa && !naoComparar.includes(m.key)).forEach(m => {
-                    maximos[m.key] = Math.max(0, ...db.map(cv => valorNumerico(cv, m.key) || 0));
-                });
-            }
-            const celulaComparativa = (cv, m, classes) => {
-                const v = valorNumerico(cv, m.key);
-                if (v === null) return `<td class="${classes.join(' ')}"><span class="jcr-cmp-zero">—</span></td>`;
-                const max = maximos[m.key];
-                const cls = classes.concat(['jcr-comparativo']).concat(max > 0 && v === max ? ['jcr-cmp-max'] : []);
-                const pct = max > 0 ? Math.round(100 * v / max) : 0;
-                const dica = max > 0 ? ` title="${v} — ${pct}% do maior valor da coluna (${max})"` : '';
-                const barra = pct > 0 ? `<span class="jcr-cmp-barra" style="width: calc((100% - 12px) * ${pct / 100});"></span>` : '';
-                return `<td class="${cls.join(' ')}"${dica}>${v ? v : '<span class="jcr-cmp-zero">0</span>'}${barra}</td>`;
-            };
 
             let tbodyHtml = ``;
             if (db.length === 0 && this.faixaFilter) {
@@ -3174,12 +3070,10 @@ window.JCRDBTools = {
                             : '<span style="color:#999;">0</span>';
                         tbodyHtml += `<td${classAttr} style="text-align: center;">${corpo}</td>`;
                     } else if (m.faixa) {
-                        const RU = window.JCRReportUtils;
+                        const RU = window.LMReportUtils;
                         const op = RU.opcoesEfetivas(this.opcoesGlobais || {});
                         const def = RU.definicoesDeFaixas(op.highJcr, op.lowJcr).find(d => d.chave === m.faixa);
                         tbodyHtml += `<td${classAttr} style="white-space: nowrap;">${RU.barraDeFaixasHTML(def, this._faixasDoCv(cv)[m.faixa], { largura: 110, destaque: m.destaque })}</td>`;
-                    } else if (maximos[m.key] !== undefined) {
-                        tbodyHtml += celulaComparativa(cv, m, classes);
                     } else if (m.key === 'firstAuthorCount') {
                         let count = 0;
                         if (cv.publications && Array.isArray(cv.publications)) {
@@ -3203,14 +3097,6 @@ window.JCRDBTools = {
                     } else if (m.key === 'dateAdded') {
                         const dateStr = val ? new Date(val).toLocaleDateString() : '';
                         tbodyHtml += `<td${classAttr} style="text-align: center; white-space: nowrap;">${dateStr}</td>`;
-                    } else if (m.key === 'customId') {
-                        tbodyHtml += `<td${classAttr}>
-                            <div style="display: flex; gap: 2px;">
-                                <input type="text" class="custom-id-input" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" data-processid="${this._esc(cv.processId || '')}" value="${this._esc(this._idsOrdenados(val))}" placeholder="ID..." style="width: 100%; min-width: 100px; padding: 2px 4px; border: 1px solid #ccc; border-radius: 3px; box-sizing: border-box;">
-                                <select class="custom-id-select" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" data-processid="${this._esc(cv.processId || '')}" style="width: 24px; border: 1px solid #ccc; border-radius: 3px; background: white;" title="Adicionar ID existente. Escolher um ID que o CV já tem abre o período de participação nele.">${dropdownOptionsHtml}</select>
-                            </div>
-                            <div class="custom-id-periodos">${this._periodosDoCvHTML(cv)}</div>
-                        </td>`;
                     } else {
                         tbodyHtml += `<td${classAttr}>${this._esc(String(val))}</td>`;
                     }
@@ -3218,7 +3104,6 @@ window.JCRDBTools = {
                 const isProc = isProcessoOnly || cv.isProcesso || cv.processId;
                 tbodyHtml += `<td class="division-left" style="white-space: nowrap;${isProcessoOnly ? ' text-align: center;' : ''}">
                     <button class="btn btn-view-report" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" data-processid="${this._esc(cv.processId || '')}" title="${isProc ? 'Relatório da Proposta' : 'Relatório do CV'}">📊</button>
-                    ${isProc ? '' : `<button class="btn btn-clear-id" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" data-processid="${this._esc(cv.processId || '')}" title="Limpar ID">🧹</button>`}
                     <button class="btn btn-delete-row" data-name="${this._esc(cv.name || '')}" data-lattesid="${this._esc(cv.lattesId || '')}" data-processid="${this._esc(cv.processId || '')}" title="Excluir">🗑️</button>
                     ${cv.lattesId ? `<button class="btn btn-open-cv" data-lattesid="${this._esc(cv.lattesId || '')}" title="Abrir Lattes do Proponente">🔄</button>` : ''}
                 </td></tr>`;
@@ -3306,39 +3191,6 @@ window.JCRDBTools = {
         }
 
 
-        const customIdInputs = newTab.document.querySelectorAll('.custom-id-input');
-        const customIdSelects = newTab.document.querySelectorAll('.custom-id-select');
-        
-        const updateAllDropdowns = (db) => {
-            const uniqueIds = Array.from(new Set(
-                db.flatMap(cv => (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== ''))
-            )).sort();
-
-            let newOptionsHtml = `<option value="">&#9660;</option>`;
-            uniqueIds.forEach(id => {
-                const safeId = this._esc(id);
-                newOptionsHtml += `<option value="${safeId}">${safeId}</option>`;
-            });
-
-            const allSelects = newTab.document.querySelectorAll('.custom-id-select, #bulk-id-select');
-            allSelects.forEach(select => {
-                select.innerHTML = newOptionsHtml;
-            });
-            
-            // Also update the group select
-            const groupSelect = newTab.document.getElementById('group-id-select');
-            if (groupSelect) {
-                const currentVal = groupSelect.value;
-                let groupOptions = `<option value="">-- Selecione um Grupo --</option><option value="__selecionados__"${currentVal === '__selecionados__' ? ' selected' : ''}>✔ CVs selecionados</option>`;
-                uniqueIds.forEach(id => {
-                    const safeId = this._esc(id);
-                    const selected = id === currentVal ? ' selected' : '';
-                    groupOptions += `<option value="${safeId}"${selected}>${safeId}</option>`;
-                });
-                groupSelect.innerHTML = groupOptions;
-            }
-        };
-
         // Acoes sobre UMA linha usam a identidade exata do registro (_mesmoRegistro), e
         // nao a comparacao aproximada de nomes de cvMatches: com ela a acao caia no
         // primeiro CV de nome parecido do banco, que podia ser outra linha.
@@ -3346,109 +3198,6 @@ window.JCRDBTools = {
             dbArr.findIndex(cv => this._mesmoRegistro(cv, name, lattesId, processId));
         const linhaSelecionada = (cv, selected) =>
             selected.some(s => this._mesmoRegistro(cv, s.name, s.lattesId, s.processId));
-
-        // `periodos` = { ID: periodo | null } para os IDs cujo periodo mudou (null =
-        // carreira toda). IDs retirados perdem o periodo.
-        const updateCustomId = async (name, lattesId, processId, newValue, inputEl, periodos) => {
-            const freshDb = await this.getDB(isProcessoOnly);
-            const cvIndex = findCvIndex(freshDb, name, lattesId, processId);
-            if (cvIndex >= 0) {
-                const finalValue = this._idsOrdenados(newValue);
-
-                const reg = freshDb[cvIndex];
-                reg.customId = finalValue;
-                const novos = Object.assign({}, reg.idPeriodos || {});
-                Object.keys(periodos || {}).forEach(k => { if (periodos[k]) novos[k] = periodos[k]; else delete novos[k]; });
-                const limpos = this._periodosSoDosIds(novos, finalValue);
-                if (Object.keys(limpos).length > 0) reg.idPeriodos = limpos; else delete reg.idPeriodos;
-                await this.saveCVs([reg]);
-                updateAllDropdowns(freshDb);
-
-                const localIndex = findCvIndex(db, name, lattesId, processId);
-                if (localIndex >= 0) {
-                    db[localIndex].customId = finalValue;
-                    if (reg.idPeriodos) db[localIndex].idPeriodos = reg.idPeriodos; else delete db[localIndex].idPeriodos;
-                }
-
-                if (inputEl) {
-                    inputEl.value = finalValue;
-                    const caixa = inputEl.closest('td') && inputEl.closest('td').querySelector('.custom-id-periodos');
-                    if (caixa) caixa.innerHTML = this._periodosDoCvHTML(reg);
-                }
-            }
-        };
-
-        // Pergunta, um por vez, o periodo de cada ID atribuido a esta linha.
-        const perguntarPeriodos = async (registro, ids) => {
-            const r = {};
-            for (const id of ids) r[id] = await this._perguntarPeriodoNoGrupo(newTab, id, this._periodoNoGrupo(registro, id));
-            return r;
-        };
-        const registroDaLinha = (name, lattesId, processId) => {
-            const i = findCvIndex(db, name, lattesId, processId);
-            return i >= 0 ? db[i] : {};
-        };
-
-        customIdInputs.forEach(input => {
-            input.addEventListener('change', async (e) => {
-                const el = e.currentTarget;
-                const name = el.getAttribute('data-name');
-                const lattesId = el.getAttribute('data-lattesid');
-                const processId = el.getAttribute('data-processid');
-                const newValue = el.value;
-                const registro = registroDaLinha(name, lattesId, processId);
-                const antes = String(registro.customId || '').split(',').map(s => s.trim()).filter(Boolean);
-                const novos = newValue.split(',').map(s => s.trim()).filter(s => s && !antes.includes(s));
-                const periodos = await perguntarPeriodos(registro, [...new Set(novos)]);
-                await updateCustomId(name, lattesId, processId, newValue, el, periodos);
-            });
-        });
-
-        // Clicar num periodo embaixo do ID reabre o dialogo daquele ID.
-        newTab.document.querySelectorAll('td').forEach(td => {
-            const caixa = td.querySelector('.custom-id-periodos');
-            if (!caixa) return;
-            caixa.addEventListener('click', async (e) => {
-                const alvo = e.target.closest('.custom-id-periodo');
-                if (!alvo) return;
-                e.preventDefault();
-                const inputEl = td.querySelector('.custom-id-input');
-                if (!inputEl) return;
-                const name = inputEl.getAttribute('data-name');
-                const lattesId = inputEl.getAttribute('data-lattesid');
-                const processId = inputEl.getAttribute('data-processid');
-                const id = alvo.getAttribute('data-id');
-                const periodos = await perguntarPeriodos(registroDaLinha(name, lattesId, processId), [id]);
-                await updateCustomId(name, lattesId, processId, inputEl.value, inputEl, periodos);
-            });
-        });
-
-        customIdSelects.forEach(select => {
-            select.addEventListener('change', async (e) => {
-                const selectedVal = e.currentTarget.value;
-                e.currentTarget.value = '';
-                if (!selectedVal) return;
-
-                const name = e.currentTarget.getAttribute('data-name');
-                const lattesId = e.currentTarget.getAttribute('data-lattesid');
-                const processId = e.currentTarget.getAttribute('data-processid');
-                // o campo de texto da MESMA linha (buscar no documento pegava o primeiro
-                // com o mesmo lattesId ou nome)
-                const linha = e.currentTarget.closest('tr');
-                const inputEl = linha ? linha.querySelector('.custom-id-input') : null;
-
-                if (inputEl) {
-                    let currentVal = inputEl.value;
-                    let existingIds = currentVal.split(',').map(s => s.trim()).filter(s => s !== '');
-
-                    if (!existingIds.includes(selectedVal)) existingIds.push(selectedVal);
-                    const finalValue = existingIds.join(', ');
-                    inputEl.value = finalValue;
-                    const periodos = await perguntarPeriodos(registroDaLinha(name, lattesId, processId), [selectedVal]);
-                    await updateCustomId(name, lattesId, processId, finalValue, inputEl, periodos);
-                }
-            });
-        });
 
         const prioritySelects = newTab.document.querySelectorAll('.priority-select');
         prioritySelects.forEach(select => {
@@ -3475,71 +3224,12 @@ window.JCRDBTools = {
         // Add Bulk Action and Checkbox Event Listeners
         const selectAllCheckbox = newTab.document.getElementById('selectAllCheckbox');
         const rowCheckboxes = newTab.document.querySelectorAll('.row-checkbox');
-        const bulkBtnOpen = newTab.document.getElementById('bulk-btn-open');
-
-        const updateBulkOpenBtn = () => {
-            const checked = Array.from(rowCheckboxes).filter(cb => cb.checked);
-            const anyNeedsUpdate = checked.some(cb => cb.getAttribute('data-needs-update') === 'true');
-            if (bulkBtnOpen) {
-                bulkBtnOpen.textContent = anyNeedsUpdate ? '⚠️' : '🔄';
-                bulkBtnOpen.title = anyNeedsUpdate
-                    ? 'Alguns CVs selecionados precisam de atualização. Abrir no Lattes.'
-                    : 'Abrir CVs selecionados no Lattes para atualizar';
-            }
-        };
-
-        const bulkIdInput = newTab.document.getElementById('bulk-id-input');
-        const bulkIdSelect = newTab.document.getElementById('bulk-id-select');
-
-        // O campo de ID do cabecalho tem dois papeis. Sem CV marcado, filtra a tabela:
-        // ficam so as linhas com algum ID que contenha o texto digitado (varios separados
-        // por virgula valem como "ou"). Marcado um CV, a tabela volta inteira e o campo
-        // passa a definir o ID dos marcados. O filtro so esconde linhas, sem remontar a
-        // tabela, e fica em this.idFilter para sobreviver a reordenacao das colunas.
-        const algumMarcado = () => Array.from(rowCheckboxes).some(cb => cb.checked);
-        const idsDaLinha = (tr) => {
-            const inp = tr.querySelector('.custom-id-input');
-            return String(inp ? inp.value : '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-        };
-        const aplicarFiltroId = () => {
-            const termos = String(this.idFilter || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-            rowCheckboxes.forEach(cb => {
-                const tr = cb.closest('tr');
-                if (!tr) return;
-                const ids = idsDaLinha(tr);
-                const mostra = termos.length === 0 || termos.some(t => ids.some(id => id.includes(t)));
-                tr.style.display = mostra ? '' : 'none';
-            });
-            if (bulkIdInput) {
-                const filtrando = termos.length > 0;
-                bulkIdInput.placeholder = algumMarcado() ? 'ID p/ marcados...' : 'Filtrar...';
-                bulkIdInput.style.borderColor = filtrando ? '#E65100' : '#ccc';
-                bulkIdInput.style.background = filtrando ? '#FFF3E0' : '';
-            }
-        };
-        const mudouSelecao = () => {
-            updateBulkOpenBtn();
-            if (algumMarcado() && this.idFilter) {
-                // marcar um CV encerra o filtro: o campo agora e o ID a aplicar
-                this.idFilter = '';
-                if (bulkIdInput) bulkIdInput.value = '';
-            }
-            aplicarFiltroId();
-        };
-
         if (selectAllCheckbox) {
             selectAllCheckbox.addEventListener('change', (e) => {
                 const isChecked = e.currentTarget.checked;
-                // com filtro, "todos" sao os que estao a vista
-                rowCheckboxes.forEach(cb => {
-                    const tr = cb.closest('tr');
-                    if (!isChecked || !tr || tr.style.display !== 'none') cb.checked = isChecked;
-                });
-                mudouSelecao();
+                rowCheckboxes.forEach(cb => { cb.checked = isChecked; });
             });
         }
-        rowCheckboxes.forEach(cb => cb.addEventListener('change', mudouSelecao));
-        aplicarFiltroId();
 
         const selectedCheckboxData = () => Array.from(rowCheckboxes)
             .filter(cb => cb.checked)
@@ -3549,135 +3239,10 @@ window.JCRDBTools = {
                 processId: cb.getAttribute('data-processid')
             }));
 
-        const applyBulkId = async (newValue, inputEl) => {
-            if (!newValue) return;
-
-            const selected = selectedCheckboxData();
-            if (selected.length === 0) {
-                newTab.alert("Selecione pelo menos um CV na tabela para aplicar o ID em lote.");
-                if (inputEl) inputEl.value = '';
-                return;
-            }
-
-            const newIds = newValue.split(',').map(s => s.trim()).filter(s => s !== '');
-            if (newIds.length === 0) {
-                if (inputEl) inputEl.value = '';
-                return;
-            }
-
-            const freshDb = await this.getDB(isProcessoOnly);
-            const modifiedCvs = [];
-
-            selected.forEach(({ name, lattesId, processId }) => {
-                const cvIndex = findCvIndex(freshDb, name, lattesId, processId);
-                if (cvIndex >= 0) {
-                    let existingIds = (freshDb[cvIndex].customId || '').split(',').map(s => s.trim()).filter(s => s !== '');
-                    let modified = false;
-
-                    newIds.forEach(id => {
-                        if (!existingIds.includes(id)) {
-                            existingIds.push(id);
-                            modified = true;
-                        }
-                    });
-
-                    if (modified) {
-                        freshDb[cvIndex].customId = existingIds.join(', ');
-                        modifiedCvs.push(freshDb[cvIndex]);
-                    }
-                }
-            });
-
-            if (modifiedCvs.length > 0) {
-                await this.saveCVs(modifiedCvs);
-                this.viewDB(newTab, { processOnly: isProcessoOnly });
-            } else {
-                if (inputEl) inputEl.value = '';
-            }
-        };
-
-        if (bulkIdInput) {
-            bulkIdInput.addEventListener('click', (e) => e.stopPropagation());
-            bulkIdInput.addEventListener('input', (e) => {
-                if (algumMarcado()) return;
-                this.idFilter = e.currentTarget.value;
-                aplicarFiltroId();
-            });
-            bulkIdInput.addEventListener('change', async (e) => {
-                if (!algumMarcado()) return;   // sem marcados o campo so filtra
-                await applyBulkId(e.currentTarget.value.trim(), e.currentTarget);
-            });
-        }
-
-        if (bulkIdSelect) {
-            bulkIdSelect.addEventListener('click', (e) => e.stopPropagation());
-            bulkIdSelect.addEventListener('change', async (e) => {
-                const selectedVal = e.currentTarget.value;
-                e.currentTarget.value = "";
-                if (!selectedVal) return;
-
-                if (!algumMarcado()) {
-                    // escolher um ID existente sem marcados filtra por ele
-                    this.idFilter = selectedVal;
-                    if (bulkIdInput) bulkIdInput.value = selectedVal;
-                    aplicarFiltroId();
-                    return;
-                }
-
-                const currentVal = bulkIdInput ? bulkIdInput.value.trim() : "";
-                let existingIds = currentVal.split(',').map(s => s.trim()).filter(s => s !== '');
-                
-                if (!existingIds.includes(selectedVal)) {
-                    existingIds.push(selectedVal);
-                    const finalValue = existingIds.join(', ');
-                    if (bulkIdInput) {
-                        bulkIdInput.value = finalValue;
-                        await applyBulkId(finalValue, bulkIdInput);
-                    }
-                }
-            });
-        }
-        
-        const bulkBtnReport = newTab.document.getElementById('bulk-btn-report');
-        if (bulkBtnReport) {
-            bulkBtnReport.addEventListener('click', async () => {
-                const selected = selectedCheckboxData();
-                if (selected.length === 0) {
-                    newTab.alert("Selecione pelo menos um CV na tabela.");
-                    return;
-                }
-                const selectedDb = db.filter(cv => linhaSelecionada(cv, selected));
-                this.renderCVReport(selectedDb[0], newTab, selectedDb);
-            });
-        }
-
-        const bulkBtnClear = newTab.document.getElementById('bulk-btn-clear');
-        if (bulkBtnClear) {
-            bulkBtnClear.addEventListener('click', async () => {
-                const selected = selectedCheckboxData();
-                if (selected.length === 0) return;
-
-                if (newTab.confirm(`Tem certeza que deseja limpar o ID de ${selected.length} CV(s)?`)) {
-                    const freshDb = await this.getDB(isProcessoOnly);
-                    const modifiedCvs = [];
-                    selected.forEach(({ name, lattesId, processId }) => {
-                        const cvIndex = findCvIndex(freshDb, name, lattesId, processId);
-                        if (cvIndex >= 0) {
-                            freshDb[cvIndex].customId = '';
-                            delete freshDb[cvIndex].idPeriodos;
-                            modifiedCvs.push(freshDb[cvIndex]);
-                        }
-                    });
-                    await this.saveCVs(modifiedCvs);
-                    this.viewDB(newTab, { processOnly: isProcessoOnly });
-                }
-            });
-        }
-
         // Lista de processos para colar na planilha do piccTools. Com linhas marcadas,
         // leva so elas; sem marcacao, leva a tabela inteira — que ja e o resultado do
         // filtro de faixa, porque ele e aplicado antes da renderizacao (as linhas de fora
-        // nao chegam a existir), menos as escondidas pelo filtro de ID.
+        // nao chegam a existir).
         const bulkBtnProcList = newTab.document.getElementById('bulk-btn-proclist');
         if (bulkBtnProcList) {
             bulkBtnProcList.addEventListener('click', () => {
@@ -3685,9 +3250,7 @@ window.JCRDBTools = {
                 const usouSelecao = selecionados.length > 0;
                 const fonte = usouSelecao
                     ? selecionados.map(s => s.processId)
-                    : Array.from(rowCheckboxes)
-                        .filter(cb => { const tr = cb.closest('tr'); return !tr || tr.style.display !== 'none'; })
-                        .map(cb => cb.getAttribute('data-processid'));
+                    : Array.from(rowCheckboxes).map(cb => cb.getAttribute('data-processid'));
                 const processos = [...new Set(fonte.map(p => String(p || '').trim()).filter(Boolean))];
                 if (processos.length === 0) {
                     newTab.alert('Nenhuma proposta com número de processo na tabela.');
@@ -3714,45 +3277,11 @@ window.JCRDBTools = {
             });
         }
 
-        if (bulkBtnOpen) {
-            bulkBtnOpen.addEventListener('click', () => {
-                const selected = selectedCheckboxData();
-                if (selected.length === 0) {
-                    this.showToast('Nenhum CV selecionado.', '#e67e22');
-                    return;
-                }
-                const MAX_OPEN = 10;
-                if (selected.length > MAX_OPEN) {
-                    if (!newTab.confirm(`Abrir ${selected.length} CVs de uma vez pode ser bloqueado pelo navegador. Continuar?`)) return;
-                }
-                selected.forEach(({ lattesId }) => {
-                    if (lattesId) newTab.open(`http://lattes.cnpq.br/${lattesId}`, '_blank');
-                });
-            });
-        }
-
         const openCvBtns = newTab.document.querySelectorAll('.btn-open-cv');
         openCvBtns.forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const lattesId = e.currentTarget.getAttribute('data-lattesid');
                 if (lattesId) newTab.open(`http://lattes.cnpq.br/${lattesId}`, '_blank');
-            });
-        });
-
-        const clearIdBtns = newTab.document.querySelectorAll('.btn-clear-id');
-        clearIdBtns.forEach(btn => {
-            btn.addEventListener('click', async (e) => {
-                const name = e.currentTarget.getAttribute('data-name');
-                const lattesId = e.currentTarget.getAttribute('data-lattesid');
-                const processId = e.currentTarget.getAttribute('data-processid');
-                const freshDb = await this.getDB(isProcessoOnly);
-                const cvIndex = findCvIndex(freshDb, name, lattesId, processId);
-                if (cvIndex >= 0) {
-                    freshDb[cvIndex].customId = '';
-                    delete freshDb[cvIndex].idPeriodos;
-                    await this.saveCVs([freshDb[cvIndex]]);
-                    this.viewDB(newTab, { processOnly: isProcessoOnly });
-                }
             });
         });
 
@@ -3833,285 +3362,6 @@ window.JCRDBTools = {
                 this.viewDB(newTab, { processOnly: isProcessoOnly });
             });
         });
-
-        // Group Handlers
-        const updateGroupStats = async (groupId) => {
-            const groupActions = newTab.document.getElementById('group-actions-container');
-            const groupStats = newTab.document.getElementById('group-stats-display');
-            
-            if (!groupId) {
-                groupActions.style.display = 'none';
-                groupStats.style.display = 'none';
-                newTab.currentGroupCvData = null;
-                return;
-            }
-
-            groupActions.style.display = 'flex';
-            groupStats.style.display = 'block';
-
-            const displayIds = ['gstat-membros', 'gstat-total', 'gstat-jcr', 'gstat-gc', 'gstat-citacoes', 'gstat-hindex', 'gstat-doutorado', 'gstat-mestrado', 'gstat-patentes'];
-            displayIds.forEach(id => {
-                const el = newTab.document.getElementById(id);
-                if (el) el.innerHTML = '<span style="color: #888; font-size: 0.8em;">...</span>';
-            });
-            const membrosEl = newTab.document.getElementById('gstat-membros');
-            if (membrosEl) membrosEl.innerHTML = '<span style="color: #888; font-size: 0.6em;">Processando...</span>';
-
-            // Yield execution to allow browser to render the loading state
-            await new Promise(r => setTimeout(r, 50));
-
-            const db = await this.getDB();
-            const isSelectionGroup = groupId === '__selecionados__';
-            let groupCvs;
-            if (isSelectionGroup) {
-                const selected = selectedCheckboxData();
-                groupCvs = db.filter(cv => linhaSelecionada(cv, selected));
-                if (groupCvs.length === 0) {
-                    newTab.alert('Selecione pelo menos um CV nos checkboxes da tabela.');
-                    groupActions.style.display = 'none';
-                    groupStats.style.display = 'none';
-                    newTab.currentGroupCvData = null;
-                    const sel = newTab.document.getElementById('group-id-select');
-                    if (sel) sel.value = '';
-                    return;
-                }
-            } else {
-                // quem participou do grupo so por um tempo entra com o que fez nele
-                const anoGrupo = new Date().getFullYear();
-                groupCvs = db.filter(cv => {
-                    const ids = (cv.customId || '').split(',').map(s => s.trim());
-                    return ids.includes(groupId);
-                }).map(cv => this._cvNoPeriodoDoGrupo(cv, groupId, anoGrupo));
-            }
-
-            // Ações de ID de grupo (exportar/renomear/limpar/excluir) não se aplicam
-            // à seleção via checkboxes — só o relatório fica disponível.
-            ['group-btn-export-json', 'group-btn-rename', 'group-btn-clear', 'group-btn-delete'].forEach(id => {
-                const btn = newTab.document.getElementById(id);
-                if (btn) btn.style.display = isSelectionGroup ? 'none' : '';
-            });
-
-            let allPubs = [];
-            let allPatents = [];
-            let allEvents = [];
-            let allSupervisions = [];
-
-            for (const cv of groupCvs) {
-                if (cv.publications) allPubs = allPubs.concat(cv.publications);
-                if (cv.rawPatents) allPatents = allPatents.concat(cv.rawPatents);
-                if (cv.rawEvents) allEvents = allEvents.concat(cv.rawEvents);
-                if (cv.supervisions && cv.supervisions.raw) {
-                    allSupervisions = allSupervisions.concat(cv.supervisions.raw);
-                }
-            }
-
-            const uniquePubs = this.deduplicateItems(allPubs, 'doi', 'reference');
-            const uniquePatents = this.deduplicateItems(allPatents, 'registro', 'reference');
-            const uniqueEvents = this.deduplicateItems(allEvents, null, 'reference');
-            const uniqueSupervisions = this.deduplicateItems(allSupervisions, null, 'reference');
-
-            let groupInCourse = {};
-            let groupConcluded = {};
-            uniqueSupervisions.forEach(s => {
-                const cat = s.category;
-                if (!cat) return;
-                if (s.status === 'Concluída') {
-                    if (!groupConcluded[cat]) groupConcluded[cat] = [];
-                    if (s.year && !isNaN(s.year)) {
-                        groupConcluded[cat].push(parseInt(s.year));
-                    }
-                } else if (s.status === 'Em andamento') {
-                    groupInCourse[cat] = (groupInCourse[cat] || 0) + 1;
-                }
-            });
-
-            const groupCvData = {
-                name: `Grupo: ${isSelectionGroup ? 'Seleção' : groupId} (${groupCvs.length} membros)`,
-                lattesId: '',
-                dateAdded: new Date().toISOString(),
-                publications: uniquePubs,
-                rawPatents: uniquePatents,
-                rawEvents: uniqueEvents,
-                supervisions: { 
-                    raw: uniqueSupervisions,
-                    inCourse: groupInCourse,
-                    concluded: groupConcluded
-                },
-                declaredCitations: null,
-                ridStats: null,
-                researcherIdLink: null,
-                highJcr: 7.0,
-                lowJcr: 1.5,
-                groupMembers: groupCvs,
-                // ID do grupo (vazio na seleção por checkbox): habilita a avaliação de PPG
-                grupoId: isSelectionGroup ? '' : groupId,
-            };
-
-            const currentYear = new Date().getFullYear();
-            await window.JCRReportUtils.garantirMetricas(groupCvData.publications);
-            window.JCRReportUtils.marcarDiscentes(groupCvData.publications, groupCvData.supervisions && groupCvData.supervisions.raw);
-            const stats = window.JCRReportUtils.calculateReportStats(
-                groupCvData.publications,
-                groupCvData.rawPatents,
-                groupCvData.rawEvents,
-                groupCvData.supervisions,
-                groupCvData.declaredCitations,
-                currentYear,
-                1,
-                currentYear - 5,
-                currentYear - 10,
-                currentYear - 1,
-                parseFloat(groupCvData.highJcr),
-                parseFloat(groupCvData.lowJcr)
-            );
-
-            newTab.currentGroupCvData = groupCvData;
-
-            newTab.document.getElementById('gstat-membros').innerText = groupCvs.length;
-            newTab.document.getElementById('gstat-total').innerText = stats.all.total.count;
-            newTab.document.getElementById('gstat-jcr').innerText = stats.all.total.countWithJcr;
-            newTab.document.getElementById('gstat-gc').innerText = stats.all.total.gcCount;
-            newTab.document.getElementById('gstat-citacoes').innerText = stats.all.citations.wos.sum;
-            newTab.document.getElementById('gstat-hindex').innerText = stats.all.citations.wos.hIndex;
-            
-            const phdCount = Array.isArray(stats.supervisions?.concluded?.['Tese de doutorado']) ? stats.supervisions.concluded['Tese de doutorado'].length : 0;
-            const mscCount = Array.isArray(stats.supervisions?.concluded?.['Dissertação de mestrado']) ? stats.supervisions.concluded['Dissertação de mestrado'].length : 0;
-            
-            newTab.document.getElementById('gstat-doutorado').innerText = phdCount;
-            newTab.document.getElementById('gstat-mestrado').innerText = mscCount;
-            newTab.document.getElementById('gstat-patentes').innerText = stats.all.patents?.total || 0;
-        };
-
-        const groupSelect = newTab.document.getElementById('group-id-select');
-        if (groupSelect) {
-            groupSelect.addEventListener('change', (e) => updateGroupStats(e.target.value));
-        }
-
-        const groupBtnReport = newTab.document.getElementById('group-btn-report');
-        if (groupBtnReport) {
-            groupBtnReport.addEventListener('click', () => {
-                if (newTab.currentGroupCvData) {
-                    this.renderCVReport(newTab.currentGroupCvData, newTab);
-                }
-            });
-        }
-
-        // Lattes completo (XML do CNPq + JSON) de cada CV do grupo ou da seleção, num .zip.
-        const groupBtnLattesXml = newTab.document.getElementById('group-btn-lattes-xml');
-        if (groupBtnLattesXml) {
-            groupBtnLattesXml.addEventListener('click', async () => {
-                const groupId = groupSelect.value;
-                if (!groupId) return;
-                const db = await this.getDB();
-                const cvs = groupId === '__selecionados__'
-                    ? db.filter(cv => linhaSelecionada(cv, selectedCheckboxData()))
-                    : db.filter(cv => (cv.customId || '').split(',').map(x => x.trim()).includes(groupId));
-                await this.exportarLattesCompleto(newTab, cvs, groupId === '__selecionados__' ? 'selecionados' : groupId, groupBtnLattesXml);
-            });
-        }
-
-        const groupBtnExportJson = newTab.document.getElementById('group-btn-export-json');
-        if (groupBtnExportJson) {
-            groupBtnExportJson.addEventListener('click', async () => {
-                const groupId = groupSelect.value;
-                if (!groupId) return;
-                
-                const db = await this.getDB();
-                const groupCvs = db.filter(cv => {
-                    let ids = (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== '');
-                    return ids.includes(groupId);
-                });
-                
-                if (groupCvs.length === 0) {
-                    newTab.alert("Nenhum CV encontrado para este grupo.");
-                    return;
-                }
-
-                const jsonContent = JSON.stringify(groupCvs, null, 2);
-                const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const link = newTab.document.createElement("a");
-                link.setAttribute("href", url);
-                link.setAttribute("download", `${groupId}_lattes_metrics_backup.json`);
-                newTab.document.body.appendChild(link);
-                link.click();
-                newTab.document.body.removeChild(link);
-                setTimeout(() => URL.revokeObjectURL(url), 100);
-            });
-        }
-
-        const groupBtnRename = newTab.document.getElementById('group-btn-rename');
-        if (groupBtnRename) {
-            groupBtnRename.addEventListener('click', async () => {
-                const groupId = groupSelect.value;
-                if (!groupId) return;
-                const newId = newTab.prompt(`Digite o novo ID para substituir '${groupId}':`);
-                if (newId !== null && newId.trim() !== '') {
-                    const cleanNewId = newId.trim();
-                    const db = await this.getDB();
-                    const modifiedCvs = [];
-                    db.forEach(cv => {
-                        let ids = (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== '');
-                        if (ids.includes(groupId)) {
-                            const index = ids.indexOf(groupId);
-                            ids[index] = cleanNewId;
-                            cv.customId = [...new Set(ids)].join(', ');
-                            if (cv.idPeriodos && cv.idPeriodos[groupId]) {
-                                cv.idPeriodos[cleanNewId] = cv.idPeriodos[groupId];
-                                delete cv.idPeriodos[groupId];
-                            }
-                            if (cv.idCategorias && cv.idCategorias[groupId]) {
-                                cv.idCategorias[cleanNewId] = cv.idCategorias[groupId];
-                                delete cv.idCategorias[groupId];
-                            }
-                            modifiedCvs.push(cv);
-                        }
-                    });
-                    await this.saveCVs(modifiedCvs);
-                    this.viewDB(newTab);
-                }
-            });
-        }
-
-        const groupBtnClear = newTab.document.getElementById('group-btn-clear');
-        if (groupBtnClear) {
-            groupBtnClear.addEventListener('click', async () => {
-                const groupId = groupSelect.value;
-                if (!groupId) return;
-                if (newTab.confirm(`Tem certeza que deseja limpar o ID '${groupId}' de todos os currículos?`)) {
-                    const db = await this.getDB();
-                    const modifiedCvs = [];
-                    db.forEach(cv => {
-                        let ids = (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== '');
-                        if (ids.includes(groupId)) {
-                            ids = ids.filter(id => id !== groupId);
-                            cv.customId = ids.join(', ');
-                            if (cv.idPeriodos) delete cv.idPeriodos[groupId];
-                            if (cv.idCategorias) delete cv.idCategorias[groupId];
-                            modifiedCvs.push(cv);
-                        }
-                    });
-                    await this.saveCVs(modifiedCvs);
-                    this.viewDB(newTab);
-                }
-            });
-        }
-
-        const groupBtnDelete = newTab.document.getElementById('group-btn-delete');
-        if (groupBtnDelete) {
-            groupBtnDelete.addEventListener('click', async () => {
-                const groupId = groupSelect.value;
-                if (!groupId) return;
-                if (newTab.confirm(`ATENÇÃO! Tem certeza que deseja EXCLUIR permanentemente todos os currículos com ID '${groupId}' do banco de dados?`)) {
-                    const db = await this.getDB();
-                    const toRemove = db.filter(cv => {
-                        let ids = (cv.customId || '').split(',').map(s => s.trim()).filter(s => s !== '');
-                        return ids.includes(groupId);
-                    });
-                    await this.removeCVs(toRemove);
-                }
-            });
-        }
     },
 
     // ---------------------------------------------------------------------------
@@ -4121,10 +3371,10 @@ window.JCRDBTools = {
     // no banco — que e o caso mais comum antes de abrir os curriculos no Lattes.
     // ---------------------------------------------------------------------------
     _cvDataDeProducoes: function (proc, htmlProducoes) {
-        if (!htmlProducoes || !window.JCRProducoes || typeof window.JCRProducoes.parse !== 'function') return null;
+        if (!htmlProducoes || !window.LMProducoes || typeof window.LMProducoes.parse !== 'function') return null;
         let lido;
         try {
-            lido = window.JCRProducoes.parse(htmlProducoes);
+            lido = window.LMProducoes.parse(htmlProducoes);
         } catch (e) {
             console.warn('[dbTools] Falha ao ler a página de produções:', e);
             return null;
@@ -4315,7 +3565,7 @@ window.JCRDBTools = {
         if (usarProducoes) {
             const deProducoes = this._cvDataDeProducoes(processData, htmlProducoes);
             if (deProducoes) {
-                await window.JCRReportUtils.garantirMetricas(deProducoes.publications);
+                await window.LMReportUtils.garantirMetricas(deProducoes.publications);
                 deProducoes.allTeamCvs = combinedCvs;
                 dadosRelatorio = deProducoes;
             }
@@ -4344,11 +3594,11 @@ window.JCRDBTools = {
         (Array.isArray(blocos) ? blocos : []).forEach(bloco => {
             html += `
             <div style="margin-bottom: 15px;">
-                <div class="jcr-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
+                <div class="lm-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
                     <span>${this._esc(bloco.titulo)}</span>
                     <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} ${rotulo}</span><span class="y-icon">▾</span></span>
                 </div>
-                <div class="jcr-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
+                <div class="lm-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
 
             bloco.grupos.forEach(grupo => {
                 if (reiniciar) n = 0;
@@ -4371,7 +3621,7 @@ window.JCRDBTools = {
     // Recolher/expandir de cada bloco. Era inline em onclick, bloqueado pela CSP em db.html.
     _ligarBlocosRecolhiveis: function (container) {
         if (!container || typeof container.querySelectorAll !== 'function') return;
-        container.querySelectorAll('.jcr-bloco-header').forEach(header => {
+        container.querySelectorAll('.lm-bloco-header').forEach(header => {
             header.addEventListener('click', () => {
                 const content = header.nextElementSibling;
                 if (!content) return;
@@ -4384,13 +3634,13 @@ window.JCRDBTools = {
     },
 
     // Campo "Periodo (anos)" das secoes do relatorio, todos com a mesma regra
-    // (JCRReportUtils.inicioDoPeriodo): N anos completos + o atual, 0 = so o ano
+    // (LMReportUtils.inicioDoPeriodo): N anos completos + o atual, 0 = so o ano
     // atual, e "Toda a carreira" num checkbox ao lado, que desliga o numero. O tooltip
     // mostra o periodo por extenso. Na impressao sai o numero ou "toda a carreira".
     _seletorPeriodoHTML: function (id, anos, carreira, anoAtual) {
-        const titulo = window.JCRReportUtils.descricaoPeriodo(carreira ? null : anos, anoAtual);
-        return `<span class="jcr-periodo${carreira ? ' carreira' : ''}" title="${this._esc(titulo)}">Período (anos): <input type="number" id="${id}" value="${this._esc(String(anos))}" min="0" style="width: 50px; padding: 2px;"${carreira ? ' disabled' : ''}>
-            <label class="no-print" style="cursor: pointer;"><input type="checkbox" id="${id}-carreira"${carreira ? ' checked' : ''}> Toda a carreira</label><span class="somente-impressao jcr-periodo-carreira-txt" style="display: none;">toda a carreira</span></span>`;
+        const titulo = window.LMReportUtils.descricaoPeriodo(carreira ? null : anos, anoAtual);
+        return `<span class="lm-periodo${carreira ? ' carreira' : ''}" title="${this._esc(titulo)}">Período (anos): <input type="number" id="${id}" value="${this._esc(String(anos))}" min="0" style="width: 50px; padding: 2px;"${carreira ? ' disabled' : ''}>
+            <label class="no-print" style="cursor: pointer;"><input type="checkbox" id="${id}-carreira"${carreira ? ' checked' : ''}> Toda a carreira</label><span class="somente-impressao lm-periodo-carreira-txt" style="display: none;">toda a carreira</span></span>`;
     },
 
     // Liga um campo de _seletorPeriodoHTML. Nao ha botao Atualizar: o tooltip
@@ -4402,7 +3652,7 @@ window.JCRDBTools = {
     _ligarSeletorPeriodo: function (doc, id, anoAtual, aoMudar) {
         const inp = doc.getElementById(id);
         const chk = doc.getElementById(id + '-carreira');
-        const caixa = inp && typeof inp.closest === 'function' ? inp.closest('.jcr-periodo') : null;
+        const caixa = inp && typeof inp.closest === 'function' ? inp.closest('.lm-periodo') : null;
         const ler = () => {
             const v = parseInt(inp && inp.value, 10);
             const anos = isNaN(v) || v < 0 ? 0 : v;
@@ -4414,7 +3664,7 @@ window.JCRDBTools = {
             if (inp) inp.disabled = p.carreira;
             if (caixa) {
                 caixa.classList.toggle('carreira', p.carreira);
-                caixa.title = window.JCRReportUtils.descricaoPeriodo(p.valor, anoAtual);
+                caixa.title = window.LMReportUtils.descricaoPeriodo(p.valor, anoAtual);
             }
         };
         const disparar = this._comAtraso(aoMudar);
@@ -4515,11 +3765,11 @@ window.JCRDBTools = {
         (Array.isArray(blocos) ? blocos : []).forEach(bloco => {
             html += `
             <div style="margin-bottom: 15px;">
-                <div class="jcr-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
+                <div class="lm-bloco-header" style="background: #e0e0e0; padding: 6px 12px; cursor: pointer; font-weight: bold; border-radius: 4px; display: flex; justify-content: space-between; border: 1px solid #ccc;">
                     <span>${this._esc(bloco.titulo)}</span>
                     <span><span style="font-weight: normal; color: #555; margin-right: 10px;">${bloco.total} orientação(ões)</span><span class="y-icon">▾</span></span>
                 </div>
-                <div class="jcr-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
+                <div class="lm-bloco-content" style="padding: 12px; border: 1px solid #ccc; border-top: none; background: #fff; display: block; border-radius: 0 0 4px 4px;">`;
 
             bloco.grupos.forEach(grupo => {
                 html += `<div style="margin-bottom: 12px;">
@@ -4533,7 +3783,7 @@ window.JCRDBTools = {
                         <td style="${celula} color: #555;">${this._esc(o.instituicao)}</td>
                         <td style="${celula} text-align: center; white-space: nowrap;">${o.ano || ''}</td>
                         <td style="${celula} color: #555; white-space: nowrap;">${this._esc(o.tipo)}</td>
-                        <td style="${celula} color: #555;">${this._esc(window.JCRReportUtils.textoDeOrientadores(o.orientadores))}</td>
+                        <td style="${celula} color: #555;">${this._esc(window.LMReportUtils.textoDeOrientadores(o.orientadores))}</td>
                     </tr>`;
                 });
                 html += `</tbody></table></div>`;
@@ -4549,7 +3799,7 @@ window.JCRDBTools = {
     // em fila (2 por vez), para não sobrecarregar o serviço.
     exportarLattesCompleto: async function (janela, cvs, rotulo, btn) {
         const LX = (janela && janela.LattesMetricsXml) || window.LattesMetricsXml;
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         if (!LX || !RU) return;
         const lista = (cvs || []).filter(Boolean);
         const comId = lista.filter(cv => LX.idValido(cv.lattesId));
@@ -4598,9 +3848,9 @@ window.JCRDBTools = {
 
     // ===== Autoavaliação e avaliação de PPG =====
     // Valores de autoavaliação de um CV nos dois quadriênios (anterior completo e
-    // atual em curso), por indicador de JCRReportUtils.INDICADORES_AVALIACAO.
+    // atual em curso), por indicador de LMReportUtils.INDICADORES_AVALIACAO.
     _valoresQuadrienios: function (cv, alto, baixo, hoje) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const qAtual = RU.quadrienioDe(hoje.getFullYear());
         const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
         const h = this._indicadoresMembro(cv, null, hoje.getFullYear(), alto, baixo).hWos;
@@ -4615,7 +3865,7 @@ window.JCRDBTools = {
     // guarda só o JCR: Qualis/quartil e discentes saem de uma cópia recalculada,
     // para não gravar nada no registro. Guardado por objeto.
     _valoresDePar: function (cv, alto, baixo, hoje) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         this._cachePares = this._cachePares || new WeakMap();
         const qAtual = RU.quadrienioDe(hoje.getFullYear());
         const anos = RU.anosDoQuadrienio(qAtual, hoje);
@@ -4632,12 +3882,12 @@ window.JCRDBTools = {
         return v;
     },
 
-    // Dados do cartão de autoavaliação (formato de JCRReportUtils.autoavaliacaoHTML).
+    // Dados do cartão de autoavaliação (formato de LMReportUtils.autoavaliacaoHTML).
     // Individual: o CV contra a referência e contra os pares (banco ou um grupo).
     // Grupo: a média por docente permanente (ou por membro, sem categorias) e
     // quantos docentes atingem a referência.
     _dadosAutoavaliacao: function (cvData, db, aval, alto, baixo, hoje = new Date()) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const qAtual = RU.quadrienioDe(hoje.getFullYear());
         const anosAtual = RU.anosDoQuadrienio(qAtual, hoje);
         // A referência ativa é escolhida no fim, quando "Meu histórico" já foi calculado.
@@ -4702,7 +3952,7 @@ window.JCRDBTools = {
     // (permanentes, num grupo com categorias; senão todos; ou o próprio CV) nos
     // dois quadriênios.
     _cfgFicha: function (cvData, slug, alto, baixo, hoje = new Date()) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const qAtual = RU.quadrienioDe(hoje.getFullYear());
         const membros = this._membrosAvaliados(cvData);
         let lista = membros || [cvData];
@@ -4727,7 +3977,7 @@ window.JCRDBTools = {
     // permanente, distribuição entre docentes e colaboração. A categoria de cada
     // docente é escolhida aqui mesmo e gravada no banco (cv.idCategorias).
     _ppgHTML: function (cvData, qualQ, aval, alto, baixo, hoje = new Date()) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const id = cvData.grupoId;
         const completos = cvData.groupMembers || [];
         const membros = this._membrosAvaliados(cvData) || [];
@@ -4798,7 +4048,7 @@ window.JCRDBTools = {
             ['Artigos com 2+ docentes do grupo', unicos.length ? Math.round(100 * multi / unicos.length) : '', `${multi} artigos`],
             [`${rotuloBase[0].toUpperCase() + rotuloBase.slice(1)}s sem artigo no quadriênio`, semArtigo.length, semArtigo.map(l => l.m.name).join('; ')]];
         const resumo = `
-            <div class="jcr-resumo" data-titulo="Programa — indicadores ${q.ini}–${q.fim}" data-dados="${this._esc(JSON.stringify(dadosResumo))}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(max(150px, calc((100% - 32px) / 5)), 1fr)); gap: 8px;">
+            <div class="lm-resumo" data-titulo="Programa — indicadores ${q.ini}–${q.fim}" data-dados="${this._esc(JSON.stringify(dadosResumo))}" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(max(150px, calc((100% - 32px) / 5)), 1fr)); gap: 8px;">
                 ${card('Corpo docente', `${perm.length} perm.`, `${colab.length} colab. · ${visit.length} visit.${sem.length ? ` · <b>${sem.length} sem categoria</b>` : ''}`, totalCat ? `${pct(perm.length, totalCat)} do corpo docente categorizado é permanente` : 'Defina as categorias na tabela abaixo')}
                 ${card('Artigos do programa', unicos.length, `${fmt(unicos.length / anos)} por ano${comPerm !== null ? ` · ${pct(comPerm, unicos.length)} com DP` : ''}`, 'Artigos sem repetição (mesmo DOI ou título e ano) assinados por membros do grupo no quadriênio')}
                 ${card(`Artigos / ${perm.length ? 'DP' : 'membro'} / ano`, fmt(media(l => l.v.artigosAno)), `mediana ${fmt(mediana(l => l.v.artigosAno))}`)}
@@ -4838,7 +4088,7 @@ window.JCRDBTools = {
             ? `<div style="background: #FFF8E1; border: 1px solid #FFE082; border-radius: 8px; padding: 8px 12px; font-size: 0.9em; color: #6D4C41;">${sem.length} membro(s) sem categoria. Defina Permanente, Colaborador ou Visitante na coluna “Categoria”: os indicadores por docente permanente e a autoavaliação do grupo passam a usar só os permanentes.</div>`
             : '';
         return `
-            <div class="jcr-aval-barra no-print" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 0.85em; color: #555; margin-bottom: 8px;">
+            <div class="lm-aval-barra no-print" style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 0.85em; color: #555; margin-bottom: 8px;">
                 <label>Quadriênio <select id="ppg-quad">
                     <option value="atual"${anterior ? '' : ' selected'}>${qAtual.ini}–${qAtual.fim} (atual, ${fmt(RU.anosDoQuadrienio(qAtual, hoje))} anos)</option>
                     <option value="anterior"${anterior ? ' selected' : ''}>${qAtual.ini - 4}–${qAtual.fim - 4} (anterior)</option>
@@ -4851,7 +4101,7 @@ window.JCRDBTools = {
     // Linhas de planilha das publicações e das orientações do relatório (as listas
     // da tela são texto, não tabela).
     _planilhaPublicacoes: function (pubs) {
-        const RU = window.JCRReportUtils;
+        const RU = window.LMReportUtils;
         const n = (v) => { const x = parseInt(v, 10); return isNaN(x) ? '' : x; };
         return [['Ano', 'Título', 'Periódico', 'ISSN', 'JCR', 'Qualis', 'Quartil SJR', 'Citações WoS', 'Citações Scopus', 'Posição na autoria', 'Nº de autores', 'Com discente/egresso', 'DOI', 'Referência']]
             .concat((pubs || []).slice().sort((a, b) => (n(b.year) || 0) - (n(a.year) || 0)).map(p => [
@@ -4874,12 +4124,12 @@ window.JCRDBTools = {
         const publications = cvData.publications || [];
         // Qualis, SJR e OpenAlex saem sempre da base atual, pelo ISSN: registros
         // gravados antes (inclusive com os valores estimados da v1.9.0) se corrigem.
-        window.JCRReportUtils.atualizarMetricas(publications);
-        (cvData.groupMembers || []).forEach(m => window.JCRReportUtils.atualizarMetricas(m && m.publications));
+        window.LMReportUtils.atualizarMetricas(publications);
+        (cvData.groupMembers || []).forEach(m => window.LMReportUtils.atualizarMetricas(m && m.publications));
         // Discentes/egressos entre os coautores, contra as orientações deste relatório
         // (num grupo, as de todos os membros). Cada membro, contra as suas.
-        window.JCRReportUtils.marcarDiscentes(publications, (cvData.supervisions || {}).raw);
-        (cvData.groupMembers || []).forEach(m => m && window.JCRReportUtils.marcarDiscentes(m.publications, (m.supervisions || {}).raw));
+        window.LMReportUtils.marcarDiscentes(publications, (cvData.supervisions || {}).raw);
+        (cvData.groupMembers || []).forEach(m => m && window.LMReportUtils.marcarDiscentes(m.publications, (m.supervisions || {}).raw));
         const rawPatents = cvData.rawPatents || [];
         const rawEvents = cvData.rawEvents || [];
         const supervisions = cvData.supervisions || {};
@@ -5503,17 +4753,17 @@ window.JCRDBTools = {
                     <div id="proc-header-actions" class="no-print" style="flex: 0 0 320px; width: 320px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: flex-end;">
                         ${procNavHTML}
                         ${hasGroupCvs ? `<button id="btn-report-opcoes" class="btn no-print" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>` : ''}
-                        <span class="jcr-exportar-relatorio no-print" style="position: relative; display: inline-block;">
+                        <span class="lm-exportar-relatorio no-print" style="position: relative; display: inline-block;">
                             <button id="btn-export-menu" class="btn no-print" title="Exportar o relatório inteiro: Excel, dados para análise, Markdown ou HTML">⤓ Exportar ▾</button>
                             <div id="menu-export-relatorio" class="no-print" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; min-width: 270px; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15); padding: 4px; text-align: left;">
-                                <button id="btn-export-xlsx" class="jcr-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
-                                <button id="btn-export-dados" class="jcr-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
-                                <button id="btn-export-md" class="jcr-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
-                                <button id="btn-export-html" class="jcr-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
+                                <button id="btn-export-xlsx" class="lm-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
+                                <button id="btn-export-dados" class="lm-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
+                                <button id="btn-export-md" class="lm-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
+                                <button id="btn-export-html" class="lm-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
                             </div>
                         </span>
                         <button id="btn-print-report" class="btn" title="Imprime ou salva em PDF">🖨️ Imprimir / PDF</button>
-                        <button id="btn-back-proc-db" class="btn jcr-btn-primario">⬅️ Voltar às Propostas</button>
+                        <button id="btn-back-proc-db" class="btn lm-btn-primario">⬅️ Voltar às Propostas</button>
                         ${prioridadeHTML}
                     </div>
                 </div>
@@ -5533,8 +4783,8 @@ window.JCRDBTools = {
         const currentYear = new Date().getFullYear();
         // Limiares, periodo customizado, rank, cores e filtros sao as opcoes globais da
         // extensao (as mesmas do CV Lattes), e nao mais os limiares gravados em cada CV.
-        const opcoesG = window.JCRReportUtils.opcoesEfetivas(this.opcoesGlobais);
-        window.JCRReportUtils.aplicarCores(opcoesG.cores);
+        const opcoesG = window.LMReportUtils.opcoesEfetivas(this.opcoesGlobais);
+        window.LMReportUtils.aplicarCores(opcoesG.cores);
         if (!this.reportState) {
             this.reportState = {
                 highJcr: opcoesG.highJcr,
@@ -5591,12 +4841,12 @@ window.JCRDBTools = {
         const filteredPublications = this._filtrarPublicacoes(publications, state);
 
         // Recalculate stats for the report
-        const stats = window.JCRReportUtils.calculateReportStats(
+        const stats = window.LMReportUtils.calculateReportStats(
             filteredPublications, rawPatents, rawEvents, supervisions, declaredCitations,
             currentYear, state.customYears, startYearRecent, startYearLast10, startYearCustom, state.highJcr, state.lowJcr, targetRank
         );
 
-        const COLORS = window.JCRReportUtils.COLORS;
+        const COLORS = window.LMReportUtils.COLORS;
         
         const minYear = stats.minYear;
         const maxYear = stats.maxYear;
@@ -5640,7 +4890,7 @@ window.JCRDBTools = {
             <div style="padding: 4px 0 14px; border-bottom: 2px solid #ddd; margin-bottom: 8px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
                     <div>
-                        <h2 data-jcr-mascote style="margin: 0; color: ${COLORS.footerText};">Relatório: ${this._esc(cvData.name)}${cvData._periodoNoGrupo ? ` <span style="font-size: 0.6em; font-weight: normal; color: #666;" title="Aberto a partir do relatório do grupo: só a produção do período de participação">(no grupo: ${this._esc(this._textoPeriodoNoGrupo(cvData._periodoNoGrupo))})</span>` : ''}</h2>
+                        <h2 data-lm-mascote style="margin: 0; color: ${COLORS.footerText};">Relatório: ${this._esc(cvData.name)}${cvData._periodoNoGrupo ? ` <span style="font-size: 0.6em; font-weight: normal; color: #666;" title="Aberto a partir do relatório do grupo: só a produção do período de participação">(no grupo: ${this._esc(this._textoPeriodoNoGrupo(cvData._periodoNoGrupo))})</span>` : ''}</h2>
                         <div style="margin-top: 4px; color: #666; font-size: 0.85em;">
                             ${(cvData.name.startsWith('Grupo:') || !cvData.lattesId) ? '' : `ID Lattes: <a href="http://lattes.cnpq.br/${this._esc(cvData.lattesId)}" target="_blank" style="color: #1565C0; text-decoration: none;">${this._esc(cvData.lattesId)}</a> &nbsp;&middot;&nbsp; `}Sincronizado em: ${new Date(cvData.dateAdded).toLocaleDateString()}
                         </div>
@@ -5648,17 +4898,17 @@ window.JCRDBTools = {
                     <div>
                         ${navButtonsHTML}
                         <button id="btn-report-opcoes" class="btn no-print" title="Opções: limiares de JCR, período customizado, rank do autor, cores e filtros (valem também no CV Lattes)">⚙️</button>
-                        <span class="jcr-exportar-relatorio no-print" style="position: relative; display: inline-block;">
+                        <span class="lm-exportar-relatorio no-print" style="position: relative; display: inline-block;">
                             <button id="btn-export-menu" class="btn no-print" title="Exportar o relatório inteiro: Excel, dados para análise, Markdown ou HTML">⤓ Exportar ▾</button>
                             <div id="menu-export-relatorio" class="no-print" style="display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 1000; min-width: 270px; background: #fff; border: 1px solid #ddd; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,0.15); padding: 4px; text-align: left;">
-                                <button id="btn-export-xlsx" class="jcr-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
-                                <button id="btn-export-dados" class="jcr-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
-                                <button id="btn-export-md" class="jcr-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
-                                <button id="btn-export-html" class="jcr-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
+                                <button id="btn-export-xlsx" class="lm-item-exportar" type="button"><strong>Excel (.xlsx)</strong><span>uma aba por tabela e gráfico, mais as listas</span></button>
+                                <button id="btn-export-dados" class="lm-item-exportar" type="button"><strong>Dados para análise (.zip)</strong><span>um CSV por tabela para pandas, R ou Colab</span></button>
+                                <button id="btn-export-md" class="lm-item-exportar" type="button"><strong>Markdown (.md)</strong><span>texto e tabelas, para usar com IA</span></button>
+                                <button id="btn-export-html" class="lm-item-exportar" type="button"><strong>HTML</strong><span>abre em qualquer navegador, sem a extensão</span></button>
                             </div>
                         </span>
                         <button id="btn-print-report" class="btn" title="Imprime ou salva em PDF (escolha &quot;Salvar como PDF&quot; no destino). Todas as seções entram, com tabelas e listas em toda a extensão">🖨️ Imprimir / PDF</button>
-                        <button id="btn-back-db" class="btn jcr-btn-primario">⬅️ Voltar</button>
+                        <button id="btn-back-db" class="btn lm-btn-primario">⬅️ Voltar</button>
                     </div>
                 </div>
             </div>
@@ -5677,38 +4927,38 @@ window.JCRDBTools = {
         const reportFiltersHTML = `
             <div id="print-filters-summary" style="display: none; color: #555; font-size: 0.85em; margin: 8px 0; padding: 6px 10px; border: 1px solid #ddd; border-radius: 4px;">${printFiltersSummary}</div>
 
-            ${window.JCRReportUtils.dialogoOpcoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio })}
+            ${window.LMReportUtils.dialogoOpcoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio })}
         `;
         // Limiares, faixas, autoria e período: no topo do bloco Publicações.
-        const controlesPubHTML = window.JCRReportUtils.controlesPublicacoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio });
+        const controlesPubHTML = window.LMReportUtils.controlesPublicacoesHTML({ ids: this.IDS_OPCOES_RELATORIO, o: opcoesDoRelatorio });
 
         // Mesmo componente do painel do CV (report_utils.tabelaPublicacoesHTML).
-        const tableHTML = window.JCRReportUtils.tabelaPublicacoesHTML(stats,
+        const tableHTML = window.LMReportUtils.tabelaPublicacoesHTML(stats,
             { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent },
             `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`,
             { alto: state.highJcr, baixo: state.lowJcr, rank: targetRank, titulo: 'JCR: fator de impacto e autoria' });
         // Uma tabela no mesmo formato para cada indicador de periódico (Qualis, SJR, OpenAlex).
-        const tabelasIndicadoresHTML = window.JCRReportUtils.tabelasPorIndicadorHTML(filteredPublications,
+        const tabelasIndicadoresHTML = window.LMReportUtils.tabelasPorIndicadorHTML(filteredPublications,
             { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent, custom: startYearCustom },
             `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom} - ${maxYear})`,
             state.highJcr, state.lowJcr)
             // Destaques: artigos que batem o critério de cada métrica, no quadriênio e por ano.
-            + window.JCRReportUtils.destaquesHTML(filteredPublications, { alto: state.highJcr, anoAtual: currentYear, metricas: opcoesDoRelatorio.metricas });
+            + window.LMReportUtils.destaquesHTML(filteredPublications, { alto: state.highJcr, anoAtual: currentYear, metricas: opcoesDoRelatorio.metricas });
 
         const isGroup = cvData.name.startsWith('Grupo:');
-        const citationTableHTML = window.JCRReportUtils.generateCitationTableHTML(stats);
+        const citationTableHTML = window.LMReportUtils.generateCitationTableHTML(stats);
         const ridTableHTML = (cvData.ridStats && cvData.researcherIdLink && !isGroup) ? 
-            window.JCRReportUtils.generateRidTableHTML(cvData.ridStats, cvData.researcherIdLink, this.isUnlocked) : '';
+            window.LMReportUtils.generateRidTableHTML(cvData.ridStats, cvData.researcherIdLink, this.isUnlocked) : '';
         // Cada uma é o único conteúdo da sua seção, que já tem o título.
-        const supervisionTableHTML = window.JCRReportUtils.generateSupervisionTableHTML(stats, state.customYears, { semTitulo: true });
-        const patentTableHTML = window.JCRReportUtils.generatePatentTableHTML(stats, state.customYears, { semTitulo: true });
-        const eventTableHTML = window.JCRReportUtils.generateEventTableHTML(stats, state.customYears, { semTitulo: true });
+        const supervisionTableHTML = window.LMReportUtils.generateSupervisionTableHTML(stats, state.customYears, { semTitulo: true });
+        const patentTableHTML = window.LMReportUtils.generatePatentTableHTML(stats, state.customYears, { semTitulo: true });
+        const eventTableHTML = window.LMReportUtils.generateEventTableHTML(stats, state.customYears, { semTitulo: true });
 
-        const histogramHTML = window.JCRReportUtils.generateHistogramHTML(filteredPublications, state.highJcr, state.lowJcr);
-        const papersPerYearHTML = window.JCRReportUtils.generatePapersPerYearGraphHTML(filteredPublications, state.highJcr, state.lowJcr);
-        const authorRankHistogramHTML = window.JCRReportUtils.generateAuthorRankHistogramHTML(filteredPublications, state.highJcr, state.lowJcr, state.showAuthorLast, state.showAuthorGc);
-        const supervisionsPerYearHTML = window.JCRReportUtils.generateSupervisionsPerYearGraphHTML(supervisions);
-        const executiveSummaryHTML = window.JCRReportUtils.generateExecutiveSummaryHTML(stats, filteredPublications.length, { rotulos: {
+        const histogramHTML = window.LMReportUtils.generateHistogramHTML(filteredPublications, state.highJcr, state.lowJcr);
+        const papersPerYearHTML = window.LMReportUtils.generatePapersPerYearGraphHTML(filteredPublications, state.highJcr, state.lowJcr);
+        const authorRankHistogramHTML = window.LMReportUtils.generateAuthorRankHistogramHTML(filteredPublications, state.highJcr, state.lowJcr, state.showAuthorLast, state.showAuthorGc);
+        const supervisionsPerYearHTML = window.LMReportUtils.generateSupervisionsPerYearGraphHTML(supervisions);
+        const executiveSummaryHTML = window.LMReportUtils.generateExecutiveSummaryHTML(stats, filteredPublications.length, { rotulos: {
             all: `Toda a carreira (${minYear}–${maxYear})`, last10: `10 anos (${startYearLast10}–${maxYear})`,
             recent: `5 anos (${startYearRecent}–${maxYear})`,
             custom: `${state.customYears} ${state.customYears == 1 ? 'ano' : 'anos'} (${startYearCustom}–${maxYear})` } });
@@ -5724,7 +4974,7 @@ window.JCRDBTools = {
                     <div class="collapsible-header">
                         <div style="display: flex; align-items: center; gap: 15px;">
                             <h3 style="margin: 0; white-space: nowrap;">Membros do Grupo</h3>
-                            <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                            <div class="lm-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                 ${this._seletorPeriodoHTML('inp-membros-anos', state.membrosAnos !== undefined ? state.membrosAnos : 5, state.membrosCarreira === true, currentYear)}
                                 <button id="btn-membros-xlsx" class="no-print btn" title="Exportar a tabela para Excel (.xlsx)" style="padding: 2px 8px;">📥 Excel</button>
                             </div>
@@ -5732,7 +4982,7 @@ window.JCRDBTools = {
                         <span class="toggle-icon">▾</span>
                     </div>
                     <div class="collapsible-content" style="padding: 0;">
-                        <div id="membros-container" class="jcr-redimensionavel" style="overflow: auto; max-height: 500px; resize: vertical; border: 1px solid #ddd; border-radius: 8px; background: #fff;">
+                        <div id="membros-container" class="lm-redimensionavel" style="overflow: auto; max-height: 500px; resize: vertical; border: 1px solid #ddd; border-radius: 8px; background: #fff;">
                             <div style="color: #777; text-align: center; padding: 10px;">Carregando...</div>
                         </div>
                     </div>
@@ -5750,7 +5000,7 @@ window.JCRDBTools = {
                         <div class="collapsible-header" id="header-coautoria" data-collapse-key="matriz-de-coautoria">
                             <div style="display: flex; align-items: center; gap: 15px;">
                                 <h3 style="margin: 0; white-space: nowrap;">Matriz de Coautoria</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <div class="lm-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                     ${this._seletorPeriodoHTML('inp-coautoria-anos', state.coautoriaAnos !== undefined ? state.coautoriaAnos : 5, state.coautoriaCarreira !== false, currentYear)}
                                 </div>
                             </div>
@@ -5794,7 +5044,7 @@ window.JCRDBTools = {
         // que já existiam; capítulo sem conteúdo some e a numeração se ajusta. Os ids
         // e o comportamento de cada seção não mudaram.
         // Programas de pós-graduação em que orienta (só no relatório individual).
-        const programasHTML = isGroup ? '' : window.JCRReportUtils.programasHTML(rawSupervisions, currentYear);
+        const programasHTML = isGroup ? '' : window.LMReportUtils.programasHTML(rawSupervisions, currentYear);
         const secResumo = (filteredPublications.length > 0 || programasHTML) ? `
                     <div class="collapsible-section" id="sec-resumo">
                         <div class="collapsible-header">
@@ -5804,7 +5054,7 @@ window.JCRDBTools = {
                         <div class="collapsible-content">
                             ${programasHTML ? `<div style="margin-bottom: 10px;">${programasHTML}</div>` : ''}
                             ${filteredPublications.length > 0 ? `${executiveSummaryHTML}
-                            <div style="color: #888; font-size: 0.8em; margin-top: 8px;">${window.JCRReportUtils.textoFontes()}</div>` : ''}
+                            <div style="color: #888; font-size: 0.8em; margin-top: 8px;">${window.LMReportUtils.textoFontes()}</div>` : ''}
                         </div>
                     </div>` : '';
         const temAutoavaliacao = hasGroupCvs && cvData._fonte !== 'producoes' && (filteredPublications.length > 0 || rawSupervisions.length > 0);
@@ -5820,7 +5070,7 @@ window.JCRDBTools = {
                     </div>`;
         // Ficha da área CAPES: capítulo próprio, logo depois da visão geral, para não
         // ficar escondida no fim da autoavaliação.
-        const temFichaCapes = !!window.JCRReportUtils.fichasCapes() && cvData._fonte !== 'producoes'
+        const temFichaCapes = !!window.LMReportUtils.fichasCapes() && cvData._fonte !== 'producoes'
             && (filteredPublications.length > 0 || rawSupervisions.length > 0);
         const secFichaCapes = !temFichaCapes ? '' : `
                     <div class="collapsible-section" id="sec-ficha-capes">
@@ -5864,7 +5114,7 @@ window.JCRDBTools = {
                         </div>
                         <div class="collapsible-content">
                             ${ridTableHTML}
-                            ${!isGroup ? window.JCRReportUtils.generateHAbertosTableHTML(cvData.hAbertos) : ''}
+                            ${!isGroup ? window.LMReportUtils.generateHAbertosTableHTML(cvData.hAbertos) : ''}
                             ${citationTableHTML}
                         </div>
                     </div>` : ''}`;
@@ -5907,8 +5157,8 @@ window.JCRDBTools = {
                         </div>
                         <div class="collapsible-content">
                             <div style="display: flex; flex-direction: column; gap: 12px;">
-                                ${window.JCRReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
-                                ${window.JCRReportUtils.gradeHTML([histogramHTML, papersPerYearHTML, authorRankHistogramHTML], 300)}
+                                ${window.LMReportUtils.generateQuadrienioTableHTML(filteredPublications, supervisions, rawPatents)}
+                                ${window.LMReportUtils.gradeHTML([histogramHTML, papersPerYearHTML, authorRankHistogramHTML], 300)}
                             </div>
                         </div>
                     </div>` : ''}`;
@@ -5917,7 +5167,7 @@ window.JCRDBTools = {
                         <div class="collapsible-header" id="header-pub-list">
                             <div style="display: flex; align-items: center; gap: 15px;">
                                 <h3 style="margin: 0; white-space: nowrap;">Lista de Publicações</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <div class="lm-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                     ${this._seletorPeriodoHTML('inp-pub-list-years', state.pubListYears !== undefined ? state.pubListYears : 5, state.pubListCarreira === true, currentYear)}
                                     <span class="no-print">Ordem: <select id="sel-pub-list-ordem" style="padding: 2px;" title="Sempre do maior para o menor">
                                         <option value="ano" ${state.pubListOrdem !== 'jcr' && state.pubListOrdem !== 'citacoes' ? 'selected' : ''}>Ano</option>
@@ -5936,7 +5186,7 @@ window.JCRDBTools = {
                             <span class="toggle-icon">▸</span>
                         </div>
                         <div class="collapsible-content" style="display: none;" id="content-pub-list">
-                            <div id="pub-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
+                            <div id="pub-list-container" class="lm-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
                                 <div style="color: #777; text-align: center;">Carregando...</div>
                             </div>
                         </div>
@@ -5946,7 +5196,7 @@ window.JCRDBTools = {
                         <div class="collapsible-header" id="header-sup-list">
                             <div style="display: flex; align-items: center; gap: 15px;">
                                 <h3 style="margin: 0; white-space: nowrap;">Lista de Orientações</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                <div class="lm-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
                                     ${this._seletorPeriodoHTML('inp-sup-list-years', state.supListYears !== undefined ? state.supListYears : 5, state.supListCarreira === true, currentYear)}
                                     <span class="no-print">Ordem: <select id="sel-sup-list-ordem" style="padding: 2px;">
                                         <option value="ano" ${state.supListOrdem !== 'categoria' ? 'selected' : ''}>Ano / Categoria</option>
@@ -5958,7 +5208,7 @@ window.JCRDBTools = {
                             <span class="toggle-icon">▸</span>
                         </div>
                         <div class="collapsible-content" style="display: none;" id="content-sup-list">
-                            <div id="sup-list-container" class="jcr-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
+                            <div id="sup-list-container" class="lm-redimensionavel" style="max-height: 500px; overflow-y: auto; resize: vertical; padding: 12px; border: 1px solid #ddd; background: #fff; border-radius: 8px;">
                                 <div style="color: #777; text-align: center;">Carregando...</div>
                             </div>
                         </div>
@@ -5968,7 +5218,7 @@ window.JCRDBTools = {
                         <div class="collapsible-header" id="header-journal-list">
                             <div style="display: flex; align-items: center; gap: 15px;">
                                 <h3 style="margin: 0; white-space: nowrap;">Publicações por Periódico</h3>
-                                <div class="jcr-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px;">
+                                <div class="lm-stop-propagation" style="font-size: 0.8em; font-weight: normal; margin-top: 2px;">
                                     ${this._seletorPeriodoHTML('inp-journal-years', state.journalYears !== undefined ? state.journalYears : 5, state.journalCarreira === true, currentYear)}
                                     &nbsp;Mín. artigos: <input type="number" id="inp-journal-min-papers" value="${state.minJournalPapers !== undefined ? state.minJournalPapers : 1}" min="1" style="width: 40px; padding: 2px;">
                                 </div>
@@ -5991,13 +5241,13 @@ window.JCRDBTools = {
             { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível', html: secOrientacoes },
             { titulo: 'Inovação e difusão', pergunta: 'Patentes, registros e participação em eventos', html: secPatentes + secEventos },
             { titulo: 'Equipe e rede', pergunta: 'Quem faz parte, como a produção se distribui e quem colabora com quem', html: secPpg + membersTableHTML + matrizCoautoriaHTML },
-            { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com estes dados', html: publications.length || rawSupervisions.length ? '<div id="jcr-graficos-pessoais"></div>' : '' },
+            { titulo: 'Seus gráficos', pergunta: 'Monte os gráficos que quiser com estes dados', html: publications.length || rawSupervisions.length ? '<div id="lm-graficos-pessoais"></div>' : '' },
             { titulo: 'Detalhes', pergunta: 'As listas completas, para conferir e copiar', html: secListaPub + secListaSup + secPeriodicos }
         ].filter(c => c.html && String(c.html).trim());
-        const capitulosHTML = (capitulos.length > 1 ? `<nav class="jcr-sumario no-print">${capitulos.map((c, i) => `<a href="#cap-${i + 1}">${i + 1}. ${c.titulo}</a>`).join('')}</nav>` : '')
+        const capitulosHTML = (capitulos.length > 1 ? `<nav class="lm-sumario no-print">${capitulos.map((c, i) => `<a href="#cap-${i + 1}">${i + 1}. ${c.titulo}</a>`).join('')}</nav>` : '')
             + capitulos.map((c, i) => `
-                    <section class="jcr-capitulo-bloco" id="cap-${i + 1}">
-                        <div class="jcr-capitulo"><span class="jcr-capitulo-num">${i + 1}</span><div><div class="jcr-capitulo-titulo">${c.titulo}</div><div class="jcr-capitulo-pergunta">${c.pergunta}</div></div></div>
+                    <section class="lm-capitulo-bloco" id="cap-${i + 1}">
+                        <div class="lm-capitulo"><span class="lm-capitulo-num">${i + 1}</span><div><div class="lm-capitulo-titulo">${c.titulo}</div><div class="lm-capitulo-pergunta">${c.pergunta}</div></div></div>
                         ${c.html}
                     </section>`).join('');
 
@@ -6007,8 +5257,8 @@ window.JCRDBTools = {
             <head>
                 <meta charset="UTF-8">
                 <title>Relatório: ${this._esc(cvData.name)}</title>
-                ${window.JCRReportUtils.estiloPadraoHTML()}
-                ${window.JCRReportUtils.estiloInterfaceHTML()}
+                ${window.LMReportUtils.estiloPadraoHTML()}
+                ${window.LMReportUtils.estiloInterfaceHTML()}
                 <style>
                     body { font-family: Arial, sans-serif; background-color: #f4f4f9; margin: 0; padding: 20px; color: #333; line-height: 1.4; }
                     .container { max-width: 1200px; margin: auto; background: white; padding: 25px; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
@@ -6030,21 +5280,21 @@ window.JCRDBTools = {
                     .collapsible-header:hover h3 { color: #000; }
                     .collapsible-header h3 { margin: 0; font-size: 1.15em; color: #333; }
                     .collapsible-content { padding: 12px 0 0 0; margin-bottom: 8px; }
-                    .collapsible-content > .jcr-tabela:last-child { margin-bottom: 0 !important; }
+                    .collapsible-content > .lm-tabela:last-child { margin-bottom: 0 !important; }
 
                     /* Capítulos: rótulo numerado com a pergunta que o capítulo responde */
-                    .jcr-sumario { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 16px 0 4px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 0.85em; }
-                    .jcr-sumario a { color: #555; text-decoration: none; white-space: nowrap; }
-                    .jcr-sumario a:hover { color: #1565C0; text-decoration: underline; }
-                    .jcr-capitulo { display: flex; align-items: center; gap: 12px; margin: 36px 0 2px; }
-                    .jcr-capitulo-num { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: #333; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 0.95em; }
-                    .jcr-item-exportar { display: block; width: 100%; border: none; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; color: #333; }
-                    .jcr-item-exportar:hover { background: #f4f5f7; }
-                    .jcr-item-exportar span { display: block; font-size: 11.5px; color: #777; margin-top: 1px; }
-                    .jcr-capitulo-titulo { font-size: 1.3em; font-weight: bold; color: #222; letter-spacing: 0.2px; }
-                    .jcr-capitulo-pergunta { color: #777; font-size: 0.9em; }
-                    .jcr-capitulo-bloco > .collapsible-section:first-of-type .collapsible-header { margin-top: 10px; }
-                    .jcr-capitulo-bloco { scroll-margin-top: 10px; }
+                    .lm-sumario { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 16px 0 4px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 8px; font-size: 0.85em; }
+                    .lm-sumario a { color: #555; text-decoration: none; white-space: nowrap; }
+                    .lm-sumario a:hover { color: #1565C0; text-decoration: underline; }
+                    .lm-capitulo { display: flex; align-items: center; gap: 12px; margin: 36px 0 2px; }
+                    .lm-capitulo-num { flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%; background: #333; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; font-size: 0.95em; }
+                    .lm-item-exportar { display: block; width: 100%; border: none; background: none; text-align: left; padding: 7px 10px; border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; color: #333; }
+                    .lm-item-exportar:hover { background: #f4f5f7; }
+                    .lm-item-exportar span { display: block; font-size: 11.5px; color: #777; margin-top: 1px; }
+                    .lm-capitulo-titulo { font-size: 1.3em; font-weight: bold; color: #222; letter-spacing: 0.2px; }
+                    .lm-capitulo-pergunta { color: #777; font-size: 0.9em; }
+                    .lm-capitulo-bloco > .collapsible-section:first-of-type .collapsible-header { margin-top: 10px; }
+                    .lm-capitulo-bloco { scroll-margin-top: 10px; }
 
                     @media print {
                         /* Preserva cores de fundo (barras dos gráficos, faixas JCR) */
@@ -6073,18 +5323,18 @@ window.JCRDBTools = {
                            (o título da coluna DB / Usar, que virou botões de ação) */
                         .somente-impressao { display: inline !important; }
                         /* Período: com "toda a carreira" marcado, o número não vale */
-                        .jcr-periodo.carreira input[type=number] { display: none !important; }
-                        .jcr-periodo:not(.carreira) .jcr-periodo-carreira-txt { display: none !important; }
+                        .lm-periodo.carreira input[type=number] { display: none !important; }
+                        .lm-periodo:not(.carreira) .lm-periodo-carreira-txt { display: none !important; }
 
                         /* Libera contêineres com scroll: imprime o conteúdo completo */
                         .collapsible-content div { max-height: none !important; overflow: visible !important; }
-                        .jcr-redimensionavel { height: auto !important; resize: none !important; }
+                        .lm-redimensionavel { height: auto !important; resize: none !important; }
 
                         /* Quebras de página: não parte linhas nem deixa títulos órfãos */
                         tr, .collapsible-header { break-inside: avoid; page-break-inside: avoid; }
-                        .jcr-capitulo { break-after: avoid; page-break-after: avoid; }
-                        .jcr-grade .jcr-cartao, .jcr-resumo { break-inside: avoid; page-break-inside: avoid; }
-                        .jcr-exportar, .jcr-sumario, .jcr-aval-barra { display: none !important; }
+                        .lm-capitulo { break-after: avoid; page-break-after: avoid; }
+                        .lm-grade .lm-cartao, .lm-resumo { break-inside: avoid; page-break-inside: avoid; }
+                        .lm-exportar, .lm-sumario, .lm-aval-barra { display: none !important; }
                         thead { display: table-header-group; }
 
                         /* Tabelas largas: fonte reduzida para caber na página */
@@ -6160,8 +5410,8 @@ window.JCRDBTools = {
                 if (saveTimeout) clearTimeout(saveTimeout);
                 saveTimeout = setTimeout(async () => {
                     parentGroupData.reviewerNotes = notesTextarea.value;
-                    if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                        await window.JCRDBTools.saveCVs([parentGroupData]);
+                    if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                        await window.LMDBTools.saveCVs([parentGroupData]);
                     }
                     if (notesStatus) {
                         notesStatus.style.display = 'inline-block';
@@ -6346,7 +5596,7 @@ window.JCRDBTools = {
             return new Blob([bytes], { type: mimeType });
         };
 
-        // Hidrata sob demanda os conteúdos pesados guardados em jcr_proc_blob:<processId>.
+        // Hidrata sob demanda os conteúdos pesados guardados em lm_proc_blob:<processId>.
         // Só preenche o que estiver faltando: o relatório é remontado a cada filtro e o
         // objeto da proposta sobrevive entre renders já hidratado.
         let blobsHydrated = false;
@@ -6416,8 +5666,8 @@ window.JCRDBTools = {
 
                             if (res && res.success && res.base64) {
                                 parentGroupData.pdfData = res.base64;
-                                if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                                    await window.JCRDBTools.saveCVs([parentGroupData]);
+                                if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                                    await window.LMDBTools.saveCVs([parentGroupData]);
                                 }
                                 const blob = base64ToBlob(res.base64, 'application/pdf');
                                 const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6455,7 +5705,7 @@ window.JCRDBTools = {
                     // 1. If not directly in parentGroupData, check dedicated piccTools CV storage
                     if (!cvHtmlText && safeLattesId && typeof chrome !== 'undefined' && chrome.storage?.local) {
                         try {
-                            const keys = [`jcr_picc_cv:id:${safeLattesId}`, `jcr_cv:${safeLattesId}`, `jcr_cv:proc:${safeLattesId}`];
+                            const keys = [`lm_picc_cv:id:${safeLattesId}`, `lm_cv:${safeLattesId}`, `lm_cv:proc:${safeLattesId}`];
                             const storageRes = await new Promise(resolve => chrome.storage.local.get(keys, resolve));
                             for (const k of keys) {
                                 if (storageRes && storageRes[k]) {
@@ -6471,7 +5721,7 @@ window.JCRDBTools = {
 
                     // 2. Open Blob URL if HTML is available
                     if (cvHtmlText) {
-                        const fnFormat = window.JCRReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
+                        const fnFormat = window.LMReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
                         const formattedHtml = fnFormat ? fnFormat(cvHtmlText, onlineUrl || 'http://plsql1.cnpq.br/curriculostg/') : cvHtmlText;
                         const blob = new Blob([formattedHtml], { type: 'text/html;charset=utf-8' });
                         const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6493,11 +5743,11 @@ window.JCRDBTools = {
                             btnDocCvCongelado.textContent = (mode === 'offline') ? btnDocCvCongelado.getAttribute('data-offline-label') : btnDocCvCongelado.getAttribute('data-online-label');
 
                             if (res && res.success && res.text) {
-                                const fnFormat = window.JCRReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
+                                const fnFormat = window.LMReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
                                 const formattedHtml = fnFormat ? fnFormat(res.text, onlineUrl) : res.text;
                                 parentGroupData.cvHtml = formattedHtml;
-                                if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                                    await window.JCRDBTools.saveCVs([parentGroupData]);
+                                if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                                    await window.LMDBTools.saveCVs([parentGroupData]);
                                 }
                                 const blob = new Blob([formattedHtml], { type: 'text/html;charset=utf-8' });
                                 const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6523,9 +5773,9 @@ window.JCRDBTools = {
                 radio.addEventListener('change', async () => {
                     if (!radio.checked) return;
                     parentGroupData.fonteRelatorio = radio.value;
-                    if (typeof window !== 'undefined' && window.JCRDBTools
-                        && typeof window.JCRDBTools.saveCVs === 'function') {
-                        await window.JCRDBTools.saveCVs([parentGroupData]);
+                    if (typeof window !== 'undefined' && window.LMDBTools
+                        && typeof window.LMDBTools.saveCVs === 'function') {
+                        await window.LMDBTools.saveCVs([parentGroupData]);
                     }
                     this.renderProcessReport(parentGroupData, newTab, sortedDb);
                 });
@@ -6543,7 +5793,7 @@ window.JCRDBTools = {
                 const offlineFilename = `producoes_${safeProcId}.html`;
 
                 const abrirHtml = (htmlText) => {
-                    const fnFormat = window.JCRReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
+                    const fnFormat = window.LMReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
                     const formatado = fnFormat ? fnFormat(htmlText, onlineUrl || 'http://efomento.cnpq.br/efomento/') : htmlText;
                     const blob = new Blob([formatado], { type: 'text/html;charset=utf-8' });
                     const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6577,7 +5827,7 @@ window.JCRDBTools = {
                     btnDocProducoes.textContent = rotulo;
 
                     if (res && res.success && res.text) {
-                        const fnFormat = window.JCRReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
+                        const fnFormat = window.LMReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
                         const formatado = fnFormat ? fnFormat(res.text, onlineUrl) : res.text;
                         parentGroupData.producoesHtml = formatado;
                         try {
@@ -6607,7 +5857,7 @@ window.JCRDBTools = {
                         const offlineFilename = `parecer_${idx + 1}.html`;
 
                         const abrirHtml = (htmlText) => {
-                            const fnFormat = window.JCRReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
+                            const fnFormat = window.LMReportUtils?.makeSelfContainedHtml || window.makeSelfContainedHtml;
                             const formattedHtml = fnFormat ? fnFormat(htmlText, onlineUrl || 'https://chagas.cnpq.br/chagas/') : htmlText;
                             const blob = new Blob([formattedHtml], { type: 'text/html;charset=utf-8' });
                             const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6719,8 +5969,8 @@ window.JCRDBTools = {
 
                                     if (res && res.success && res.base64) {
                                         att.data = res.base64;
-                                        if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                                            await window.JCRDBTools.saveCVs([parentGroupData]);
+                                        if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                                            await window.LMDBTools.saveCVs([parentGroupData]);
                                         }
                                         const blob = base64ToBlob(res.base64, mimeType);
                                         const blobUrl = newTab.URL ? newTab.URL.createObjectURL(blob) : URL.createObjectURL(blob);
@@ -6791,8 +6041,8 @@ window.JCRDBTools = {
         if (prioSelect && parentGroupData) {
             prioSelect.addEventListener('change', async () => {
                 parentGroupData.prioridade = prioSelect.value;
-                if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                    await window.JCRDBTools.saveCVs([parentGroupData]);
+                if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                    await window.LMDBTools.saveCVs([parentGroupData]);
                 }
                 if (prioStatus) {
                     prioStatus.style.display = 'inline-block';
@@ -6842,7 +6092,7 @@ window.JCRDBTools = {
                 const linhas = this._planilhaMembros(this._membrosAvaliados(cvData), anos, currentYear, state.highJcr, state.lowJcr, state.membrosOrdem);
                 const cols = this._colunasMembros(state.highJcr, state.lowJcr);
                 const col = (i) => String.fromCharCode(65 + i); // a tabela tem menos de 26 colunas
-                const bytes = window.JCRReportUtils.planilhaXlsx(linhas, {
+                const bytes = window.LMReportUtils.planilhaXlsx(linhas, {
                     nomeAba: 'Membros',
                     cabecalho: 2,
                     larguras: cols.map(c => c.chave === 'nome' ? 40 : 12).concat([32]),
@@ -6915,8 +6165,8 @@ window.JCRDBTools = {
                         parentGroupData.excludedCvKeys = parentGroupData.excludedCvKeys.filter(k => k !== memberKey && k !== memberName);
                     }
 
-                    if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                        await window.JCRDBTools.saveCVs([parentGroupData]);
+                    if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                        await window.LMDBTools.saveCVs([parentGroupData]);
                     }
 
                     this.renderProcessReport(parentGroupData, newTab, sortedDb);
@@ -7054,8 +6304,8 @@ window.JCRDBTools = {
             };
 
             const persistir = async () => {
-                if (typeof window !== 'undefined' && window.JCRDBTools && typeof window.JCRDBTools.saveCVs === 'function') {
-                    await window.JCRDBTools.saveCVs([parentGroupData]);
+                if (typeof window !== 'undefined' && window.LMDBTools && typeof window.LMDBTools.saveCVs === 'function') {
+                    await window.LMDBTools.saveCVs([parentGroupData]);
                 }
                 fecharEditor();
                 this.renderProcessReport(parentGroupData, newTab, sortedDb);
@@ -7260,8 +6510,8 @@ window.JCRDBTools = {
                 jcr: { high: state.showHighJcr, mid: state.showMidJcr, low: state.showLowJcr, none: state.showNoJcr },
                 author: { first: state.showAuthorFirst, last: state.showAuthorLast, others: state.showAuthorOthers, gc: state.showAuthorGc }
             };
-            this.opcoesGlobais = window.JCRReportUtils.mesclarOpcoes(this.opcoesGlobais, parcial);
-            window.JCRReportUtils.salvarOpcoes(parcial);
+            this.opcoesGlobais = window.LMReportUtils.mesclarOpcoes(this.opcoesGlobais, parcial);
+            window.LMReportUtils.salvarOpcoes(parcial);
 
             this.renderCVReport(cvData, newTab, sortedDb, parentGroupData);
         };
@@ -7277,11 +6527,11 @@ window.JCRDBTools = {
             const chkEl = doc.getElementById(id);
             if (chkEl) chkEl.addEventListener('change', reRender);
         });
-        window.JCRReportUtils.ligarDialogoOpcoes(doc, this.IDS_OPCOES_RELATORIO);
+        window.LMReportUtils.ligarDialogoOpcoes(doc, this.IDS_OPCOES_RELATORIO);
 
         // Impede que cliques nos controles dentro do cabeçalho colapsável o abram/fechem
         // (antes era onclick="event.stopPropagation()" inline, bloqueado pela CSP em db.html)
-        doc.querySelectorAll('.jcr-stop-propagation').forEach(el => {
+        doc.querySelectorAll('.lm-stop-propagation').forEach(el => {
             el.addEventListener('click', (e) => e.stopPropagation());
         });
 
@@ -7365,7 +6615,7 @@ window.JCRDBTools = {
         // a altura atual vira altura fixa e o teto sai. A altura escolhida fica no
         // estado da aba e volta quando o relatorio e remontado (filtros, periodo).
         if (!state.alturaCaixas) state.alturaCaixas = {};
-        doc.querySelectorAll('.jcr-redimensionavel').forEach(caixa => {
+        doc.querySelectorAll('.lm-redimensionavel').forEach(caixa => {
             const fixar = (altura) => {
                 caixa.style.boxSizing = 'border-box';
                 caixa.style.maxHeight = 'none';
@@ -7452,7 +6702,7 @@ window.JCRDBTools = {
                 return;
             }
 
-            const periodo = window.JCRReportUtils.descricaoPeriodo(anos, currentYear).toLowerCase();
+            const periodo = window.LMReportUtils.descricaoPeriodo(anos, currentYear).toLowerCase();
             const totalPares = (n * (n - 1)) / 2;
 
             // realce do coordenador: linha e coluna dele, para o cruzamento ficar obvio
@@ -7568,7 +6818,7 @@ window.JCRDBTools = {
             state.pubListYears = p.anos;
             state.pubListCarreira = p.carreira;
             state.pubListOrdem = selPubOrdem ? selPubOrdem.value : 'ano';
-            blocosPublicacoes = window.JCRReportUtils.publicacoesAgrupadas(
+            blocosPublicacoes = window.LMReportUtils.publicacoesAgrupadas(
                 filteredPublications, pubYears, currentYear, state.pubListOrdem);
 
             if (blocosPublicacoes.length === 0) {
@@ -7584,16 +6834,16 @@ window.JCRDBTools = {
                 // parte da linha que a versão em texto não consegue levar.
                 const jif = parseFloat(pub.jif) || 0;
                 if (state.showPubListJcr !== false && jif > 0) {
-                    const faixa = window.JCRReportUtils.faixaDeJcr(jif, state.highJcr, state.lowJcr);
-                    const cor = window.JCRReportUtils.COLORS[faixa + 'Jcr'] || '#555';
+                    const faixa = window.LMReportUtils.faixaDeJcr(jif, state.highJcr, state.lowJcr);
+                    const cor = window.LMReportUtils.COLORS[faixa + 'Jcr'] || '#555';
                     extras.push(`<strong style="color: ${cor};">JCR: ${jif.toFixed(3)}</strong>`);
                 }
 
                 // As demais métricas do periódico, com as mesmas cores do painel do CV.
-                // A classe jcr-metrica-* deixa o ⚙ esconder uma métrica sem remontar.
+                // A classe lm-metrica-* deixa o ⚙ esconder uma métrica sem remontar.
                 if (state.showPubListPeriodico !== false) {
-                    const selos = window.JCRReportUtils.metricasDoArtigo(pub).map(s =>
-                        `<span class="${s.chave === 'discente' ? '' : 'jcr-metrica-' + s.chave}" title="${this._esc(s.dica)}" style="background-color: ${s.cor}; color: #fff; padding: 0 5px; border-radius: 3px; font-size: 0.9em; font-weight: 500; white-space: nowrap;">${this._esc(s.texto)}</span>`);
+                    const selos = window.LMReportUtils.metricasDoArtigo(pub).map(s =>
+                        `<span class="${s.chave === 'discente' ? '' : 'lm-metrica-' + s.chave}" title="${this._esc(s.dica)}" style="background-color: ${s.cor}; color: #fff; padding: 0 5px; border-radius: 3px; font-size: 0.9em; font-weight: 500; white-space: nowrap;">${this._esc(s.texto)}</span>`);
                     if (selos.length) extras.push(selos.join(' '));
                 }
 
@@ -7612,7 +6862,7 @@ window.JCRDBTools = {
                 const extraHtml = extras.length > 0
                     ? `<div style="font-size: 0.9em; margin-top: 4px; color: #555;">${extras.join(' | ')}</div>`
                     : '';
-                return `<div style="font-size: 0.95em;"><b>${n}.</b> ${this._esc(window.JCRReportUtils._referenciaLimpa(pub))}</div>${extraHtml}`;
+                return `<div style="font-size: 0.95em;"><b>${n}.</b> ${this._esc(window.LMReportUtils._referenciaLimpa(pub))}</div>${extraHtml}`;
             }, 'publicação(ões)', state.pubListReiniciar === true);
 
             this._ligarBlocosRecolhiveis(pubContainer);
@@ -7655,14 +6905,14 @@ window.JCRDBTools = {
             btnPubCopy.addEventListener('click', async (e) => {
                 e.stopPropagation();
                 if (!isPubListGenerated) generatePubList();
-                const texto = window.JCRReportUtils.publicacoesEmTexto(blocosPublicacoes, {
+                const texto = window.LMReportUtils.publicacoesEmTexto(blocosPublicacoes, {
                     jcr: state.showPubListJcr !== false,
                     periodico: state.showPubListPeriodico !== false,
                     // O ⚙ esconde métricas por CSS (aplicarVisibilidadeMetricas); a cópia
                     // lê o mesmo estilo, para levar só o que está à vista.
                     metricas: (() => {
-                        const css = (doc.getElementById('jcr-metricas-css') || {}).textContent || '';
-                        return { qualis: !css.includes('jcr-metrica-qualis'), sjr: !css.includes('jcr-metrica-sjr'), openalex: !css.includes('jcr-metrica-openalex') };
+                        const css = (doc.getElementById('lm-metricas-css') || {}).textContent || '';
+                        return { qualis: !css.includes('lm-metrica-qualis'), sjr: !css.includes('lm-metrica-sjr'), openalex: !css.includes('lm-metrica-openalex') };
                     })(),
                     doi: state.showPubListDoi !== false,
                     citacoes: state.showPubListCitations !== false,
@@ -7716,7 +6966,7 @@ window.JCRDBTools = {
             state.supListYears = p.anos;
             state.supListCarreira = p.carreira;
             state.supListOrdem = ordem;
-            blocosOrientacoes = window.JCRReportUtils.orientacoesAgrupadas(
+            blocosOrientacoes = window.LMReportUtils.orientacoesAgrupadas(
                 rawSupervisions, anos, currentYear, ordem);
 
             if (blocosOrientacoes.length === 0) {
@@ -7728,7 +6978,7 @@ window.JCRDBTools = {
             // O bloco recolhível é sempre o primeiro nível — o ano ou a categoria,
             // conforme o seletor de ordem.
             supContainer.innerHTML = this._listaEmBlocosHTML(blocosOrientacoes, (o, n) =>
-                `<div style="font-size: 0.95em;"><b>${n}.</b> ${this._esc(window.JCRReportUtils.orientacaoEmLinha(o))}</div>`,
+                `<div style="font-size: 0.95em;"><b>${n}.</b> ${this._esc(window.LMReportUtils.orientacaoEmLinha(o))}</div>`,
                 'orientação(ões)', state.supListReiniciar === true);
 
             this._ligarBlocosRecolhiveis(supContainer);
@@ -7772,7 +7022,7 @@ window.JCRDBTools = {
             btnSupCopy.addEventListener('click', async (e) => {
                 e.stopPropagation();
                 if (!isSupListGenerated) generateSupList();
-                const texto = window.JCRReportUtils.orientacoesEmTexto(blocosOrientacoes, {
+                const texto = window.LMReportUtils.orientacoesEmTexto(blocosOrientacoes, {
                     numerar: state.supListNumerar === true,
                     reiniciar: state.supListReiniciar === true
                 });
@@ -7841,7 +7091,7 @@ window.JCRDBTools = {
             state.journalYears = p.anos;
             state.journalCarreira = p.carreira;
             state.minJournalPapers = isNaN(minP) || minP < 1 ? 1 : minP;
-            journalContainer.innerHTML = window.JCRReportUtils.generateJournalTableHTML(
+            journalContainer.innerHTML = window.LMReportUtils.generateJournalTableHTML(
                 filteredPublications, p.valor, state.minJournalPapers,
                 currentYear, state.highJcr, state.lowJcr
             );
@@ -7898,7 +7148,7 @@ window.JCRDBTools = {
         });
 
         // ---- Exportação: botão ⤓ em cada cartão e seção; relatório inteiro em XLSX e HTML ----
-        const RUx = window.JCRReportUtils;
+        const RUx = window.LMReportUtils;
         const containerRel = doc.querySelector('.container');
         // seção recolhida (e as geradas só ao abrir): abre antes de exportar
         const abrirParaExportar = async (alvo) => {
@@ -7918,7 +7168,7 @@ window.JCRDBTools = {
         RUx.ligarMascote(doc);
         RUx.ligarAlternancias(doc);
         // "Seus gráficos": os mesmos do painel do CV, com os dados filtrados do relatório.
-        RUx.ligarCriadorDeGraficos(doc.getElementById('jcr-graficos-pessoais'), {
+        RUx.ligarCriadorDeGraficos(doc.getElementById('lm-graficos-pessoais'), {
             publications: filteredPublications, supervisions: rawSupervisions, patents: rawPatents, events: rawEvents,
             alto: state.highJcr, baixo: state.lowJcr, anoAtual: currentYear
         });
@@ -7960,7 +7210,7 @@ window.JCRDBTools = {
         });
         doc.addEventListener('click', (e) => {
             const m = doc.getElementById('menu-export-relatorio');
-            if (m && m.style.display !== 'none' && !e.target.closest('.jcr-exportar-relatorio')) m.style.display = 'none';
+            if (m && m.style.display !== 'none' && !e.target.closest('.lm-exportar-relatorio')) m.style.display = 'none';
         });
         ligar('btn-export-xlsx', exportar('a planilha', () => {
             RUx.baixarArquivo(doc, nomeBase + '.xlsx', RUx.pastaDoRelatorio(containerRel, extrasDoRelatorio(), sobreDoRelatorio()), RUx.MIME_XLSX);
@@ -8086,7 +7336,7 @@ window.JCRDBTools = {
         desenharPpg();
         desenharAutoavaliacao();
         // ligar/desligar a IA ou trocar a chave no ⚙ redesenha o cartão da análise
-        if (newTab && typeof newTab.addEventListener === 'function') newTab.addEventListener('jcr-ia-mudou', () => { desenharAutoavaliacao(); });
+        if (newTab && typeof newTab.addEventListener === 'function') newTab.addEventListener('lm-ia-mudou', () => { desenharAutoavaliacao(); });
 
         const backBtn = doc.getElementById('btn-back-db');
         if (backBtn) {
@@ -8146,7 +7396,7 @@ window.JCRDBTools = {
     },
 
     // Campo em que o backup carrega os conteudos que moram fora do registro
-    // (jcr_proc_blob:<processId>). Existe apenas dentro do JSON: e retirado do registro
+    // (lm_proc_blob:<processId>). Existe apenas dentro do JSON: e retirado do registro
     // na importacao, antes de gravar.
     blobsBackupField: '__blobs',
 
@@ -8218,12 +7468,14 @@ window.JCRDBTools = {
         // O backup sai com as métricas de periódico da base atual (Qualis, SJR,
         // OpenAlex), não com as gravadas quando o CV foi salvo.
         for (const cv of db) {
-            await window.JCRReportUtils.garantirMetricas(cv && cv.publications);
+            await window.LMReportUtils.garantirMetricas(cv && cv.publications);
             // e os discentes/egressos entre os coautores, contra as orientações do CV
-            if (cv) window.JCRReportUtils.marcarDiscentes(cv.publications, (cv.supervisions || {}).raw);
+            if (cv) window.LMReportUtils.marcarDiscentes(cv.publications, (cv.supervisions || {}).raw);
         }
+        // programas no mesmo array, marcados: versões antigas os ignoram (sem name/lattesId)
+        const programas = window.LMProgramas ? (await this.getProgramas(db)).map(p => Object.assign({ __programa: true }, p)) : [];
 
-        const jsonContent = JSON.stringify(db, null, 2);
+        const jsonContent = JSON.stringify(db.concat(programas), null, 2);
         const blob = new Blob([jsonContent], { type: 'application/json;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = (targetTab && targetTab.document) ? targetTab.document.createElement("a") : document.createElement("a");
@@ -8254,15 +7506,20 @@ window.JCRDBTools = {
                     const blobsARestaurar = [];
 
                     let chamadasImportadas = null;
+                    const programasImportados = [];
                     for (const item of importedDB) {
                         if (!item) continue;
+                        if (item.__programa) {
+                            if (!isProcessoOnly) { const p = Object.assign({}, item); delete p.__programa; programasImportados.push(p); }
+                            continue;
+                        }
                         if (item.__piccConfig) {
                             if (item.chamadas && typeof item.chamadas === 'object') chamadasImportadas = item.chamadas;
                             continue;
                         }
                         const isProc = !!(item.isProcesso || item.processId);
                         if (isProc) {
-                            // Os HTMLs voltam para jcr_proc_blob:<processId> e saem do
+                            // Os HTMLs voltam para lm_proc_blob:<processId> e saem do
                             // registro: e o mesmo arranjo usado na gravacao normal.
                             const blobs = item[this.blobsBackupField];
                             delete item[this.blobsBackupField];
@@ -8288,6 +7545,28 @@ window.JCRDBTools = {
                         });
                     }
 
+                    let programasRestaurados = 0;
+                    if (!isProcessoOnly && window.LMProgramas) {
+                        // migra antes os IDs que já estavam aqui, para não duplicar depois
+                        const atuais = await this.getProgramas();
+                        const nomes = new Set(atuais.map(p => p.nome.toLowerCase()));
+                        // backup sem programas (até a 1.15): os IDs dos CVs viram programas
+                        const vindos = programasImportados.length ? programasImportados
+                            : window.LMProgramas.programasDosIds(importedDB.filter(i => i && !i.__programa && !i.isProcesso && !i.processId));
+                        const ids = atuais.map(p => p.id);
+                        const progSet = {};
+                        vindos.forEach(p0 => {
+                            const p = window.LMProgramas.normalizarPrograma(p0);
+                            const mesmo = atuais.find(a => a.id === p.id);
+                            if (!mesmo && nomes.has(p.nome.toLowerCase())) return;   // já existe com esse nome
+                            if (!p.id || (!mesmo && ids.includes(p.id))) p.id = window.LMProgramas.gerarId(p.sigla || p.nome, ids);
+                            ids.push(p.id);
+                            p.atualizado = new Date().toISOString();
+                            progSet[this.programaKeyPrefix + p.id] = p;
+                        });
+                        if (Object.keys(progSet).length) { await this._storageSet(progSet); programasRestaurados = Object.keys(progSet).length; }
+                    }
+
                     if (chamadasImportadas) {
                         // o que ja existe aqui tem precedencia: o usuario pode ter
                         // corrigido o prefixo nesta maquina
@@ -8310,7 +7589,7 @@ window.JCRDBTools = {
                     if (isProcessoOnly || addedPropostas > 0) {
                         this.showAlert(`Importação do backup do piccTools concluída com sucesso!\n\nPropostas restauradas: ${addedPropostas}\nCVs restaurados: ${addedCvs}${linhaBlobs}`, targetTab);
                     } else {
-                        this.showAlert(`Importação do backup de CVs concluída com sucesso!\n\nCVs restaurados: ${addedCvs}`, targetTab);
+                        this.showAlert(`Importação do backup concluída.\n\nPesquisadores restaurados: ${addedCvs}\nProgramas restaurados: ${programasRestaurados}`, targetTab);
                     }
                     resolve();
                 } catch (error) {
@@ -8327,10 +7606,10 @@ window.JCRDBTools = {
     },
 
     showToast: function (msg, color = '#4CAF50') {
-        let toast = document.getElementById('jcr-private-toast');
+        let toast = document.getElementById('lm-private-toast');
         if (!toast) {
             toast = document.createElement('div');
-            toast.id = 'jcr-private-toast';
+            toast.id = 'lm-private-toast';
             toast.style.cssText = 'position:fixed; bottom:20px; right:20px; color:white; padding:10px 20px; border-radius:4px; font-weight:bold; z-index:9999; box-shadow:0 2px 5px rgba(0,0,0,0.2); transition: opacity 0.3s; opacity: 0;';
             document.body.appendChild(toast);
         }
@@ -8346,18 +7625,18 @@ window.JCRDBTools = {
 
         // Evita re-render se a UI já reflete o estado atual: reescrever o innerHTML
         // a cada reprocessamento faz os botões piscarem e o layout "tremer".
-        const alreadyUnlocked = !!mount.querySelector('#jcr-priv-save');
-        const alreadyLocked   = !!mount.querySelector('#jcr-priv-unlock-btn');
-        const autoSaveBtn = mount.querySelector('#jcr-priv-autosave');
+        const alreadyUnlocked = !!mount.querySelector('#lm-priv-save');
+        const alreadyLocked   = !!mount.querySelector('#lm-priv-unlock-btn');
+        const autoSaveBtn = mount.querySelector('#lm-priv-autosave');
         const autoSaveMatches = !!autoSaveBtn && autoSaveBtn.innerText.includes(this.autoSave ? 'ON' : 'OFF');
         if ((this.isUnlocked && alreadyUnlocked && autoSaveMatches) || (!this.isUnlocked && alreadyLocked)) return;
 
         // Base styles for buttons
-        // Mesmo visual dos botões de ícone do cabeçalho do painel (.jcr-icon-btn em content.js)
+        // Mesmo visual dos botões de ícone do cabeçalho do painel (.lm-icon-btn em content.js)
         const btnStyle = 'cursor:pointer; font-size:13px; font-weight:600; padding:0 10px; border:1px solid #ccc; border-radius:6px; background:#fff; color:#333; display:inline-flex; align-items:center; gap:4px; height:30px; box-sizing:border-box; font-family:inherit;';
         
         // Remove any existing bottom unlock button (for cleanup during transition)
-        let bottomUnlock = document.getElementById('jcr-bottom-unlock-btn');
+        let bottomUnlock = document.getElementById('lm-bottom-unlock-btn');
         if (bottomUnlock) {
             bottomUnlock.remove();
         }
@@ -8365,11 +7644,11 @@ window.JCRDBTools = {
         if (!this.isUnlocked) {
             // Locked UI - Place padlock directly in the mount
             mount.innerHTML = `
-                <button id="jcr-priv-unlock-btn" style="${btnStyle} border-color:transparent; background:transparent; font-size:1.8em; height:auto; padding: 0 5px;" title="Ativar Ferramentas de Banco de Dados">
+                <button id="lm-priv-unlock-btn" style="${btnStyle} border-color:transparent; background:transparent; font-size:1.8em; height:auto; padding: 0 5px;" title="Ativar Ferramentas de Banco de Dados">
                     🗄️
                 </button>
             `;
-            document.getElementById('jcr-priv-unlock-btn').onclick = () => this.promptUnlock();
+            document.getElementById('lm-priv-unlock-btn').onclick = () => this.promptUnlock();
         } else {
             // Unlocked UI
             const autoSaveColor = this.autoSave ? '#e8f5e9' : '#fff';
@@ -8377,19 +7656,19 @@ window.JCRDBTools = {
             
             mount.innerHTML = `
                 <div style="display:flex; gap:8px; align-items:center;">
-                    <button id="jcr-priv-autosave" style="${btnStyle} background:${autoSaveColor}; border-color:${autoSaveBorder};" title="Salvar automaticamente novos currículos">
+                    <button id="lm-priv-autosave" style="${btnStyle} background:${autoSaveColor}; border-color:${autoSaveBorder};" title="Salvar automaticamente novos currículos">
                         ${this.autoSave ? '✅ Auto-Save: ON' : '⏸️ Auto-Save: OFF'}
                     </button>
-                    <button id="jcr-priv-save" style="${btnStyle}" title="Salvar/Atualizar CV atual no Banco">💾 Salvar</button>
-                    <button id="jcr-priv-view" style="${btnStyle}" title="Visualizar Banco de CVs">👁️ View DB</button>
-                    <button id="jcr-priv-lock" style="${btnStyle} padding:0; width:30px; justify-content:center;" title="Ocultar ferramentas">🗄️</button>
+                    <button id="lm-priv-save" style="${btnStyle}" title="Salvar/Atualizar CV atual no Banco">💾 Salvar</button>
+                    <button id="lm-priv-view" style="${btnStyle}" title="Visualizar Banco de CVs">👁️ View DB</button>
+                    <button id="lm-priv-lock" style="${btnStyle} padding:0; width:30px; justify-content:center;" title="Ocultar ferramentas">🗄️</button>
                 </div>
             `;
 
-            document.getElementById('jcr-priv-autosave').onclick = () => this.toggleAutoSave();
-            document.getElementById('jcr-priv-save').onclick = () => this.saveCurrentCV();
-            document.getElementById('jcr-priv-view').onclick = () => this.viewDB();
-            document.getElementById('jcr-priv-lock').onclick = () => this.lock();
+            document.getElementById('lm-priv-autosave').onclick = () => this.toggleAutoSave();
+            document.getElementById('lm-priv-save').onclick = () => this.saveCurrentCV();
+            document.getElementById('lm-priv-view').onclick = () => this.viewDB();
+            document.getElementById('lm-priv-lock').onclick = () => this.lock();
         }
     }
 };
