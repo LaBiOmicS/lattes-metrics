@@ -567,6 +567,28 @@ window.LMReportUtils = {
     });
   },
 
+  // Etiquetas de um artigo (os dados de etiquetasDoArtigo, em content.js) como pílulas
+  // de mesma altura: métrica com fundo na cor da faixa; "Sem JCR"/"Sem Qualis" só com
+  // contorno; autoria neutra ("5 autores · Último"). Usado no Lattes e na vitrine do site.
+  ETIQUETA_BASE: 'display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 7px; border-radius: 9px; font-size: 11px; line-height: 1; white-space: nowrap; font-family: inherit;',
+
+  etiquetaHTML: function(e) {
+    const base = this.ETIQUETA_BASE;
+    if (e.autoria) {
+      const txt = this._esc(String(e.texto || '').replace(/, ordem: /, ' · ordem ').replace(/ \+ et al\./, ' + et al.'));
+      const pos = e.posicao ? ` · <b style="color: ${e.corPosicao}; margin-left: 3px;">${this._esc(e.posicao)}</b>` : '';
+      return `<span class="lm-etiqueta" style="${base} border: 1px solid #cfd4da; color: #555; background: #fff; font-weight: 500;" title="Número de autores e a posição do pesquisador na lista">${txt}${pos}</span>`;
+    }
+    const cores = e.fundo
+      ? `background: ${e.fundo}; color: ${e.cor || '#fff'}; border: 1px solid ${e.fundo};`
+      : `background: #fff; color: ${e.cor}; border: 1px solid ${e.cor};`;
+    return `<span class="lm-etiqueta${e.classe ? ' ' + e.classe : ''}" style="${base} ${cores} font-weight: ${e.peso === 'bold' ? 700 : 600};"${e.dica ? ` title="${this._esc(e.dica)}"` : ''}>${this._esc(e.texto)}</span>`;
+  },
+
+  linhaEtiquetasHTML: function(etiquetas) {
+    return `<span class="lm-etiquetas" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px;">${(etiquetas || []).map(e => this.etiquetaHTML(e)).join('')}</span>`;
+  },
+
   // Kit de interface das páginas próprias da extensão (banco, relatórios): fonte,
   // fundo, painéis e botões. Botão neutro por padrão; .lm-btn-primario para a
   // ação principal da tela e .lm-btn-perigo para apagar. As classes antigas do

@@ -651,10 +651,26 @@ function desenharCartaoOds(mapa, lattesInfo) {
     ? FE.cartaoOdsHTML(FE.contarOds(lattesInfo || [], mapa), window.LMReportUtils, { recolhivel: true }) : '');
 }
 
+// Grava no registro do banco (uma vez por resultado: marca = data da consulta).
+function gravarNoRegistro(nameLink, campo, valor, marca) {
+  const DB = window.LMDBTools;
+  if (!DB || typeof DB.gravarFontesExternas !== 'function') return;
+  const chave = (nameLink.link || nameLink.name) + '|' + campo;
+  window.lmFontesGravadas = window.lmFontesGravadas || {};
+  if (window.lmFontesGravadas[chave] === marca) { if (DB.currentCvData) DB.currentCvData[campo] = valor; return; }
+  window.lmFontesGravadas[chave] = marca;
+  DB.gravarFontesExternas(nameLink, { [campo]: valor }).catch(e => console.warn('[Lattes Metrics] Não foi possível gravar', campo, e));
+}
+
 async function atualizarOds(nameLink, lattesInfo) {
   const RU = window.LMReportUtils;
   const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
-  const mostrar = (c) => { nameLink.ods = c ? c.ods : null; desenharOds(nameLink.ods); desenharCartaoOds(nameLink.ods, lattesInfo); };
+  const mostrar = (c) => {
+    nameLink.ods = c ? c.ods : null;
+    desenharOds(nameLink.ods);
+    desenharCartaoOds(nameLink.ods, lattesInfo);
+    if (c) gravarNoRegistro(nameLink, 'ods', c.ods, c.data);
+  };
   if (!opcoes.ods) { mostrar(null); return; }
 
   const dois = RU.doisDasPublicacoes(lattesInfo);
@@ -723,6 +739,7 @@ async function atualizarForaDoLattes(nameLink) {
     const fora = Object.assign(FE.foraDoLattes(fontes, entradasDoLattes()), { data: fontes.data });
     nameLink.foraLattes = fora;
     injetarCartaoExterno('lm-fora-lattes', FE.cartaoForaDoLattesHTML(fora, RU));
+    gravarNoRegistro(nameLink, 'foraLattes', fora, fontes.data + '|' + (fora.datacite || []).length + '|' + (fora.openalex || []).length);
   };
   const valido = (c) => c && c.orcid === orcid && c.data
     && (Date.now() - new Date(c.data)) / 86400000 < FE.VALIDADE_DIAS;
@@ -988,16 +1005,6 @@ function etiquetasDoArtigo(journalInfo, highJcr, lowJcr, authorCountStr) {
   return etiquetas;
 }
 
-function etiquetaHTML(e) {
-  if (e.autoria) {
-    const destaque = e.posicao ? `, <span style="color: ${e.corPosicao}; font-weight: bold;">${escHtml(e.posicao)}</span>` : '';
-    return `<span style="color: ${e.cor}; margin-left: 4px; font-weight: ${e.peso}; font-size: 11px;">(${escHtml(e.texto)}${destaque})</span>`;
-  }
-  const estilo = e.fundo
-    ? `background-color: ${e.fundo}; color: ${e.cor}; padding: 1px 5px; border-radius: 3px; font-weight: ${e.peso}; font-size: 11px;`
-    : `color: ${e.cor};${e.margem ? ' margin-left: 4px;' : ''} font-weight: ${e.peso}; font-size: 11px;`;
-  return `<span${e.classe ? ` class="${e.classe}"` : ''} style="${estilo}"${e.dica ? ` title="${escHtml(e.dica)}"` : ''}>${escHtml(e.texto)}</span>`;
-}
 
 // Entrega as etiquetas de todos os artigos do CV (por seqProducao, a chave da API do CNPq)
 // a outras extensões na mesma página, como o Beautiful Lattes, que redesenha o currículo e
@@ -1034,9 +1041,7 @@ function injectJournalAnnotation(
   authorCountStr
 ) {
   const annotElem = document.createElement('span');
-  const badges = etiquetasDoArtigo(journalInfo, highJcr, lowJcr, authorCountStr).map(etiquetaHTML);
-
-  annotElem.innerHTML = `<span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">${badges.join(' ')}</span>`;
+  annotElem.innerHTML = window.LMReportUtils.linhaEtiquetasHTML(etiquetasDoArtigo(journalInfo, highJcr, lowJcr, authorCountStr));
 
   const existingAnnot = elem.parentNode.querySelector('.lattes-metrics-annotation');
   if (existingAnnot) {
@@ -1045,7 +1050,7 @@ function injectJournalAnnotation(
 
   setAttributes(annotElem, {
     class: 'lattes-metrics-annotation',
-    style: 'font-size: 11px; line-height: 1.2; margin-top: 2px; display: block;'
+    style: 'font-size: 11px; line-height: 1.2; margin: 2px 0 6px; display: block;'
   });
 
   elem.insertAdjacentElement('afterend', annotElem);

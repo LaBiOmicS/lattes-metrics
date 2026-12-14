@@ -373,53 +373,64 @@
         return d ? 'https://doi.org/' + d.split('/').map(encodeURIComponent).join('/').replace(/%2F/g, '/') : '';
     }
 
-    /** Quadradinho do ODS (número na cor oficial), com o nome ao lado quando comNome. */
+    /** Pílula do ODS: número no círculo da cor oficial e, com comNome, o nome curto. */
     function chipOdsHTML(n, comNome) {
         if (!NOMES[n]) return '';
+        const cor = CORES[n];
         const dica = `ODS ${n} · ${NOMES[n]}: ${DESCRICOES[n]} (sugestão automática do OpenAlex)`;
-        return `<span class="lm-ods" title="${esc(dica)}" style="display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; font-size: 11px; color: #333;">`
-            + `<b style="display: inline-block; min-width: 18px; padding: 1px 3px; border-radius: 3px; background: ${CORES[n]}; color: #fff; text-align: center; font-size: 11px;">${n}</b>`
-            + (comNome ? `<span>${esc(NOMES[n])}</span>` : '') + '</span>';
+        const num = `<b style="display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; background: ${cor}; color: #fff; font-size: 10.5px; font-weight: 700;">${n}</b>`;
+        if (!comNome) return `<span class="lm-ods" title="${esc(dica)}" style="display: inline-flex;">${num}</span>`;
+        return `<span class="lm-ods" title="${esc(dica)}" style="display: inline-flex; align-items: center; gap: 5px; box-sizing: border-box; height: 18px; padding: 0 8px 0 0; border-radius: 9px; background: ${cor}1A; border: 1px solid ${cor}59; color: #333; font-size: 11px; font-weight: 500; white-space: nowrap;">`
+            + num + `<span>${esc(NOMES[n])}</span></span>`;
     }
 
-    /** Linha "ODS: [3] Saúde e bem-estar" sob um artigo. */
+    /** Linha de ODS sob as etiquetas de um artigo. */
     function linhaOdsHTML(ns) {
         if (!ns || !ns.length) return '';
-        return '<span class="lm-ods-linha" style="display: block; margin-top: 2px; font-size: 11px;">'
-            + '<abbr title="Objetivos de Desenvolvimento Sustentável da ONU (Agenda 2030); sugestão automática do OpenAlex" style="font-weight: bold; color: #555; text-decoration: none; margin-right: 4px;">ODS:</abbr>'
+        return '<span class="lm-ods-linha" style="display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px;">'
+            + '<abbr title="Objetivos de Desenvolvimento Sustentável da ONU (Agenda 2030), sugeridos automaticamente pelo OpenAlex" style="font-size: 10px; font-weight: 700; letter-spacing: 0.04em; color: #888; text-decoration: none; margin-right: 2px; cursor: help;">ODS</abbr>'
             + ns.map(n => chipOdsHTML(n, true)).join('') + '</span>';
     }
 
     /**
-     * Cartão "Objetivos de Desenvolvimento Sustentável": cada ODS presente, com a descrição
-     * oficial e quantos artigos do CV com DOI se ligam a ele. RU = LMReportUtils.
+     * Cartão dos ODS: uma linha por objetivo (número, nome, barra proporcional, artigos e %),
+     * do mais ao menos frequente; a descrição oficial fica na dica. RU = LMReportUtils.
      */
     function cartaoOdsHTML(resumo, RU, opcoes) {
         if (!resumo || !RU) return '';
         const o = opcoes || {};
         const E = RU.ESTILO;
-        const nota = `Sugestão automática do OpenAlex (classificador sobre título e resumo) para os artigos com DOI: ${resumo.comOds} de ${resumo.comDoi} têm algum ODS. Artigos sem DOI no Lattes ficam de fora.`;
+        const nota = `Sugestão automática do OpenAlex (classificador sobre título e resumo) para os artigos com DOI: ${resumo.comOds} de ${resumo.comDoi} têm algum ODS. Um artigo pode ter mais de um ODS; artigos sem DOI no Lattes ficam de fora.`;
         let corpo;
         if (!resumo.contagem.length) {
-            corpo = `<div style="color: ${E.suave};">${resumo.comDoi ? 'Nenhum artigo com DOI ligado a um ODS pelo OpenAlex.' : 'Nenhum artigo com DOI no currículo.'}</div>`;
+            corpo = `<div style="color: ${E.suave};">${resumo.comDoi ? `Nenhum dos ${resumo.comDoi} artigos com DOI tem ODS atribuído pelo OpenAlex.` : 'Nenhum artigo com DOI no currículo.'}</div>`;
         } else {
-            corpo = `<div style="color: ${E.suave}; font-size: 0.9em; margin-bottom: 8px;">${esc(O_QUE_SAO)}</div>`
-                + '<ul style="list-style: none; margin: 0; padding: 0; display: grid; gap: 6px;">'
-                + resumo.contagem.map(c => `<li style="display: flex; gap: 10px; align-items: flex-start; border-left: 4px solid ${CORES[c.n]}; padding: 4px 8px;">`
-                    + `<b style="flex: none; width: 26px; height: 26px; line-height: 26px; border-radius: 4px; background: ${CORES[c.n]}; color: #fff; text-align: center;">${c.n}</b>`
-                    + `<div style="flex: 1;"><strong>${esc(NOMES[c.n])}</strong><div style="color: ${E.suave}; font-size: 0.85em;">${esc(DESCRICOES[c.n])}</div></div>`
-                    + `<span style="flex: none; white-space: nowrap;"><strong>${c.qtd}</strong> ${c.qtd === 1 ? 'artigo' : 'artigos'}</span></li>`).join('')
-                + '</ul>'
-                + `<div style="color: ${E.suave}; font-size: 0.85em; margin-top: 8px;">${esc(nota)}</div>`;
+            const max = resumo.contagem[0].qtd;
+            const base = Math.max(1, resumo.comDoi);
+            corpo = '<div style="display: grid; grid-template-columns: auto minmax(120px, 1fr) minmax(60px, 2fr) auto; gap: 6px 10px; align-items: center;">'
+                + resumo.contagem.map(c => {
+                    const cor = CORES[c.n];
+                    const dica = esc(`ODS ${c.n} · ${NOMES[c.n]}: ${DESCRICOES[c.n]}`);
+                    return `<b title="${dica}" style="display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 5px; background: ${cor}; color: #fff; font-size: 12px;">${c.n}</b>`
+                        + `<span title="${dica}" style="font-weight: 600; color: ${E.titulo}; font-size: 0.92em; line-height: 1.2;">${esc(NOMES[c.n])}</span>`
+                        + `<span style="height: 8px; border-radius: 4px; background: #eef0f2; overflow: hidden;"><span style="display: block; height: 100%; width: ${Math.max(4, Math.round(100 * c.qtd / max))}%; background: ${cor};"></span></span>`
+                        + `<span style="white-space: nowrap; text-align: right; font-size: 0.9em;"><b>${c.qtd}</b> <span style="color: ${E.suave};">${c.qtd === 1 ? 'artigo' : 'artigos'} · ${Math.round(100 * c.qtd / base)}%</span></span>`;
+                }).join('')
+                + '</div>'
+                + `<div style="color: ${E.suave}; font-size: 0.82em; margin-top: 10px; line-height: 1.4;">${esc(O_QUE_SAO)} ${esc(nota)} Passe o mouse num objetivo para ler a descrição oficial.</div>`;
         }
         return RU.cartaoHTML({
             id: o.id || 'lm-ods-cartao', titulo: 'Objetivos de Desenvolvimento Sustentável (ODS)', dica: nota,
-            direita: o.direita || '', corpo, recolhivel: o.recolhivel, aberto: o.aberto,
-            dados: resumo.contagem.map(c => ({ ODS: c.n, Objetivo: NOMES[c.n], Artigos: c.qtd }))
+            direita: o.direita || (resumo.contagem.length ? `${resumo.comOds} de ${resumo.comDoi} artigos com DOI` : ''),
+            corpo, recolhivel: o.recolhivel, aberto: o.aberto,
+            dados: resumo.contagem.map(c => ({ ODS: c.n, Objetivo: NOMES[c.n], Artigos: c.qtd, 'Percentual dos artigos com DOI': Math.round(1000 * c.qtd / Math.max(1, resumo.comDoi)) / 10 }))
         });
     }
 
-    /** Cartão "Obras fora do Lattes" (DataCite e OpenAlex pelo ORCID). fora = foraDoLattes(...) + { data }. */
+    /**
+     * Cartão "Fora do Lattes": resumo por tipo e uma tabela por fonte (Ano · Obra · Tipo · Onde),
+     * ordenada pelo tipo mais frequente e, dentro dele, do mais recente. fora = foraDoLattes(...) + { data }.
+     */
     function cartaoForaDoLattesHTML(fora, RU, opcoes) {
         if (!fora || !RU) return '';
         const o = opcoes || {};
@@ -427,33 +438,35 @@
         const dc = fora.datacite || [], oa = fora.openalex || [];
         const total = dc.length + oa.length;
         const data = fora.data ? new Date(fora.data).toLocaleDateString('pt-BR') : '';
-        const item = (x, extra) => {
-            const url = linkDoi(x.doi) || (/^https:\/\//.test(x.url || '') ? x.url : '');
-            const titulo = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" style="color: #1565C0; text-decoration: none;">${esc(x.titulo)}</a>` : esc(x.titulo);
-            return `<li style="margin: 4px 0;">${titulo} <small style="color: ${E.suave};">${[x.ano || '', esc(x.tipo), extra].filter(Boolean).join(' · ')}</small></li>`;
+        const th = (t, extra) => `<th style="text-align: left; font-weight: 600; color: ${E.suave}; font-size: 0.85em; padding: 4px 8px; border-bottom: 2px solid ${E.borda}; white-space: nowrap;${extra || ''}">${t}</th>`;
+        const td = (h, extra) => `<td style="padding: 6px 8px; border-bottom: 1px solid ${E.divisoria}; vertical-align: top;${extra || ''}">${h}</td>`;
+        const tabela = (lista, onde) => {
+            const ordemTipo = resumoPorTipo(lista).map(g => g.tipo);
+            const linhas = lista.slice().sort((a, b) => ordemTipo.indexOf(a.tipo) - ordemTipo.indexOf(b.tipo) || (b.ano - a.ano) || a.titulo.localeCompare(b.titulo));
+            return `<div style="overflow-x: auto;"><table style="width: 100%; border-collapse: collapse; font-size: 0.9em;">`
+                + `<thead><tr>${th('Ano')}${th('Obra', ' width: 60%;')}${th('Tipo')}${th('Onde')}</tr></thead><tbody>`
+                + linhas.map(x => {
+                    const url = linkDoi(x.doi) || (/^https:\/\//.test(x.url || '') ? x.url : '');
+                    const titulo = url ? `<a href="${esc(url)}" target="_blank" rel="noopener" style="color: #1565C0; text-decoration: none;">${esc(x.titulo)}</a>` : esc(x.titulo);
+                    return '<tr>' + td(x.ano || '—', ' white-space: nowrap; color: ' + E.suave + ';') + td(titulo, ' line-height: 1.35;')
+                        + td(`<span style="display: inline-block; padding: 1px 7px; border-radius: 9px; background: #f1f3f5; color: #444; font-size: 0.88em; white-space: nowrap;">${esc(x.tipo)}</span>`)
+                        + td(`<span style="color: ${E.suave}; font-size: 0.9em;">${onde(x)}</span>`) + '</tr>';
+                }).join('')
+                + '</tbody></table></div>';
         };
-        const falhou = (lista, nome) => lista === null ? `<div style="color: ${E.suave}; font-size: 0.9em;">${nome}: consulta falhou ou não foi feita.</div>` : '';
-        // listas agrupadas por tipo, o tipo mais frequente primeiro
-        const porTipo = (lista, extra) => {
-            const grupos = resumoPorTipo(lista);
-            return grupos.map(g => `<div style="margin: 4px 0 0 2px; color: ${E.texto}; font-size: 0.9em;">${esc(g.tipo)} (${g.qtd})</div>`
-                + '<ul style="margin: 0 0 4px; padding-left: 18px;">' + lista.filter(x => x.tipo === g.tipo).map(x => item(x, extra(x))).join('') + '</ul>').join('');
-        };
-        let corpo = `<div style="color: ${E.suave}; font-size: 0.9em; margin-bottom: 6px;">Obras ligadas ao ORCID do currículo que não encontramos no Lattes (por DOI ou título). Não entram nos indicadores, que contam só o Lattes: são o que falta cadastrar. Confira antes, a comparação é automática.</div>`;
-        if (!total) corpo += `<div>Nada fora do Lattes: tudo o que o DataCite e o OpenAlex ligam a este ORCID já está no currículo.</div>`;
+        const secao = (titulo, n, html) => `<div style="font-weight: 700; color: ${E.titulo}; margin: 12px 0 2px;">${titulo} <span style="color: ${E.suave}; font-weight: 500;">(${n})</span></div>${html}`;
+        const falhou = (lista, nome) => lista === null ? `<div style="color: ${E.suave}; font-size: 0.9em; margin-top: 6px;">${nome}: a consulta falhou; tenta de novo na próxima visita.</div>` : '';
+
+        let corpo = `<div style="color: ${E.suave}; font-size: 0.88em; line-height: 1.4;">Obras ligadas ao ORCID do currículo que não encontramos no Lattes (por DOI ou título). Não entram nos indicadores, que contam só o Lattes: são o que falta cadastrar. Confira antes, a comparação é automática.</div>`;
+        if (!total) corpo += `<div style="margin-top: 8px;">Nada fora do Lattes: tudo o que o DataCite e o OpenAlex ligam a este ORCID já está no currículo.</div>`;
         else {
-            corpo += '<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">'
-                + resumoPorTipo(dc.concat(oa)).map(g => `<span style="border: 1px solid ${E.borda}; border-radius: 10px; padding: 1px 8px; font-size: 0.85em;"><b>${g.qtd}</b> ${esc(g.tipo.toLowerCase())}</span>`).join('')
+            corpo += '<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px;">'
+                + resumoPorTipo(dc.concat(oa)).map(g => `<span style="display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 11px; background: #f1f3f5; font-size: 0.85em;"><b>${g.qtd}</b> ${esc(g.qtd === 1 ? g.tipo.toLowerCase() : rotuloPlural(g.tipo))}</span>`).join('')
                 + '</div>';
         }
-        if (dc.length) {
-            corpo += `<div style="font-weight: bold; margin-top: 6px;">Repositórios abertos, pelo DataCite (${dc.length})</div>`
-                + porTipo(dc, x => [esc(x.repositorio), x.versoes > 1 ? `${x.versoes} versões` : '', esc(x.licenca)].filter(Boolean).join(' · '));
-        }
-        if (oa.length) {
-            corpo += `<div style="font-weight: bold; margin-top: 6px;">Outras publicações, pelo OpenAlex (${oa.length})</div>`
-                + porTipo(oa, x => esc(x.veiculo));
-        }
+        if (dc.length) corpo += secao('Repositórios abertos, pelo DataCite', dc.length,
+            tabela(dc, x => [esc(x.repositorio), x.versoes > 1 ? `${x.versoes} versões` : '', esc(x.licenca)].filter(Boolean).join(' · ')));
+        if (oa.length) corpo += secao('Outras publicações, pelo OpenAlex', oa.length, tabela(oa, x => esc(x.veiculo) || '—'));
         corpo += falhou(fora.datacite, 'DataCite') + falhou(fora.openalex, 'OpenAlex');
         const dados = dc.map(x => ({ Fonte: 'DataCite', Ano: x.ano, Tipo: x.tipo, Titulo: x.titulo, DOI: x.doi, Onde: x.repositorio }))
             .concat(oa.map(x => ({ Fonte: 'OpenAlex', Ano: x.ano, Tipo: x.tipo, Titulo: x.titulo, DOI: x.doi, Onde: x.veiculo })));
@@ -465,13 +478,25 @@
         });
     }
 
+    /** "Conjunto de dados" -> "conjuntos de dados", "Artigo" -> "artigos" (rótulos do resumo por tipo). */
+    function rotuloPlural(tipo) {
+        const t = String(tipo || '').toLowerCase();
+        const especiais = { 'conjunto de dados': 'conjuntos de dados', 'capítulo de livro': 'capítulos de livro', 'trabalho em evento': 'trabalhos em evento',
+            'resumo em evento': 'resumos em evento', 'tese ou dissertação': 'teses ou dissertações', 'artigo de revisão': 'artigos de revisão',
+            'artigo de dados': 'artigos de dados', 'apresentação de trabalho': 'apresentações de trabalho', 'outra produção técnica': 'outras produções técnicas',
+            'projeto em repositório aberto': 'projetos em repositório aberto', 'pré-registro': 'pré-registros', 'material suplementar': 'materiais suplementares',
+            'relatório': 'relatórios', 'software': 'softwares', 'outro': 'outros' };
+        if (especiais[t]) return especiais[t];
+        return t.endsWith('s') ? t : t + 's';
+    }
+
     raiz.LMFontesExternas = {
         ODS: { NOMES, DESCRICOES, CORES, O_QUE_SAO, PONTUACAO_MINIMA },
         VALIDADE_DIAS: 30,
         odsDoOpenAlex, odsAceitos, odsDaPublicacao, contarOds, juntarMapasOds,
         normalizarDoi, normalizarTitulo, titulosIguais, mesmaObra, semRepeticao,
         tipoDataCite, repositorioDataCite, obrasDoDataCite, obrasDoOpenAlex,
-        estaNoLattes, foraDoLattes, resumoPorTipo,
+        estaNoLattes, foraDoLattes, resumoPorTipo, rotuloPlural,
         chipOdsHTML, linhaOdsHTML, cartaoOdsHTML, cartaoForaDoLattesHTML
     };
 })(typeof window !== 'undefined' ? window : globalThis);

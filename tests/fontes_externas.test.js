@@ -41,7 +41,8 @@ describe('ODS', () => {
         const html = F.cartaoOdsHTML({ contagem: [{ n: 3, qtd: 2 }], comOds: 2, comDoi: 3, total: 3 }, R);
         assert.match(html, /Saúde e bem-estar/);
         assert.match(html, /data-dados=/);
-        assert.match(html, /2<\/strong> artigos/);
+        assert.match(html, /<b>2<\/b> <span[^>]*>artigos · 67%/);   // 2 de 3 artigos com DOI
+        assert.match(html, /2 de 3 artigos com DOI/);
     });
 });
 
@@ -151,13 +152,34 @@ describe('fora do Lattes', () => {
             { doi: '10.5281/zenodo.2', titulo: '<script>x</script>', ano: 2024, tipo: 'Software', repositorio: 'Zenodo', versoes: 3 }
         ], openalex: [] }, R);
         assert.match(html, /Fora do Lattes \(1\)/);
-        assert.match(html, /Software \(1\)/);
+        assert.match(html, /<b>1<\/b> software</);              // resumo por tipo
+        assert.match(html, /<th[^>]*>Obra<\/th>/);                 // tabela Ano · Obra · Tipo · Onde
         assert.match(html, /3 versões/);
         assert.ok(!html.includes('<script>x'));
     });
 
+    test('rotuloPlural', () => {
+        assert.strictEqual(F.rotuloPlural('Conjunto de dados'), 'conjuntos de dados');
+        assert.strictEqual(F.rotuloPlural('Artigo'), 'artigos');
+        assert.strictEqual(F.rotuloPlural('Software'), 'softwares');
+    });
+
     test('resumoPorTipo ordena pelo mais frequente', () => {
         assert.deepStrictEqual(F.resumoPorTipo([{ tipo: 'B' }, { tipo: 'A' }, { tipo: 'B' }]), [{ tipo: 'B', qtd: 2 }, { tipo: 'A', qtd: 1 }]);
+    });
+});
+
+describe('etiquetas dos artigos (LMReportUtils.etiquetaHTML)', () => {
+    test('métrica com fundo, ausência só com contorno, autoria neutra', () => {
+        const m = R.etiquetaHTML({ texto: 'Qualis A1', fundo: '#006655', cor: '#fff', peso: 'bold', classe: 'lm-metrica-qualis', dica: 'x' });
+        assert.match(m, /class="lm-etiqueta lm-metrica-qualis"/);
+        assert.match(m, /background: #006655/);
+        const sem = R.etiquetaHTML({ texto: 'Sem JCR', cor: '#999', peso: 'bold' });
+        assert.match(sem, /background: #fff; color: #999; border: 1px solid #999/);
+        const a = R.etiquetaHTML({ texto: '5 autores', posicao: 'Último', corPosicao: '#2a2', autoria: true });
+        assert.match(a, /5 autores · <b[^>]*>Último<\/b>/);
+        assert.match(R.etiquetaHTML({ texto: '3 autores, ordem: 2', autoria: true }), /3 autores · ordem 2/);
+        assert.ok(!R.etiquetaHTML({ texto: '<i>', fundo: '#000' }).includes('<i>'));
     });
 });
 

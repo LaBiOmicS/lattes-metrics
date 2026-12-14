@@ -2257,6 +2257,22 @@ window.LMDBTools = {
 
     // Upsert de um CV; remove a chave antiga se o registro mudou de chave
     // (ex.: CV salvo antes sem lattesId que agora tem ID).
+    // ODS e obras fora do Lattes chegam depois que o registro do CV já foi salvo (as
+    // consultas são assíncronas): grava-os no registro que já existe — nunca cria um —
+    // para que o relatório aberto pelo banco também os mostre. campos: { ods } ou { foraLattes }.
+    gravarFontesExternas: async function (nameLink, campos) {
+        if (this.currentCvData) Object.assign(this.currentCvData, campos);
+        if (!nameLink || !nameLink.name || !chrome.runtime?.id) return false;
+        const lattesId = (nameLink.link || '').match(/\b\d{16}\b/)?.[0] || '';
+        const reg = this._acharPesquisador(await this.getDB(false), nameLink.name, lattesId, cv => !cv.isProcesso);
+        if (!reg) return false;
+        const mudou = Object.keys(campos).some(k => JSON.stringify(reg[k] ?? null) !== JSON.stringify(campos[k] ?? null));
+        if (!mudou) return false;
+        Object.assign(reg, campos);
+        await this.saveCVs([reg]);
+        return true;
+    },
+
     upsertCV: async function (cvData, existingCv = null) {
         if (existingCv && this._cvStorageKey(existingCv) !== this._cvStorageKey(cvData)) {
             await this.removeCVs([existingCv]);
@@ -5252,10 +5268,10 @@ window.LMDBTools = {
                             <span class="toggle-icon">▾</span>
                         </div>
                         <div class="collapsible-content">
-                            ${window.LMReportUtils.gradeHTML([
-                                resumoOds ? FE.cartaoOdsHTML(resumoOds, window.LMReportUtils) : '',
-                                foraLattesHTML
-                            ], 340)}
+                            <div style="display: flex; flex-direction: column; gap: 12px;">
+                                ${resumoOds ? FE.cartaoOdsHTML(resumoOds, window.LMReportUtils) : ''}
+                                ${foraLattesHTML}
+                            </div>
                         </div>
                     </div>`;
         const capitulos = [

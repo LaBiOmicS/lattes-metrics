@@ -2,6 +2,16 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [Não lançado]
+
+### Corrigido
+- **Relatório individual sem ODS nem obras fora do Lattes** quando aberto pelo banco: as duas consultas terminam depois que o CV já foi salvo, e o resultado ficava só na página. Agora é gravado no registro do CV que já está no banco (nunca cria um registro novo).
+
+### Mudado
+- **Etiquetas dos artigos redesenhadas**: pílulas de mesma altura e cantos arredondados; métricas com fundo na cor da faixa, "Sem JCR"/"Sem Qualis" só com contorno e a autoria em etiqueta neutra ("3 autores · ordem 2", "5 autores · Último"). Os ODS de cada artigo viram pílulas com o número no círculo da cor oficial e o nome ao lado.
+- **Cartão dos ODS mais compacto**: uma linha por objetivo, com barra proporcional, número de artigos e percentual dos artigos com DOI; a descrição oficial fica na dica (passe o mouse).
+- **Fora do Lattes em tabela** (Ano · Obra · Tipo · Onde), ordenada pelo tipo mais frequente e pelo mais recente. No relatório, os dois cartões ficam um abaixo do outro, na largura toda.
+
 ## [1.18.0] — 2026-12-14
 
 Versão alfa.

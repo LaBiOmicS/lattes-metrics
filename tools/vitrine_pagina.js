@@ -122,33 +122,33 @@ const stats = R.calculateReportStats(pubs, patentes, [], supervisions, { wosCita
   ANO, 3, ANO - 5, ANO - 10, ANO - 3, ALTO, BAIXO, 1);
 const rotuloCustom = `3 anos (${ANO - 3}–${ANO})`;
 
-// ---- selos de um artigo (mesma marcação de injectJournalAnnotation) ---------
+// ---- selos de um artigo: os mesmos dados de etiquetasDoArtigo (content.js), desenhados
+// pelo mesmo componente do Lattes (LMReportUtils.linhaEtiquetasHTML)
 const C = R.COLORS;
 const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-const selo = (cor, texto, dica, peso = 'bold') => `<span style="background-color: ${cor}; color: #ffffff; padding: 1px 5px; border-radius: 3px; font-weight: ${peso}; font-size: 11px;" title="${esc(dica)}">${esc(texto)}</span>`;
 const fmt = (v, c) => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: c });
 function selosDoArtigo(p) {
   const s = [];
-  if (!p.impactFactor) s.push(`<span style="color: ${C.noJcr}; font-weight: bold; font-size: 11px;">Sem JCR</span>`);
+  const selo = (fundo, texto, dica, peso = 'bold', classe = '') => s.push({ texto, fundo, cor: '#ffffff', peso, dica, classe });
+  if (!p.impactFactor) s.push({ texto: 'Sem JCR', cor: C.noJcr, peso: 'bold' });
   else {
     const v = parseFloat(p.impactFactor);
-    const cor = v >= ALTO ? C.highJcr : v >= BAIXO ? C.midJcr : C.lowJcr;
-    s.push(selo(cor, `JCR: ${p.impactFactor}`, `Fator de Impacto JCR: ${p.impactFactor} (${p.jcrYear})`));
+    selo(v >= ALTO ? C.highJcr : v >= BAIXO ? C.midJcr : C.lowJcr, `JCR: ${p.impactFactor}`, `Fator de Impacto JCR: ${p.impactFactor} (${p.jcrYear})`);
   }
-  s.push(selo(B.qualisCor(p.qualis), `Qualis ${p.qualis}`, `Qualis Periódicos ${p.qualis} (CAPES, quadriênio 2021-2024)`));
-  if (p.sjr) s.push(selo(B.quartilCor(p.quartil), `SJR ${fmt(p.sjr, 3)} · ${p.quartil}`, `SCImago Journal Rank ${fmt(p.sjr, 3)}; ${p.quartil} por grande área`, '500'));
-  if (p.oaImpacto) s.push(selo(B.quartilCor(p.oaQuartil), `OpenAlex ${fmt(p.oaImpacto, 2)} · ${p.oaQuartil}`, 'OpenAlex: média de citações por trabalho em 2 anos', '500'));
-  if (p.doaj) s.push(selo('#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500'));
+  selo(B.qualisCor(p.qualis), `Qualis ${p.qualis}`, `Qualis Periódicos ${p.qualis} (CAPES, quadriênio 2021-2024)`, 'bold', 'lm-metrica-qualis');
+  if (p.sjr) selo(B.quartilCor(p.quartil), `SJR ${fmt(p.sjr, 3)} · ${p.quartil}`, `SCImago Journal Rank ${fmt(p.sjr, 3)}; ${p.quartil} por grande área`, '500', 'lm-metrica-sjr');
+  if (p.oaImpacto) selo(B.quartilCor(p.oaQuartil), `OpenAlex ${fmt(p.oaImpacto, 2)} · ${p.oaQuartil}`, 'OpenAlex: média de citações por trabalho em 2 anos', '500', 'lm-metrica-openalex');
+  if (p.doaj) selo('#AA3377', 'DOAJ', 'Periódico de acesso aberto indexado no DOAJ', '500', 'lm-metrica-openalex');
   if (Array.isArray(p.discentes) && p.discentes.length) {
     const d = p.discentes.some(x => x.vinculo === 'discente');
-    s.push(selo('#EE3377', d ? '🎓 Discente' : '🎓 Egresso', 'Coautor(es) orientado(s) pela pesquisadora', '500'));
+    selo('#EE3377', d ? '🎓 Discente' : '🎓 Egresso', 'Coautor(es) orientado(s) pela pesquisadora', '500');
   }
-  let aut = `${p.authorCount} autores`;
-  if (p.isFirstAuthor) aut += `, <span style="color: ${C.midJcr}; font-weight: bold;">Primeiro</span>`;
-  else if (p.isLastAuthor) aut += `, <span style="color: ${C.highJcr}; font-weight: bold;">Último</span>`;
-  else aut += `, ordem: ${p.authorRank}`;
-  s.push(`<span style="color: ${C.authorCount}; margin-left: 4px; font-weight: bold; font-size: 11px;">(${aut})</span>`);
-  return `<span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">${s.join(' ')}</span>`;
+  const a = { texto: `${p.authorCount} autores`, autoria: true };
+  if (p.isFirstAuthor) Object.assign(a, { posicao: 'Primeiro', corPosicao: C.midJcr });
+  else if (p.isLastAuthor) Object.assign(a, { posicao: 'Último', corPosicao: C.highJcr });
+  else a.texto += `, ordem: ${p.authorRank}`;
+  s.push(a);
+  return R.linhaEtiquetasHTML(s);
 }
 // ---- ODS fictícios: DOI de exemplo (prefixo 10.5555, reservado a testes) e 1–2 ODS por artigo,
 // tirados do número do artigo (sem usar rnd, para não mudar o resto da vitrine)
