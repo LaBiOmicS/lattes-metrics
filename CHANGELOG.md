@@ -2,7 +2,7 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
-## [Não lançado]
+## [1.18.0] — 2026-12-14
 
 Versão alfa.
 
