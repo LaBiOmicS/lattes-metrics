@@ -2,7 +2,9 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
-## [Não lançado]
+## [1.18.1] — 2026-12-14
+
+Versão alfa.
 
 ### Corrigido
 - **Relatório individual sem ODS nem obras fora do Lattes** quando aberto pelo banco: as duas consultas terminam depois que o CV já foi salvo, e o resultado ficava só na página. Agora é gravado no registro do CV que já está no banco (nunca cria um registro novo).
