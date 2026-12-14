@@ -1857,6 +1857,11 @@ window.LMDBTools = {
             // Índice H em fontes abertas (OpenAlex/Crossref), quando o usuário liga a
             // consulta online — ver LMReportUtils.montarHAbertos
             hAbertos: nameLink.hAbertos || null,
+            // Obras ligadas ao ORCID no DataCite/OpenAlex que não estão no Lattes, quando o
+            // usuário liga a opção foraDoLattes — ver LMFontesExternas.foraDoLattes
+            foraLattes: nameLink.foraLattes || null,
+            // ODS sugeridos pelo OpenAlex por DOI ({doi: [{n, score}]}), opção ods (ligada por padrão)
+            ods: nameLink.ods || null,
             ridHIndex: ridStats?.hIndex !== undefined && ridStats.hIndex !== null ? ridStats.hIndex : '',
             ridPublications: ridStats?.publications !== undefined && ridStats.publications !== null ? ridStats.publications : '',
             ridWosPublications: ridStats?.wosPublications !== undefined && ridStats.wosPublications !== null ? ridStats.wosPublications : '',
@@ -5231,12 +5236,34 @@ window.LMDBTools = {
                             </div>
                         </div>
                     </div>` : ''}`;
+        // ODS (sugestão do OpenAlex por DOI, guardada em .ods de cada CV) e obras fora
+        // do Lattes (só no relatório individual). O ODS de um DOI é o mesmo em qualquer CV,
+        // então vale o mapa de todo o banco: num grupo, artigos de membros consultados contam.
+        const FE = window.LMFontesExternas;
+        const mapaOds = !FE ? {} : FE.juntarMapasOds([cvData.ods]
+            .concat((cvData.groupMembers || []).map(m => m && m.ods))
+            .concat((Array.isArray(sortedDb) ? sortedDb : []).map(c => c && c.ods)));
+        const resumoOds = FE && Object.keys(mapaOds).length ? FE.contarOds(publications, mapaOds) : null;
+        const foraLattesHTML = FE && !isGroup && cvData.foraLattes ? FE.cartaoForaDoLattesHTML(cvData.foraLattes, window.LMReportUtils) : '';
+        const secOds = !resumoOds && !foraLattesHTML ? '' : `
+                    <div class="collapsible-section" id="sec-ods">
+                        <div class="collapsible-header">
+                            <h3>ODS e obras fora do Lattes</h3>
+                            <span class="toggle-icon">▾</span>
+                        </div>
+                        <div class="collapsible-content">
+                            ${window.LMReportUtils.gradeHTML([
+                                resumoOds ? FE.cartaoOdsHTML(resumoOds, window.LMReportUtils) : '',
+                                foraLattesHTML
+                            ], 340)}
+                        </div>
+                    </div>`;
         const capitulos = [
             { titulo: 'Visão geral', pergunta: 'Os números principais, num relance', html: secResumo },
             { titulo: 'Ficha da área CAPES', pergunta: 'Como está diante dos indicadores da ficha de avaliação da sua área', html: secFichaCapes },
             { titulo: 'Avaliação da proposta', pergunta: 'O que disseram os pareceristas', html: reviewsHtml },
             { titulo: 'Autoavaliação', pergunta: 'Como está diante das metas, da área e dos pares, e em relação ao quadriênio anterior', html: secAutoavaliacao },
-            { titulo: 'Produção', pergunta: 'Quanto, onde e com que autoria publica', html: secPublicacoes + secDistribuicao },
+            { titulo: 'Produção', pergunta: 'Quanto, onde e com que autoria publica', html: secPublicacoes + secDistribuicao + secOds },
             { titulo: 'Impacto', pergunta: 'Quanto a produção é citada', html: secCitacoes },
             { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível', html: secOrientacoes },
             { titulo: 'Inovação e difusão', pergunta: 'Patentes, registros e participação em eventos', html: secPatentes + secEventos },

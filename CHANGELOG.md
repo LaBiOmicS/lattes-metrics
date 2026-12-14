@@ -2,6 +2,14 @@
 
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/); versões seguem o `dist/manifest.json`.
 
+## [Não lançado]
+
+Versão alfa.
+
+### Novo
+- **ODS das produções** (do Prod+), **ligado por padrão**: cada artigo com DOI mostra os Objetivos de Desenvolvimento Sustentável que o OpenAlex sugere (quadradinho na cor oficial e o nome), e o painel e o relatório (capítulo Produção) ganham o cartão dos ODS: cada objetivo, a descrição oficial da Agenda 2030 e quantos artigos se ligam a ele. Para isso, só os DOIs dos artigos vão ao OpenAlex; resultado guardado por 30 dias. Desliga na ⚙ ("ODS dos artigos"). Num grupo, contam os ODS já consultados de qualquer CV do banco.
+- **Obras fora do Lattes** (do Prod+): opção nova na ⚙, desligada por padrão. Pelo ORCID do currículo, busca no DataCite (dados, software, pôsteres e preprints em Zenodo, OSF, Figshare, Dryad, arXiv…, com as versões juntas) e no OpenAlex, e lista no painel e no relatório individual o que não aparece no Lattes (comparação por DOI e por título), agrupado por tipo. Não entra em nenhum indicador: é a lista do que falta cadastrar. Resultado guardado por 30 dias.
+
 ## [1.17.0] — 2026-12-03
 
 Versão alfa.

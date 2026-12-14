@@ -28,14 +28,22 @@ removendo a extensão.
 
 ## Comunicação com terceiros (só quando você liga)
 
-Dois recursos opcionais, **desligados por padrão**, falam direto do seu navegador com serviços externos:
+Três recursos opcionais, **desligados por padrão**, falam direto do seu navegador com serviços externos:
 
 | Recurso (⚙ Configurações) | Serviço | O que é enviado |
 |---|---|---|
-| Consulta online | OpenAlex e Crossref | DOIs dos artigos e o ORCID do currículo aberto (dados públicos) |
+| Índice H em fontes abertas | OpenAlex e Crossref | DOIs dos artigos e o ORCID do currículo aberto (dados públicos) |
+| Obras fora do Lattes | DataCite e OpenAlex | Só o ORCID do currículo aberto (dado público) |
 | Análise com IA | Google Gemini (com a **sua** chave de API) | Só indicadores agregados (contagens, taxas e médias por quadriênio CAPES e os indicadores da ficha da área). **Nenhum** nome, título, periódico, coautor ou o currículo. Você vê o pacote antes de enviar. |
 
 Esses serviços têm as próprias políticas de privacidade.
+
+### ODS dos artigos (ligado por padrão)
+
+Para mostrar os Objetivos de Desenvolvimento Sustentável (ODS) de cada artigo, a extensão envia ao
+OpenAlex (`api.openalex.org`) **só os DOIs** dos artigos do currículo aberto, que são públicos.
+Nenhum nome, e-mail ou outro dado vai junto (sem cookies). O resultado fica guardado no navegador
+por 30 dias. Para desligar: ⚙ Configurações → "ODS dos artigos (OpenAlex)".
 
 ### Aviso de versão nova (só na instalação manual)
 
@@ -67,9 +75,11 @@ Dúvidas e pedidos: abra uma *issue* em https://github.com/LaBiOmicS/lattes-metr
 Lattes Metrics runs **entirely in your browser**. There is no project server: the developers
 collect, sell or share no data. It reads only the Lattes CV pages you open (and, for authorized
 CNPq reviewers, the CNPq pages you already have access to), stores everything in
-`chrome.storage.local`, and talks to third parties only through two **opt-in** features:
-open citation lookup (OpenAlex/Crossref: DOIs and ORCID, which are public) and AI analysis
+`chrome.storage.local`, and talks to third parties only through three **opt-in** features:
+open citation lookup (OpenAlex/Crossref: DOIs and ORCID, which are public), works outside
+Lattes (DataCite/OpenAlex: the ORCID only) and AI analysis
 (Google Gemini with **your own** API key: aggregated indicators only — no names, titles,
 journals, co-authors or the CV itself). Manually installed copies (not the Chrome Web Store one)
 also ask GitHub's public API for the latest release at most once a day, sending no user or CV data;
-this can be turned off in the popup. Contact: https://github.com/LaBiOmicS/lattes-metrics/issues
+this can be turned off in the popup. The SDG labels of each article are **on by default**: the
+articles' DOIs only (public data) go to the OpenAlex API; this can be turned off in the ⚙ settings. Contact: https://github.com/LaBiOmicS/lattes-metrics/issues

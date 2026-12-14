@@ -32,12 +32,15 @@ PARA COORDENAÇÕES E GRUPOS DE PESQUISA
 • Autoavaliação: quadriênio atual contra o anterior, com metas calculadas do seu próprio histórico, ou frente às suas metas, às do programa e aos pares do banco.
 • Exportação de cada tabela e gráfico (Excel, CSV, Markdown, PNG) e do relatório inteiro (Excel, PDF, HTML).
 • Lattes completo em XML (esquema do CNPq) e em JSON, de um pesquisador ou de um programa inteiro.
+• Objetivos de Desenvolvimento Sustentável (ODS) de cada artigo, sugeridos pelo OpenAlex, e o resumo dos ODS da produção.
+• Obras fora do Lattes: dados, software, preprints e artigos ligados ao seu ORCID no DataCite (Zenodo, OSF, Figshare…) e no OpenAlex que ainda não estão no currículo.
 
 PRIVACIDADE
 
 • Tudo é calculado no seu navegador. A extensão não tem servidor, conta nem cadastro.
 • As bases de periódicos vêm dentro da extensão.
-• Dois recursos opcionais, desligados por padrão: o índice H em fontes abertas (envia ao OpenAlex e ao Crossref só os DOIs e o ORCID, que são públicos) e a análise com IA (usa a sua chave do Google Gemini e envia só indicadores agregados, sem nomes nem títulos).
+• Os ODS dos artigos vêm do OpenAlex: para isso, só os DOIs dos artigos (públicos) são enviados. Dá para desligar na ⚙.
+• Três recursos opcionais, desligados por padrão: o índice H em fontes abertas (envia ao OpenAlex e ao Crossref só os DOIs e o ORCID, que são públicos), as obras fora do Lattes (envia só o ORCID ao DataCite e ao OpenAlex) e a análise com IA (usa a sua chave do Google Gemini e envia só indicadores agregados, sem nomes nem títulos).
 • Política de privacidade: https://github.com/LaBiOmicS/lattes-metrics/blob/main/PRIVACY.md
 
 FUNCIONA EM

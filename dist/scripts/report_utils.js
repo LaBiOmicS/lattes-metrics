@@ -50,6 +50,12 @@ window.LMReportUtils = {
       // Índice H em fontes abertas (OpenAlex, Crossref): envia os DOIs do CV, por
       // isso só com o consentimento explícito do usuário. Padrão: desligado.
       consultaOnline: s.consultaOnline === true,
+      // ODS dos artigos (OpenAlex): envia só os DOIs do CV. LIGADO por padrão (decisão
+      // do usuário); desliga com ods: false.
+      ods: s.ods !== false,
+      // Obras fora do Lattes (DataCite e OpenAlex pelo ORCID): envia o ORCID do CV.
+      // Opção à parte da anterior, também desligada por padrão.
+      foraDoLattes: s.foraDoLattes === true,
       openAlexChave: typeof s.openAlexChave === 'string' ? s.openAlexChave.trim() : '',
       ia: this.iaEfetiva(s.ia),
       lembrete: this.lembreteEfetivo(s.lembrete),
@@ -218,8 +224,12 @@ window.LMReportUtils = {
       </fieldset>
       <fieldset style="${caixa}">
         <legend style="${leg}">Consulta online (opcional)</legend>
-        <label style="display: block; cursor: pointer; margin: 3px 0;"><input type="checkbox" data-consulta-online${marc(o.consultaOnline)}> Índice H em fontes abertas (OpenAlex e Crossref)</label>
+        <label style="display: block; cursor: pointer; margin: 3px 0;"><input type="checkbox" data-ods${marc(o.ods)}> ODS dos artigos (OpenAlex)</label>
+        <div style="color: #777; font-size: 0.85em; margin: 4px 0;">Ligado por padrão. Envia ao OpenAlex só os DOIs dos artigos do currículo para trazer os Objetivos de Desenvolvimento Sustentável (ODS) que ele sugere para cada um. Desligado, nada é enviado.</div>
+        <label style="display: block; cursor: pointer; margin: 8px 0 3px;"><input type="checkbox" data-consulta-online${marc(o.consultaOnline)}> Índice H em fontes abertas (OpenAlex e Crossref)</label>
         <div style="color: #777; font-size: 0.85em; margin: 4px 0;">Envia a esses serviços os DOIs dos artigos do currículo (e o ORCID, se houver) para contar as citações. São dados públicos, mas a consulta sai do seu computador. Desligado, nada é enviado.</div>
+        <label style="display: block; cursor: pointer; margin: 8px 0 3px;"><input type="checkbox" data-fora-do-lattes${marc(o.foraDoLattes)}> Obras fora do Lattes (DataCite e OpenAlex)</label>
+        <div style="color: #777; font-size: 0.85em; margin: 4px 0;">Envia o ORCID do currículo ao DataCite e ao OpenAlex para listar dados, software, preprints e artigos ligados a ele que não estão no Lattes. Só funciona em currículos com ORCID.</div>
         <label style="display: block; margin-top: 6px; font-size: 0.9em;" title="Opcional. Sem chave, o OpenAlex divide uma cota diária gratuita entre todos da mesma rede. Crie a sua, grátis, em openalex.org/settings/api.">Chave da API OpenAlex (opcional)
           <input type="text" data-openalex-chave value="${this._esc(o.openAlexChave || '')}" autocomplete="off" spellcheck="false" style="width: 100%; box-sizing: border-box; padding: 3px 6px; border: 1px solid #ccc; border-radius: 4px; margin-top: 2px;">
         </label>
@@ -327,6 +337,10 @@ window.LMReportUtils = {
     const online = dlg.querySelector('[data-consulta-online]');
     const avisar = () => { try { (doc.defaultView || window).dispatchEvent(new CustomEvent('lm-consulta-online')); } catch (e) { /* sem janela */ } };
     if (online) online.addEventListener('change', async () => { await this.salvarOpcoes({ consultaOnline: online.checked }); avisar(); });
+    const odsChk = dlg.querySelector('[data-ods]');
+    if (odsChk) odsChk.addEventListener('change', async () => { await this.salvarOpcoes({ ods: odsChk.checked }); avisar(); });
+    const fora = dlg.querySelector('[data-fora-do-lattes]');
+    if (fora) fora.addEventListener('change', async () => { await this.salvarOpcoes({ foraDoLattes: fora.checked }); avisar(); });
     const chave = dlg.querySelector('[data-openalex-chave]');
     if (chave) chave.addEventListener('change', async () => { await this.salvarOpcoes({ openAlexChave: chave.value.trim() }); avisar(); });
 

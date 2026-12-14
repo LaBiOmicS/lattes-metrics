@@ -3,7 +3,7 @@
 <h1 align="center">Lattes Metrics</h1>
 
 <p align="center"><b>O seu Currículo Lattes, lido como a avaliação lê.</b><br>
-JCR, Qualis CAPES, SJR, OpenAlex, discentes e a ficha de avaliação da CAPES direto no Lattes.</p>
+JCR, Qualis CAPES, SJR, OpenAlex, ODS, discentes e a ficha de avaliação da CAPES direto no Lattes.</p>
 
 <p align="center">
   <img alt="versão alfa" src="https://img.shields.io/badge/vers%C3%A3o-alfa-FFC107">
@@ -114,6 +114,7 @@ Embaixo de cada artigo aparecem selos coloridos:
 | `DOAJ` | Periódico de acesso aberto |
 | `🎓 Discente` / `🎓 Egresso` | Orientando de mestrado ou doutorado entre os coautores |
 | `(5 autores, Último)` | Número de autores e a sua posição |
+| `ODS: [3] Saúde e bem-estar` | Objetivos de Desenvolvimento Sustentável da ONU que o OpenAlex sugere para o artigo (só artigos com DOI) |
 
 Passe o mouse sobre um selo para ver a fonte, o ano e o percentil.
 
@@ -123,7 +124,7 @@ O painel no topo do currículo é organizado em capítulos:
 
 1. **Visão geral**: programas de pós-graduação em que a pessoa orienta e cartões de impacto, discentes e egressos e periódicos, num período que você escolhe.
 2. **Ficha da área CAPES**: escolha a sua área de avaliação e veja os critérios por docente (ver [Ficha da área CAPES](#ficha-da-área-capes)).
-3. **Produção**: publicações por faixa de JCR e por período, uma tabela por indicador (Qualis, SJR, OpenAlex), destaques do quadriênio, gráficos de evolução, distribuição e autoria e indicadores por quadriênio.
+3. **Produção**: publicações por faixa de JCR e por período, uma tabela por indicador (Qualis, SJR, OpenAlex), destaques do quadriênio, gráficos de evolução, distribuição e autoria e indicadores por quadriênio. Também traz os ODS da produção e, se você ligar a opção, as obras fora do Lattes.
 4. **Impacto**: citações e índice H da Web of Science e da Scopus, declarados e calculados por período.
 5. **Formação**: orientações em andamento e concluídas, com o gráfico por ano e por nível.
 6. **Inovação e difusão**: patentes, registros e eventos.
@@ -162,6 +163,8 @@ O Lattinho é o mascote escondido da extensão: uma folha de currículo de capel
 - **Cartões de resumo**: % de artigos Qualis A, pontuação Qualis, % no Q1 do SJR e do OpenAlex, % em acesso aberto, média do JCR, citações e índice H, com seletor de período.
 - **Programas de pós-graduação**: os programas em que a pessoa orienta mestrado ou doutorado, tirados das orientações, marcados como atual, recente (últimos 2 anos) ou anterior.
 - **Destaques de publicações**: até 2 artigos por ano do quadriênio entre os que atendem algum critério (JCR ≥ limiar Alto, Qualis A, Q1 SJR, Q1 OpenAlex); ganha quem atende mais critérios e, no empate, o maior JCR.
+- **ODS das produções (ligado por padrão)**: o OpenAlex sugere os Objetivos de Desenvolvimento Sustentável de cada artigo com DOI (classificador automático sobre título e resumo). Eles aparecem sob o artigo, com o número na cor oficial, e num cartão com cada objetivo, a descrição oficial da Agenda 2030 e quantos artigos se ligam a ele. No relatório de um grupo, valem os ODS já consultados de qualquer currículo do banco. Só os DOIs saem do navegador; desliga na ⚙ ("ODS dos artigos").
+- **Obras fora do Lattes (opcional, desligado)**: pelo ORCID do currículo, busca no DataCite (dados, software, pôsteres, preprints e projetos em Zenodo, OSF, Figshare, Dryad, arXiv e outros, com as versões de uma obra juntas) e no OpenAlex, e lista o que não aparece no Lattes, por DOI ou título, agrupado por tipo. Não entra em nenhum indicador: é a lista do que falta cadastrar. Some da lista assim que a obra entra no Lattes. Só para currículos com ORCID; o resultado fica guardado por 30 dias.
 - **Índice H em fontes abertas (opcional, desligado)**: além do H declarado no Lattes, calcula o H pelas citações dos DOIs no OpenAlex e no Crossref e lê o perfil OpenAlex do ORCID. O resultado fica guardado por 30 dias.
 - **Indicadores por quadriênio CAPES**: o quadriênio em curso e os anteriores, contados como a CAPES conta: artigos, Qualis A, pontos Qualis por artigo, Q1, artigos com discentes, média do JCR, doutorados, mestrados e patentes.
 - **Discentes e egressos**: só orientandos de mestrado e doutorado. A referência é o quadriênio CAPES do artigo: quem estava no curso durante o quadriênio (inclusive quem defendeu nele) é **discente**; quem defendeu antes do início do quadriênio é **egresso**, sem limite de anos. A identificação compara o nome da citação ("LIMA, P. R.") com o nome completo do orientando e, na dúvida, não marca.
@@ -234,7 +237,8 @@ python tools/build_journal_db.py            # só regera a partir de tools/fonte
 Política completa: [`PRIVACY.md`](PRIVACY.md).
 
 - **Cálculo local.** A extensão não tem servidor, conta nem cadastro. Currículos, banco e configurações ficam no armazenamento do navegador (`chrome.storage`), e as bases de periódicos vêm dentro dela.
-- **Consultas abertas, só se você ligar.** O índice H em fontes abertas (⚙ → "Consultar OpenAlex e Crossref") envia a esses serviços apenas os DOIs dos artigos e o ORCID, que já são públicos. Vem desligado.
+- **ODS dos artigos (ligado).** Para mostrar os ODS, a extensão envia ao OpenAlex só os DOIs dos artigos do currículo, que são públicos (sem nome, e-mail nem cookies). Desliga na ⚙ → "ODS dos artigos (OpenAlex)".
+- **Consultas abertas, só se você ligar.** O índice H em fontes abertas (⚙ → "Índice H em fontes abertas") envia ao OpenAlex e ao Crossref apenas os DOIs dos artigos e o ORCID; as obras fora do Lattes (⚙ → "Obras fora do Lattes") enviam só o ORCID ao DataCite e ao OpenAlex. Os dois vêm desligados.
 - **Lattes completo pela API do CNPq.** O 🧾 pede o currículo à API pública do próprio Lattes (busca-cv-lattes-api.cnpq.br), a mesma que o novo Lattes usa. Só vai o ID Lattes, que é público, e os arquivos ficam no seu computador.
 - **Aviso de versão nova (só na instalação manual).** Uma vez por dia, a extensão pergunta à API do GitHub qual é a última versão publicada. Não vai nenhum dado seu nem de currículos; dá para desligar no popup. Instalada pela Chrome Web Store, ela não faz essa consulta.
 - **IA com a sua chave, só se você ligar.** A análise com IA (⚙ → "Análise com IA") envia ao Google Gemini, com a chave do próprio usuário e só ao clicar em gerar, o pacote de indicadores agregados da autoavaliação: nenhum nome, título, periódico ou coautor. Você vê o pacote antes de enviar.

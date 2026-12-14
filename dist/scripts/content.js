@@ -140,7 +140,8 @@ async function main() {
 
   // Consulta online ligada/desligada na ⚙: refaz a tabela do índice H sem recarregar.
   window.addEventListener('lm-consulta-online', () => {
-    if (window.ultimoLattesInfo) atualizarHAbertos(nameLink, window.ultimoLattesInfo);
+    if (window.ultimoLattesInfo) atualizarHAbertos(nameLink, window.ultimoLattesInfo)
+      .then(() => atualizarOds(nameLink, window.ultimoLattesInfo)).then(() => atualizarForaDoLattes(nameLink));
   });
 
   // Debounced processor
@@ -204,6 +205,8 @@ async function mainNovo() {
     idEmUso = id;
     cvNovo = null;
     window.cachedHAbertos = null;
+    window.cachedForaLattes = null;
+    window.cachedOds = null;
     if (window.LMDBTools) window.LMDBTools.currentCvData = null;
     const velho = document.getElementById('annotation-alert-div');
     if (velho) velho.remove();
@@ -226,7 +229,8 @@ async function mainNovo() {
   };
 
   window.addEventListener('lm-consulta-online', () => {
-    if (cvNovo && window.ultimoLattesInfo) atualizarHAbertos(cvNovo.nameLink, window.ultimoLattesInfo);
+    if (cvNovo && window.ultimoLattesInfo) atualizarHAbertos(cvNovo.nameLink, window.ultimoLattesInfo)
+      .then(() => atualizarOds(cvNovo.nameLink, window.ultimoLattesInfo)).then(() => atualizarForaDoLattes(cvNovo.nameLink));
   });
 
   const processDebounced = debounce(async () => {
@@ -389,7 +393,10 @@ async function processLattesPage(nameLink) {
 
         await injectReportTable(finalStats, startYearRecent, startYearLast10, startYearCustom, customYears, currentYear, highJcr, lowJcr, nameLink, minYear, maxYear, lattesInfo, targetAuthorRank);
         window.ultimoLattesInfo = lattesInfo;
-        atualizarHAbertos(nameLink, lattesInfo);
+        atualizarHAbertos(nameLink, lattesInfo)
+          .then(() => atualizarOds(nameLink, lattesInfo))
+          .then(() => atualizarForaDoLattes(nameLink))
+          .catch(e => console.warn('[Lattes Metrics] Fontes externas:', e));
         await checkAndUpdateProponenteLattesId(nameLink, finalStats, supervisions, patents, lattesInfo);
       } else {
         await checkAndUpdateProponenteLattesId(nameLink, null, supervisions, patents, []);
@@ -555,6 +562,33 @@ function injetarHAbertos(h) {
   if (ancora) ancora.insertAdjacentHTML('afterend', window.LMReportUtils.generateHAbertosTableHTML(h));
 }
 
+// Cartões das fontes externas no painel, na ordem: índice H aberto → ODS → Fora do Lattes.
+function injetarCartaoExterno(id, html) {
+  const antigo = document.getElementById(id);
+  if (antigo) antigo.remove();
+  if (!html) return;
+  const ancora = (id === 'lm-fora-lattes' && document.getElementById('lm-ods-cartao'))
+    || document.getElementById('h-abertos-table') || document.getElementById('rid-stats-table')
+    || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
+  if (ancora) ancora.insertAdjacentHTML('afterend', `<div id="${id}-caixa" style="margin-top: 12px;">${html}</div>`);
+  // o id fica na caixa para remover tudo de uma vez
+  const caixa = document.getElementById(id + '-caixa');
+  if (caixa) { const c = caixa.querySelector('#' + id); if (c) c.removeAttribute('id'); caixa.id = id; }
+}
+
+// "ODS: [3] Saúde e bem-estar" sob cada artigo com DOI (data-lm-doi, de marcarElementoDoArtigo).
+function desenharOds(mapa) {
+  document.querySelectorAll('.lm-ods-linha').forEach(el => el.remove());
+  if (!mapa) { injetarCartaoExterno('lm-ods-cartao', ''); return; }
+  const FE = window.LMFontesExternas;
+  document.querySelectorAll('[data-lm-doi]').forEach(el => {
+    const ns = FE.odsAceitos(mapa[el.getAttribute('data-lm-doi')]);
+    if (!ns.length) return;
+    const anotacao = el.querySelector('.lattes-metrics-annotation');
+    if (anotacao) anotacao.insertAdjacentHTML('beforeend', FE.linhaOdsHTML(ns));
+  });
+}
+
 async function atualizarHAbertos(nameLink, lattesInfo) {
   const RU = window.LMReportUtils;
   const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
@@ -594,6 +628,126 @@ async function atualizarHAbertos(nameLink, lattesInfo) {
     injetarHAbertos(h);
   } finally {
     window.buscandoHAbertos = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// ODS dos artigos (OpenAlex, pelos DOIs do CV). Opção ods, LIGADA por padrão. Guardado
+// por CV em lm_ods ({data, dois, ods}) e reusado por LMFontesExternas.VALIDADE_DIAS
+// enquanto o número de DOIs não mudar (mesma regra do índice H aberto).
+// ---------------------------------------------------------------------------
+const ODS_CHAVE = 'lm_ods';
+
+function desenharCartaoOds(mapa, lattesInfo) {
+  const FE = window.LMFontesExternas;
+  injetarCartaoExterno('lm-ods-cartao', mapa
+    ? FE.cartaoOdsHTML(FE.contarOds(lattesInfo || [], mapa), window.LMReportUtils, { recolhivel: true }) : '');
+}
+
+async function atualizarOds(nameLink, lattesInfo) {
+  const RU = window.LMReportUtils;
+  const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
+  const mostrar = (c) => { nameLink.ods = c ? c.ods : null; desenharOds(nameLink.ods); desenharCartaoOds(nameLink.ods, lattesInfo); };
+  if (!opcoes.ods) { mostrar(null); return; }
+
+  const dois = RU.doisDasPublicacoes(lattesInfo);
+  if (!dois.length) { mostrar(null); return; }
+  const chaveCv = nameLink.link || nameLink.name;
+  const valido = (c) => RU.hAbertosValido(c, dois) && c.ods && typeof c.ods === 'object';
+  if (window.cachedOds && window.cachedOds.chaveCv === chaveCv && valido(window.cachedOds.c)) { mostrar(window.cachedOds.c); return; }
+  const guardado = await new Promise(r => chrome.storage.local.get(ODS_CHAVE, x => r((x && x[ODS_CHAVE]) || {})));
+  if (valido(guardado[chaveCv])) { window.cachedOds = { chaveCv, c: guardado[chaveCv] }; mostrar(guardado[chaveCv]); return; }
+  if (window.buscandoOds) return;
+  window.buscandoOds = true;
+  try {
+    const resp = await new Promise(r => chrome.runtime.sendMessage(
+      { action: 'ods_por_doi', dois, chave: opcoes.openAlexChave },
+      x => r(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : (x || { ok: false }))));
+    if (!resp.ok) { console.warn('[Lattes Metrics] ODS indisponíveis:', resp.error); return; }
+    const c = { data: new Date().toISOString(), dois: dois.length, ods: resp.ods || {} };
+    guardado[chaveCv] = c;
+    chrome.storage.local.set({ [ODS_CHAVE]: guardado });
+    window.cachedOds = { chaveCv, c };
+    mostrar(c);
+  } finally {
+    window.buscandoOds = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Obras fora do Lattes (DataCite e OpenAlex pelo ORCID). Só com a opção foraDoLattes
+// ligada na ⚙ (padrão: desligada). As obras de cada fonte ficam guardadas por CV em
+// lm_fora_lattes por LMFontesExternas.VALIDADE_DIAS; a comparação com o currículo é
+// refeita a cada processamento, então cadastrar a obra no Lattes a tira da lista.
+// ---------------------------------------------------------------------------
+const FORA_LATTES_CHAVE = 'lm_fora_lattes';
+
+// Tudo o que o currículo tem, para comparar: [{doi, titulo, texto, ano}].
+function entradasDoLattes() {
+  const doiDe = (t) => (String(t || '').match(/10\.\d{4,9}\/[^\s"'<>]+/g) || []).map(d => d.replace(/[.,;)\]]+$/, ''));
+  const entradas = [];
+  if (cvNovo && cvNovo.bruto) {
+    const b = cvNovo.bruto;
+    [].concat(b.producoes || [], b.patentes || [], b.eventos || []).forEach(x => {
+      if (!x) return;
+      const json = JSON.stringify(x);
+      const dois = doiDe(json);
+      entradas.push({ doi: dois[0] || '', titulo: String(x.tituloProducao || x.titulo || ''), texto: json, ano: parseInt(x.anoProducao, 10) || 0 });
+      dois.slice(1).forEach(d => entradas.push({ doi: d }));
+    });
+    return entradas;
+  }
+  const raiz = document.querySelector('.layout-cell-pad-main') || document.body;
+  raiz.querySelectorAll('.layout-cell-11 .layout-cell-pad-5, .artigo-completo').forEach(el => {
+    entradas.push({ doi: '', texto: el.textContent || '', ano: 0 });
+  });
+  raiz.querySelectorAll('a[href*="doi.org/"], a[href*="doi="]').forEach(a => doiDe(decodeURIComponent(a.getAttribute('href') || '')).forEach(d => entradas.push({ doi: d })));
+  return entradas;
+}
+
+async function atualizarForaDoLattes(nameLink) {
+  const RU = window.LMReportUtils, FE = window.LMFontesExternas;
+  const opcoes = RU.opcoesEfetivas(await RU.lerOpcoes());
+  const orcid = (String(nameLink.orcid || '').match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/i) || [''])[0].toUpperCase();
+  if (!opcoes.foraDoLattes || !orcid) { nameLink.foraLattes = null; injetarCartaoExterno('lm-fora-lattes', ''); return; }
+
+  const chaveCv = nameLink.link || nameLink.name;
+  const desenhar = (fontes) => {
+    const fora = Object.assign(FE.foraDoLattes(fontes, entradasDoLattes()), { data: fontes.data });
+    nameLink.foraLattes = fora;
+    injetarCartaoExterno('lm-fora-lattes', FE.cartaoForaDoLattesHTML(fora, RU));
+  };
+  const valido = (c) => c && c.orcid === orcid && c.data
+    && (Date.now() - new Date(c.data)) / 86400000 < FE.VALIDADE_DIAS;
+
+  if (window.cachedForaLattes && window.cachedForaLattes.chaveCv === chaveCv && valido(window.cachedForaLattes.fontes)) {
+    desenhar(window.cachedForaLattes.fontes);
+    return;
+  }
+  const guardado = await new Promise(r => chrome.storage.local.get(FORA_LATTES_CHAVE, x => r((x && x[FORA_LATTES_CHAVE]) || {})));
+  if (valido(guardado[chaveCv])) {
+    window.cachedForaLattes = { chaveCv, fontes: guardado[chaveCv] };
+    desenhar(guardado[chaveCv]);
+    return;
+  }
+  if (window.buscandoForaLattes) return;
+  window.buscandoForaLattes = true;
+  try {
+    const resp = await new Promise(r => chrome.runtime.sendMessage(
+      { action: 'obras_fora_do_lattes', orcid, chave: opcoes.openAlexChave },
+      x => r(chrome.runtime.lastError ? { ok: false, error: chrome.runtime.lastError.message } : (x || { ok: false }))));
+    if (!resp.ok) { console.warn('[Lattes Metrics] Obras fora do Lattes indisponíveis:', resp.error); return; }
+    if (resp.erros && resp.erros.length) console.warn('[Lattes Metrics] Fontes externas com erro:', resp.erros);
+    const fontes = { data: new Date().toISOString(), orcid, datacite: resp.datacite, openalex: resp.openalex };
+    // só guarda quando as duas fontes responderam; senão tenta de novo na próxima visita
+    if (resp.datacite && resp.openalex) {
+      guardado[chaveCv] = fontes;
+      chrome.storage.local.set({ [FORA_LATTES_CHAVE]: guardado });
+    }
+    window.cachedForaLattes = { chaveCv, fontes };
+    desenhar(fontes);
+  } finally {
+    window.buscandoForaLattes = false;
   }
 }
 
@@ -733,6 +887,8 @@ function marcarElementoDoArtigo(el, pubInfo, highJcr, lowJcr) {
   el.setAttribute('data-author-rank', pubInfo.authorRank);
   el.setAttribute('data-qualis', pubInfo.qualis || 'NC');
   el.setAttribute('data-quartile', pubInfo.quartil || 'none');
+  const doiNorm = window.LMFontesExternas ? window.LMFontesExternas.normalizarDoi(pubInfo.doi) : '';
+  if (doiNorm) el.setAttribute('data-lm-doi', doiNorm); else el.removeAttribute('data-lm-doi');
   el.setAttribute('data-quartile-oa', pubInfo.oaQuartil || 'none');
   if (pubInfo.sjr) el.setAttribute('data-sjr', pubInfo.sjr);
   if (pubInfo.oaImpacto) el.setAttribute('data-oa-impacto', pubInfo.oaImpacto);

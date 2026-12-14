@@ -18,7 +18,9 @@ require(path.join(RAIZ, 'dist/data/periodicos.js'));
 require(path.join(RAIZ, 'dist/data/fichas_capes.js'));
 require(path.join(RAIZ, 'dist/scripts/bibliometrics.js'));
 require(path.join(RAIZ, 'dist/scripts/report_utils.js'));
+require(path.join(RAIZ, 'dist/scripts/fontes_externas.js'));
 const R = global.LMReportUtils;
+const FE = global.LMFontesExternas;
 const B = global.LMBibliometrics;
 
 const ANO = 2026, ALTO = 7, BAIXO = 1.5;
@@ -148,14 +150,40 @@ function selosDoArtigo(p) {
   s.push(`<span style="color: ${C.authorCount}; margin-left: 4px; font-weight: bold; font-size: 11px;">(${aut})</span>`);
   return `<span style="display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap;">${s.join(' ')}</span>`;
 }
+// ---- ODS fictícios: DOI de exemplo (prefixo 10.5555, reservado a testes) e 1–2 ODS por artigo,
+// tirados do número do artigo (sem usar rnd, para não mudar o resto da vitrine)
+const ODS_TEMAS = [3, 3, 6, 14, 15, 2, 13, 3, 9, 12];
+const mapaOds = {};
+pubs.forEach((p, i) => {
+  p.doi = `10.5555/exemplo.${i + 1}`;
+  if (i % 5 === 4) return;                       // alguns artigos sem ODS
+  const ods = [{ n: ODS_TEMAS[i % ODS_TEMAS.length], score: 0.9 }];
+  if (i % 3 === 0) ods.push({ n: ODS_TEMAS[(i + 3) % ODS_TEMAS.length], score: 0.6 });
+  mapaOds[p.doi] = ods;
+});
+
 // três artigos do quadriênio atual, variados (um com discente, um JCR alto, um sem JCR)
 const recentes = pubs.filter(p => p.year >= 2024).sort((a, b) => b.year - a.year);
 const comDiscente = recentes.find(p => p.discentes && p.discentes.length && parseFloat(p.impactFactor) >= BAIXO);
 const alto = recentes.find(p => parseFloat(p.impactFactor) >= ALTO && p !== comDiscente);
 const outro = recentes.find(p => p !== comDiscente && p !== alto && p.qualis !== 'A1') || recentes[2];
 const artigos = [alto, comDiscente, outro].filter(Boolean).map(p => ({
-  ano: p.year, referencia: esc(p.reference), selos: selosDoArtigo(p)
+  ano: p.year, referencia: esc(p.reference), selos: selosDoArtigo(p) + FE.linhaOdsHTML(FE.odsAceitos(mapaOds[p.doi]))
 }));
+
+// ---- obras fora do Lattes fictícias (o que o DataCite e o OpenAlex achariam pelo ORCID)
+const foraLattes = {
+  data: `${ANO}-12-01T12:00:00Z`,
+  datacite: [
+    { doi: '10.5555/exemplo.dados.1', titulo: 'Conjunto de dados de exemplo: amostras de um estudo fictício', ano: ANO - 1, tipo: 'Conjunto de dados', repositorio: 'Zenodo', versoes: 3, licenca: 'CC-BY-4.0' },
+    { doi: '10.5555/exemplo.dados.2', titulo: 'Planilhas de exemplo de um experimento inventado', ano: ANO - 2, tipo: 'Conjunto de dados', repositorio: 'Figshare', versoes: 1, licenca: 'CC0-1.0' },
+    { doi: '10.5555/exemplo.software.1', titulo: 'Pacote de exemplo para análise de dados fictícios', ano: ANO, tipo: 'Software', repositorio: 'Zenodo', versoes: 5, licenca: 'MIT' },
+    { doi: '10.5555/exemplo.poster.1', titulo: 'Pôster de exemplo apresentado num congresso inventado', ano: ANO - 1, tipo: 'Apresentação de trabalho', repositorio: 'OSF', versoes: 1, licenca: 'CC-BY-4.0' }
+  ],
+  openalex: [
+    { doi: '10.5555/exemplo.preprint.1', titulo: 'Um preprint de exemplo ainda não cadastrado no currículo', ano: ANO, tipo: 'Preprint', veiculo: 'Servidor de Preprints Exemplo' }
+  ]
+};
 
 // ---- ficha CAPES: "Sua contribuição" para Ciências Biológicas I ou a 1ª que tiver critérios
 const fichas = global.LMFichasCapes.areas;
@@ -186,6 +214,8 @@ const V = {
   orientacoes: R.generateSupervisionsPerYearGraphHTML(supervisions, ANO),
   quadrienio: R.generateQuadrienioTableHTML(pubs, supervisions, patentes, ANO),
   ficha: R.fichaCapesSecaoHTML({ areas: [area], fichaHTML: R.indicadoresDaFichaHTML(cfg(area)) }),
+  ods: FE.cartaoOdsHTML(FE.contarOds(pubs, mapaOds), R),
+  fora: FE.cartaoForaDoLattesHTML(foraLattes, R),
   citacoes: R.generateCitationTableHTML ? R.tabelaCartaoHTML({ titulo: 'Citações e índice H', cabecalho: R.cabecalhoCitacoesHTML(), corpo: R.corpoCitacoesHTML(stats, anos, rotuloCustom) }) : ''
 };
 V.capitulos = [1, 2, 3, 5].map((n, i) => R.capituloHTML(n, ['Visão geral', 'Ficha da área CAPES', 'Produção', 'Formação'][i],

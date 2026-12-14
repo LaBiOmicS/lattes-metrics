@@ -52,6 +52,7 @@
         "scripts/db_tools.js",
         "scripts/lattes_parser.js",
         "scripts/lattes_xml.js",
+        "scripts/fontes_externas.js",
         "scripts/content.js"
       ]
     },
@@ -69,6 +70,7 @@
         "scripts/lattes_api.js",
         "scripts/lattes_xml.js",
         "scripts/lattes_novo.js",
+        "scripts/fontes_externas.js",
         "scripts/content.js"
       ]
     },

@@ -47,6 +47,7 @@ module.exports = {
     api: () => { carregar('bibliometrics.js'); carregar('lattes_parser.js'); return carregar('lattes_api.js').LattesMetricsApi; },
     lattesXml: () => carregar('lattes_xml.js').LattesMetricsXml,
     armazenamento: () => carregar('armazenamento.js').LMArmazenamento,
+    fontesExternas: () => carregar('fontes_externas.js').LMFontesExternas,
     programas: () => { carregar('bibliometrics.js'); carregar('report_utils.js'); return carregar('programas.js').LMProgramas; },
     BASE_TESTE: BASE_TESTE
 };

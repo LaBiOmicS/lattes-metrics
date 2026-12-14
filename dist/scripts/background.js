@@ -2,7 +2,7 @@
 // ~5 MB) e as páginas do CNPq pedem só os periódicos que mostram
 // (LMBibliometrics.precarregar). importScripts só é permitido aqui, na avaliação
 // inicial; o arquivo de dados em si é lido sob demanda, na primeira consulta.
-importScripts('armazenamento.js', 'bibliometrics.js', 'atualizacao.js');
+importScripts('armazenamento.js', 'bibliometrics.js', 'atualizacao.js', 'fontes_externas.js');
 
 function extractMetrics() {
     const pageUrl = window.location.href;
@@ -464,6 +464,95 @@ async function hFontesAbertas(req) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (!request || request.action !== 'h_fontes_abertas') return false;
     hFontesAbertas(request)
+        .then(sendResponse)
+        .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+});
+
+// ---------------------------------------------------------------------------
+// ODS dos artigos (opção ods, LIGADA por padrão — decisão do usuário). Recebe só os
+// DOIs do CV e devolve os Objetivos de Desenvolvimento Sustentável que o OpenAlex
+// sugere para cada um: { doi: [{n, score}] }. Nada além dos DOIs sai daqui.
+// ---------------------------------------------------------------------------
+async function odsPorDoi(req) {
+    const dois = [...new Set((req.dois || []).map(d => LMFontesExternas.normalizarDoi(d)))]
+        .filter(d => d && !/[|,]/.test(d)).slice(0, 3000);
+    const chave = req.chave ? '&api_key=' + encodeURIComponent(req.chave) : '';
+    const ods = {};
+    for (let i = 0; i < dois.length; i += 50) {
+        const url = 'https://api.openalex.org/works?filter=doi:' + dois.slice(i, i + 50).map(encodeURIComponent).join('|')
+            + '&select=doi,sustainable_development_goals&per-page=50' + chave;
+        const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+        if (!r.ok) throw new Error(`api.openalex.org: HTTP ${r.status}`);
+        const j = await r.json();
+        (j.results || []).forEach(w => {
+            const d = LMFontesExternas.normalizarDoi(w.doi);
+            const o = LMFontesExternas.odsDoOpenAlex(w.sustainable_development_goals);
+            if (d && o.length) ods[d] = o;
+        });
+    }
+    return { ok: true, ods };
+}
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || request.action !== 'ods_por_doi') return false;
+    odsPorDoi(request)
+        .then(sendResponse)
+        .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
+    return true;
+});
+
+// ---------------------------------------------------------------------------
+// Obras fora do Lattes (opt-in do usuário na ⚙: foraDoLattes). Recebe só o ORCID do
+// CV e devolve as obras ligadas a ele no DataCite (repositórios abertos: dados,
+// software, pôsteres, preprints) e no OpenAlex, já normalizadas por
+// LMFontesExternas. A comparação com o currículo é feita na página. Uma fonte que
+// falhar volta null.
+// ---------------------------------------------------------------------------
+async function obrasForaDoLattes(req) {
+    const m = String(req.orcid || '').match(/\d{4}-\d{4}-\d{4}-\d{3}[\dX]/i);
+    if (!m) return { ok: false, error: 'CV sem ORCID' };
+    const orcid = m[0].toUpperCase();
+    const chave = req.chave ? '&api_key=' + encodeURIComponent(req.chave) : '';
+    const erros = [];
+    const pegar = async (url, aceita) => {
+        const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', headers: aceita ? { Accept: aceita } : {} });
+        if (!r.ok) throw new Error(`${new URL(url).host}: HTTP ${r.status}`);
+        return r.json();
+    };
+
+    let datacite = [];
+    try {
+        let url = 'https://api.datacite.org/dois?query=' + encodeURIComponent(`creators.nameIdentifiers.nameIdentifier:"https://orcid.org/${orcid}"`)
+            + '&page%5Bsize%5D=500';
+        const registros = [];
+        for (let p = 0; url && p < 5; p++) {
+            const j = await pegar(url, 'application/vnd.api+json');
+            registros.push(...(j.data || []));
+            url = (j.links && j.links.next && /^https:\/\/api\.datacite\.org\//.test(j.links.next)) ? j.links.next : '';
+        }
+        datacite = LMFontesExternas.obrasDoDataCite(registros);
+    } catch (e) { datacite = null; erros.push(String(e.message || e)); }
+
+    let openalex = [];
+    try {
+        const resultados = [];
+        let cursor = '*';
+        for (let p = 0; cursor && p < 10; p++) {
+            const j = await pegar('https://api.openalex.org/works?filter=author.orcid:' + orcid
+                + '&select=id,doi,title,publication_year,type,primary_location&per-page=200&cursor=' + encodeURIComponent(cursor) + chave);
+            resultados.push(...(j.results || []));
+            cursor = j.meta && j.meta.next_cursor;
+        }
+        openalex = LMFontesExternas.obrasDoOpenAlex(resultados);
+    } catch (e) { openalex = null; erros.push(String(e.message || e)); }
+
+    return { ok: true, orcid, datacite, openalex, erros };
+}
+
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (!request || request.action !== 'obras_fora_do_lattes') return false;
+    obrasForaDoLattes(request)
         .then(sendResponse)
         .catch(e => sendResponse({ ok: false, error: String((e && e.message) || e) }));
     return true;

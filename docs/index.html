@@ -483,6 +483,8 @@ footer a:hover { color: var(--azul); }
       <div class="card revela d1"><div class="ic">💾</div><h3>Backup portátil</h3><p>O banco inteiro sai num arquivo JSON, que volta em outro computador ou vira análise no Python.</p></div>
       <div class="card revela d2"><div class="ic">🧾</div><h3>Lattes completo em XML e JSON</h3><p>O currículo inteiro no formato XML do CNPq, e o mesmo em JSON, sem captcha: de um pesquisador ou do programa todo, num .zip.</p></div>
       <div class="card revela d2"><div class="ic">🤖</div><h3>Análise com IA (opcional)</h3><p>Com a sua chave do Google Gemini, sugestões e um plano até o fim do quadriênio, a partir só de indicadores agregados.</p></div>
+      <div class="card revela"><div class="ic">🌍</div><h3>ODS das produções</h3><p>Cada artigo com DOI mostra os Objetivos de Desenvolvimento Sustentável da ONU que o OpenAlex sugere, e o painel resume para onde a produção aponta.</p></div>
+      <div class="card revela d1"><div class="ic">🔍</div><h3>Obras fora do Lattes</h3><p>Pelo seu ORCID, a extensão acha no DataCite e no OpenAlex os dados, software, pôsteres e preprints que ainda não estão no currículo.</p></div>
       <div class="card revela d3"><div class="ic">🔔</div><h3>Lembrete do Lattes</h3><p>Escolha de quantos em quantos meses quer ser avisado de que o seu currículo precisa de atualização.</p></div>
     </div>
   </div>
@@ -607,7 +609,7 @@ footer a:hover { color: var(--azul); }
     <p class="lead revela">A extensão não tem servidor, conta ou cadastro. Currículos, banco e configurações ficam no armazenamento do seu navegador, e as bases de periódicos vêm dentro dela.</p>
     <div class="grade">
       <div class="card revela"><div class="ic">🔒</div><h3>Cálculo local</h3><p>Nada do currículo sai do seu computador para servidores da extensão: ela não tem nenhum.</p></div>
-      <div class="card revela d1"><div class="ic">🌐</div><h3>Consultas abertas, só se você ligar</h3><p>O índice H em fontes abertas envia ao OpenAlex e ao Crossref apenas os DOIs e o ORCID, que já são públicos. Vem desligado.</p></div>
+      <div class="card revela d1"><div class="ic">🌐</div><h3>Consultas abertas, só o que é público</h3><p>Os ODS dos artigos vêm do OpenAlex: vão só os DOIs, e dá para desligar. O índice H em fontes abertas (DOIs e ORCID) e as obras fora do Lattes (só o ORCID) vêm desligados.</p></div>
       <div class="card revela d2"><div class="ic">🤖</div><h3>IA com a sua chave</h3><p>A análise com IA envia ao Google Gemini só indicadores agregados, sem nomes nem títulos. Você vê o pacote antes de enviar.</p></div>
       <div class="card revela d3"><div class="ic">🧾</div><h3>XML direto do CNPq</h3><p>O Lattes completo vem da API pública do próprio Lattes. Só vai o ID Lattes, que é público.</p></div>
     </div>
@@ -800,6 +802,11 @@ footer a:hover { color: var(--azul); }
       p: 'Três gráficos lado a lado, nas cores das faixas de JCR.',
       l: ['Publicações por ano, empilhadas por faixa.', 'Distribuição do fator de impacto.', 'Posição de autoria, com último autor e grandes colaborações à parte.'],
       html: function () { return V.graficos + V.citacoes; } },
+    { id: 'ods', aba: 'ODS e fora do Lattes', url: 'Capítulo 3 · ODS e obras fora do Lattes',
+      t: 'Para onde a produção aponta, e o que falta no Lattes',
+      p: 'Os Objetivos de Desenvolvimento Sustentável (ODS) da ONU ligados aos artigos e as obras do seu ORCID que ainda não estão no currículo.',
+      l: ['ODS sugeridos pelo OpenAlex para cada artigo com DOI, com a descrição oficial da Agenda 2030. Vem ligado; só os DOIs saem do navegador.', 'Fora do Lattes (opcional): dados, software, pôsteres e preprints no DataCite (Zenodo, OSF, Figshare…) e no OpenAlex, agrupados por tipo.', 'As obras de fora não entram nos indicadores: são a lista do que falta cadastrar.'],
+      html: function () { return V.capitulos[2] + (V.ods || '') + '<div style="height:12px"></div>' + (V.fora || ''); } },
     { id: 'formacao', aba: 'Formação', url: 'Capítulo 5 · Formação',
       t: 'Quantas pessoas forma, e em que nível',
       p: 'As orientações concluídas por ano, empilhadas por nível, e o quadro dos quadriênios da CAPES.',

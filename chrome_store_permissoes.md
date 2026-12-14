@@ -61,29 +61,39 @@
 ### 📝 COMUNICAÇÃO COM SERVIÇOS EXTERNOS (SÓ QUANDO O USUÁRIO LIGA — PRÁTICAS DE PRIVACIDADE)
 
 **English (for the Privacy practices / data usage form):**
-> By default everything stays in the browser. Two optional features, both off by default and
+> By default everything stays in the browser. Three optional features, both off by default and
 > turned on by the user in the ⚙ settings, contact third-party services directly from the
 > user's browser (no server of ours in between):
 > * **Online lookup (OpenAlex / Crossref)** — sends the DOIs of the articles in the CV being
->   viewed to compute open citation counts and h-index.
+>   viewed (and its ORCID) to compute open citation counts and h-index.
+> * **Works outside Lattes (DataCite / OpenAlex)** — sends only the ORCID of the CV being viewed
+>   to list datasets, software, preprints and papers linked to it that are missing from the CV.
 > * **AI analysis (Google Gemini)** — uses the user's own Gemini API key and sends **only
 >   aggregated indicators** (counts, rates and averages per CAPES quadrennium, and the
 >   indicators of the chosen CAPES evaluation form). No names, article titles, journals,
 >   co-authors or the CV itself are sent. The request goes from the report page straight to
 >   generativelanguage.googleapis.com; the key is stored locally and never leaves the
 >   browser except in that request.
+> One feature is **on by default** and can be turned off in the ⚙ settings: **SDG labels (OpenAlex)**
+> sends only the DOIs of the articles in the CV being viewed (public data, no cookies) to
+> api.openalex.org to show the UN Sustainable Development Goals of each article.
 > No data is sold, shared or used for any purpose other than the feature the user turned on.
 
 **Português (para conferência do desenvolvedor):**
-> Por padrão tudo fica no navegador. Dois recursos opcionais, desligados por padrão e ligados
+> Por padrão tudo fica no navegador. Três recursos opcionais, desligados por padrão e ligados
 > pelo próprio usuário no ⚙, falam direto do navegador com serviços de terceiros (sem servidor
 > nosso no meio):
 > * **Consulta online (OpenAlex / Crossref)** — envia os DOIs dos artigos do currículo aberto
->   para calcular citações e índice H em fontes abertas.
+>   (e o ORCID) para calcular citações e índice H em fontes abertas.
+> * **Obras fora do Lattes (DataCite / OpenAlex)** — envia só o ORCID do currículo aberto para
+>   listar dados, software, preprints e artigos ligados a ele que não estão no currículo.
 > * **Análise com IA (Google Gemini)** — usa a chave de API do próprio usuário e envia **só
 >   indicadores agregados** (contagens, taxas e médias por quadriênio CAPES e os indicadores da
 >   ficha da área escolhida). Não vão nomes, títulos, periódicos, coautores nem o currículo.
 >   A chave fica guardada localmente.
+> Um recurso vem **ligado por padrão** e pode ser desligado no ⚙: **ODS dos artigos (OpenAlex)**,
+> que envia só os DOIs dos artigos do currículo aberto (dados públicos, sem cookies) ao
+> api.openalex.org para mostrar os ODS de cada artigo.
 > Nenhum dado é vendido, compartilhado ou usado para outra finalidade.
 
 --------------------------------------------------

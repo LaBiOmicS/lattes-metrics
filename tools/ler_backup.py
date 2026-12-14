@@ -608,6 +608,20 @@ def main():
             if h_ab.get('autor'):
                 a = h_ab['autor']
                 print(f"  H OpenAlex (perfil ORCID): {a.get('h')} | i10 {a.get('i10')} | citações {a.get('citacoes')}")
+            # ods (v1.18+, opcional): {doi: [{n, score}]}, ODS sugeridos pelo OpenAlex;
+            # valem os de score >= 0.4 (LMFontesExternas.odsAceitos). Contagem por ODS:
+            ods_mapa = cv.raw_data.get('ods') or {}
+            if ods_mapa:
+                cont = {}
+                for lista in ods_mapa.values():
+                    for n in sorted({o.get('n') for o in (lista or []) if (o.get('score') or 0) >= 0.4}):
+                        cont[n] = cont.get(n, 0) + 1
+                print("  ODS (OpenAlex): " + ", ".join(f"{n}: {q}" for n, q in sorted(cont.items(), key=lambda x: (-x[1], x[0]))))
+            # foraLattes (v1.18+, opcional): {data, datacite: [obra] | None, openalex: [obra] | None},
+            # obras ligadas ao ORCID que não estão no Lattes; obra = {doi, titulo, ano, tipo, ...}
+            fora = cv.raw_data.get('foraLattes') or {}
+            if fora:
+                print(f"  Fora do Lattes: DataCite {len(fora.get('datacite') or [])} | OpenAlex {len(fora.get('openalex') or [])}")
             if wos_h is not None or rid_h:
                 print(f"  H-Index -> Lattes (WoS): {wos_h} | RID: {rid_h}")
 
