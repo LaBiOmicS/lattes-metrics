@@ -7200,6 +7200,7 @@ window.LMDBTools = {
             alto: state.highJcr, baixo: state.lowJcr, anoAtual: currentYear
         });
         if (containerRel) RUx.ligarExportacoes(containerRel, { prefixo: () => cvData.name || 'relatorio', antesDeExportar: abrirParaExportar });
+        if (containerRel) RUx.ligarRolagemTabelas(containerRel);
         const nomeBase = RUx.nomeDeArquivo('relatorio ' + (cvData.name || ''));
         const sobreDoRelatorio = () => {
             const textoFiltros = String(printFiltersSummary || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();

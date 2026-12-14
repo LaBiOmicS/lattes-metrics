@@ -10,6 +10,10 @@ Versão alfa.
 - **ODS das produções** (do Prod+), **ligado por padrão**: cada artigo com DOI mostra os Objetivos de Desenvolvimento Sustentável que o OpenAlex sugere (quadradinho na cor oficial e o nome), e o painel e o relatório (capítulo Produção) ganham o cartão dos ODS: cada objetivo, a descrição oficial da Agenda 2030 e quantos artigos se ligam a ele. Para isso, só os DOIs dos artigos vão ao OpenAlex; resultado guardado por 30 dias. Desliga na ⚙ ("ODS dos artigos"). Num grupo, contam os ODS já consultados de qualquer CV do banco.
 - **Obras fora do Lattes** (do Prod+): opção nova na ⚙, desligada por padrão. Pelo ORCID do currículo, busca no DataCite (dados, software, pôsteres e preprints em Zenodo, OSF, Figshare, Dryad, arXiv…, com as versões juntas) e no OpenAlex, e lista no painel e no relatório individual o que não aparece no Lattes (comparação por DOI e por título), agrupado por tipo. Não entra em nenhum indicador: é a lista do que falta cadastrar. Resultado guardado por 30 dias.
 
+### Mudado
+- **Telas menores**: as tabelas que não cabem rolam na horizontal com a primeira coluna (período, indicador) parada, uma sombra na borda avisa que há mais colunas e a barra de rolagem fina fica sempre visível; abaixo de 820 px o texto das tabelas fica mais compacto. O cabeçalho do painel quebra em linhas (título em cima, botões embaixo) em vez de empurrar os botões para fora da tela. Vale para o painel do currículo, o relatório e o relatório do programa.
+- Os cartões de ODS e de obras fora do Lattes ficam no fim do capítulo Produção do painel, como no relatório.
+
 ## [1.17.0] — 2026-12-03
 
 Versão alfa.

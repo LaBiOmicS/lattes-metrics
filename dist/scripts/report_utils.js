@@ -513,7 +513,58 @@ window.LMReportUtils = {
       .lm-tabela tbody > tr > td:last-child, .lm-tabela thead > tr > th:last-child { padding-right: 12px !important; }
       .toggle-table-btn, .toggle-icon, .lm-collapse-icon { display: inline-block; width: 1em; margin-right: 4px; text-align: center; cursor: pointer;
         color: ${E.suave} !important; font-family: inherit !important; font-weight: normal !important; font-size: 1em !important; }
+      /* Tabela mais larga que o cartão (telas estreitas): rola na horizontal com barra fina
+         sempre visível, a primeira coluna (período, indicador) fica parada e uma sombra
+         na borda avisa que há mais colunas. Classes postas por ligarRolagemTabelas. */
+      .lm-tabela { position: relative; }
+      .lm-tabela > .lm-cartao-corpo { scrollbar-width: thin; scrollbar-color: #c4c4c4 transparent; }
+      .lm-tabela > .lm-cartao-corpo::-webkit-scrollbar { height: 7px; }
+      .lm-tabela > .lm-cartao-corpo::-webkit-scrollbar-thumb { background: #c4c4c4; border-radius: 4px; }
+      .lm-tabela.lm-rola table > thead > tr > th:first-child, .lm-tabela.lm-rola table > tbody > tr > td:first-child {
+        position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: 1px 0 0 ${E.divisoria}; }
+      .lm-tabela.lm-rola-dir::after, .lm-tabela.lm-rola-esq::before { content: ''; position: absolute; top: 0; bottom: 0; width: 16px;
+        pointer-events: none; z-index: 2; }
+      .lm-tabela.lm-rola-dir::after { right: 0; background: linear-gradient(to left, rgba(0,0,0,0.13), rgba(0,0,0,0)); }
+      .lm-tabela.lm-rola-esq::before { left: var(--lm-col1, 0px); background: linear-gradient(to right, rgba(0,0,0,0.10), rgba(0,0,0,0)); }
+      @media (max-width: 820px) {
+        .lm-tabela table { font-size: 0.82em; }
+        .lm-tabela tbody > tr > td, .lm-tabela thead > tr > th { padding: 5px 5px !important; }
+        .lm-tabela tbody > tr > td:first-child, .lm-tabela thead > tr > th:first-child { padding-left: 8px !important; }
+      }
     </style>`;
+  },
+
+  // Marca as tabelas de cartão (.lm-tabela) que não cabem na largura: lm-rola (primeira
+  // coluna parada), lm-rola-dir / lm-rola-esq (sombra do lado em que há mais colunas).
+  // Recalcula ao rolar e quando a tabela ou o cartão mudam de tamanho (janela, filtros,
+  // período). Pode ser chamada de novo sobre a mesma raiz: cada tabela é ligada uma vez.
+  ligarRolagemTabelas: function(raiz) {
+    if (!raiz || !raiz.querySelectorAll) return;
+    const janela = (raiz.ownerDocument || raiz).defaultView || (typeof window !== 'undefined' ? window : null);
+    const RO = janela && janela.ResizeObserver;
+    const atualizar = (cartao, corpo) => {
+      const sobra = corpo.scrollWidth - corpo.clientWidth;
+      const rola = sobra > 1 && corpo.style.display !== 'none';
+      cartao.classList.toggle('lm-rola', rola);
+      cartao.classList.toggle('lm-rola-dir', rola && corpo.scrollLeft < sobra - 1);
+      cartao.classList.toggle('lm-rola-esq', rola && corpo.scrollLeft > 1);
+      const col1 = corpo.querySelector('tr > :first-child');
+      if (rola && col1) cartao.style.setProperty('--lm-col1', col1.offsetWidth + 'px');
+    };
+    raiz.querySelectorAll('.lm-tabela').forEach(cartao => {
+      const corpo = Array.from(cartao.children).find(c => c.classList && c.classList.contains('lm-cartao-corpo'));
+      if (!corpo) return;
+      atualizar(cartao, corpo);
+      if (corpo.dataset.lmRolagem) return;
+      corpo.dataset.lmRolagem = '1';
+      corpo.addEventListener('scroll', () => atualizar(cartao, corpo), { passive: true });
+      if (RO) {
+        const ro = new RO(() => atualizar(cartao, corpo));
+        ro.observe(corpo);
+        const t = corpo.querySelector('table');
+        if (t) ro.observe(t);
+      }
+    });
   },
 
   // Kit de interface das páginas próprias da extensão (banco, relatórios): fonte,

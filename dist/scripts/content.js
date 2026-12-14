@@ -560,17 +560,24 @@ function injetarHAbertos(h) {
   if (!h) return;
   const ancora = document.getElementById('rid-stats-table') || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
   if (ancora) ancora.insertAdjacentHTML('afterend', window.LMReportUtils.generateHAbertosTableHTML(h));
+  window.LMReportUtils.ligarRolagemTabelas(document.getElementById('annotation-alert-div'));
 }
 
-// Cartões das fontes externas no painel, na ordem: índice H aberto → ODS → Fora do Lattes.
+// Cartões das fontes externas no painel: no fim do capítulo Produção (#lm-slot-fontes, como
+// no relatório), na ordem ODS → Fora do Lattes. Sem o slot, depois das tabelas de citação.
 function injetarCartaoExterno(id, html) {
   const antigo = document.getElementById(id);
   if (antigo) antigo.remove();
   if (!html) return;
-  const ancora = (id === 'lm-fora-lattes' && document.getElementById('lm-ods-cartao'))
-    || document.getElementById('h-abertos-table') || document.getElementById('rid-stats-table')
-    || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
-  if (ancora) ancora.insertAdjacentHTML('afterend', `<div id="${id}-caixa" style="margin-top: 12px;">${html}</div>`);
+  const slot = document.getElementById('lm-slot-fontes');
+  const caixa0 = `<div id="${id}-caixa"${slot ? '' : ' style="margin-top: 12px;"'}>${html}</div>`;
+  if (slot) slot.insertAdjacentHTML(id === 'lm-ods-cartao' ? 'afterbegin' : 'beforeend', caixa0);
+  else {
+    const ancora = (id === 'lm-fora-lattes' && document.getElementById('lm-ods-cartao'))
+      || document.getElementById('h-abertos-table') || document.getElementById('rid-stats-table')
+      || document.getElementById('tbody-citacoes')?.closest('.rodape-cv');
+    if (ancora) ancora.insertAdjacentHTML('afterend', caixa0);
+  }
   // o id fica na caixa para remover tudo de uma vez
   const caixa = document.getElementById(id + '-caixa');
   if (caixa) { const c = caixa.querySelector('#' + id); if (c) c.removeAttribute('id'); caixa.id = id; }
@@ -1355,10 +1362,10 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
       /* Marcado = recurso oculto: ícone esmaecido (estado "off") */
       .lm-icon-toggle input:checked ~ .lm-icon-face { filter: grayscale(1); opacity: 0.35; }
     </style>
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding: 6px 2px 10px; border-bottom: 2px solid #ddd;">
-      <h2 data-lm-mascote style="margin: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="lm-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
-      <div style="display: flex; gap: 8px; align-items: center;">
-        <span id="lm-db-tools-mount" style="display: inline-flex; gap: 8px; margin-right: 10px;"></span>
+    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin-bottom: 12px; padding: 6px 2px 10px; border-bottom: 2px solid #ddd;">
+      <h2 data-lm-mascote style="margin: 0; flex: 1 1 260px; min-width: 0; font-size: 1.25em; color: ${COLORS.footerText}; font-weight: bold;">Lattes Metrics Report <span id="lm-report-name" style="color: #326C99; font-weight: 900; margin-left: 5px;">- ${escHtml(nameLink.name)}</span></h2>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+        <span id="lm-db-tools-mount" style="display: inline-flex; flex-wrap: wrap; gap: 8px; margin-right: 10px;"></span>
         <label class="lm-icon-toggle" title="Mostrar/Ocultar Tabelas e Gráficos do relatório">
           <input type="checkbox" id="toggle-disable-report">
           <span class="lm-icon-face">📈</span>
@@ -1399,7 +1406,8 @@ function montarPainelDoCv(stats, startYearRecent, startYearLast10, startYearCust
            { min: minYear, max: maxYear, last10: startYearLast10, recent: startYearRecent, custom: startYearCustom },
            rotuloCustom, highJcr, lowJcr)}
          ${RU.destaquesHTML(lattesInfo, { alto: highJcr, anoAtual: currentYear })}
-         <div id="lm-slot-distribuicao" style="display: flex; flex-direction: column; gap: 12px;"></div>` },
+         <div id="lm-slot-distribuicao" style="display: flex; flex-direction: column; gap: 12px;"></div>
+         <div id="lm-slot-fontes" style="display: contents;"></div>` },
     { titulo: 'Impacto', pergunta: 'Quanto a produção é citada', html: citationTableHTML },
     { titulo: 'Formação', pergunta: 'Quantas pessoas forma, e em que nível',
       html: temOrient ? `${supervisionTableHTML}<div id="supervisions-year-container">${RU.generateSupervisionsPerYearGraphHTML(stats.supervisions)}</div>` : '' },
@@ -1509,6 +1517,7 @@ async function injectReportTable(stats, startYearRecent, startYearLast10, startY
 
   // Botão ⤓ (CSV, Excel, PNG) em cada cartão do painel
   window.LMReportUtils.ligarExportacoes(alertDiv, { prefixo: () => (nameLink && nameLink.name) || 'cv' });
+  window.LMReportUtils.ligarRolagemTabelas(alertDiv);
 
   // --- Cache DB Elements ---
   const cachedPubElems = Array.from(articlesRoot().querySelectorAll('.artigo-completo')).map(el => {

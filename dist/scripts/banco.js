@@ -685,6 +685,7 @@
             raizEl.innerHTML = `<div class="lm-rel">${relatorioProgramaHTML(avaliar(prog))}</div>`;
             const rel = raizEl.querySelector('.lm-rel');
             RU().ligarExportacoes(rel, { prefixo: prog.sigla || prog.nome });
+            RU().ligarRolagemTabelas(rel);
             if (RU().aplicarVisibilidadeMetricas) RU().lerOpcoes().then(s => RU().aplicarVisibilidadeMetricas(doc, s.metricas));
         };
         desenharRel();
